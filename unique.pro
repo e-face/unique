@@ -67,6 +67,7 @@ HEADERS += \
     src/toolplugin.h \
     src/updatechecker.h \
     src/vcsrepo.h \
+    src/windowchrome.h \
     src/worker.h \
     src/workergraphwidget.h \
     src/workerschema.h \
@@ -121,6 +122,7 @@ SOURCES += \
     src/toolcatalog.cpp \
     src/updatechecker.cpp \
     src/vcsrepo.cpp \
+    src/windowchrome.cpp \
     src/worker.cpp \
     src/workergraphwidget.cpp \
     src/workerschema.cpp \
@@ -154,5 +156,5 @@ win32 {
             $(COPY_FILE) $$shell_path($$PWD/3rdparty/pdfium/bin/pdfium.dll) $(DESTDIR)
     }
     QMAKE_POST_LINK += $$escape_expand(\\n\\t) \
-        $$shell_quote($$shell_path($$[QT_INSTALL_BINS]/windeployqt)) --release --compiler-runtime --no-translations "$(DESTDIR)$${TARGET}.exe"
+        $$shell_quote($$shell_path($$[QT_INSTALL_BINS]/windeployqt)) --release --compiler-runtime --no-translations $(DESTDIR_TARGET)
 }

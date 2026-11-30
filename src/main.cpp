@@ -3,6 +3,7 @@
 #include "applocale.h"
 #include "appsettings.h"
 #include "mcphub.h"
+#include "windowchrome.h"
 //----------------------------------------------
 #include <QApplication>
 #include <QIcon>
@@ -49,6 +50,7 @@ int main(int argc, char *argv[])
     SetUnhandledExceptionFilter(uniqueCrashFilter);
 #endif
     QApplication app(argc, argv);
+    WindowChrome::install();
     app.setOrganizationName(QString::fromUtf8("Unique"));
     app.setApplicationName(QString::fromUtf8("Unique"));
     app.setWindowIcon(QIcon(QString::fromUtf8(":/icons/unique.png")));
