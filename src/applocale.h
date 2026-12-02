@@ -45,6 +45,15 @@ public:
     bool setLanguage(QString code);
     QString text(const QString &key, const QString &fallback = QString()) const;
     QString model(const QString &key, const QString &fallback = QString()) const;
+    /**
+     * @brief Localized text of a tool or of one of its parameters.
+     *        Key: tool.<id>[.<kind>][.<name>], for example tool.run_command.description
+     *        or tool.run_command.param.timeout_sec. The English source stays in the
+     *        code, so only languages that have translated the key need a file and a
+     *        missing file is silent.
+     */
+    QString toolText(const QString &toolId, const QString &kind,
+                     const QString &name, const QString &source) const;
     void reload();
 
 signals:
@@ -53,8 +62,8 @@ signals:
 private:
     explicit AppLocale(QObject *parent = 0);
     QString langDir(QString code) const;
-    void loadGuiIni(const QString &dir);
-    void loadModelFiles(const QString &dir);
+    void loadGuiIni(const QString &dir, QHash<QString, QString> *target = 0);
+    void loadModelFiles(const QString &dir, QHash<QString, QString> *target);
     void loadLegacyTranslator(const QString &dir);
     void installLegacyTranslator();
     static QString normalizeLanguageCode(QString code);
@@ -62,6 +71,8 @@ private:
     QString                 _language;
     QHash<QString, QString> _gui;
     QHash<QString, QString> _model;
+    QHash<QString, QString> _modelFallback;
+    QHash<QString, QString>  _guiFallback;
     IniSourceTranslator     _legacyTranslator;
     bool                    _legacyInstalled;
 };

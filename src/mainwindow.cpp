@@ -1,10 +1,12 @@
-﻿#include "mainwindow.h"
+#include "mainwindow.h"
+#include "logoactivity.h"
 //----------------------------------------------
 #include "agent.h"
 #include "applocale.h"
 #include "appicons.h"
 #include "appsettings.h"
 #include "appversion.h"
+#include "aboutdialog.h"
 #include "balancedialog.h"
 #include "chatsession.h"
 #include "composerinput.h"
@@ -511,6 +513,7 @@ public:
     explicit WindowCaptionBar(QWidget *parent = 0)
         : QWidget(parent)
         , _drag(false)
+        , _lastPressMs(0)
     {
         setAttribute(Qt::WA_StyledBackground, true);
         setObjectName(QString::fromUtf8("windowCaption"));
@@ -532,7 +535,23 @@ protected:
             return;
         }
 #else
-        Q_UNUSED(event);
+        if (event->button() == Qt::LeftButton && window())
+        {
+            const ulong now = event->timestamp();
+            if (_lastPressMs && now - _lastPressMs < ulong(QApplication::doubleClickInterval()))
+            {
+                _lastPressMs = 0;
+                QMetaObject::invokeMethod(window(), "sltCaptionMax");
+                event->accept();
+                return;
+            }
+            _lastPressMs = now;
+            HWND hwnd = reinterpret_cast<HWND>(window()->winId());
+            ReleaseCapture();
+            SendMessage(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+            event->accept();
+            return;
+        }
 #endif
         QWidget::mousePressEvent(event);
     }
@@ -576,6 +595,7 @@ protected:
 private:
     bool   _drag;
     QPoint _offset;
+    ulong  _lastPressMs;
 };
 
 //----------------------------------------------
@@ -2775,14 +2795,8 @@ void MainWindow::sltShowBalance()
 
 void MainWindow::sltShowAbout()
 {
-    const QString email = QString::fromUtf8("e-face@bk.ru");
-    const QString text =
-        QString::fromUtf8("<h3>%1</h3><p>%2</p><p>%3</p><p>%4</p>")
-            .arg(QString::fromUtf8(UNIQUE_APP_NAME),
-                 tr("Версия %1").arg(QString::fromUtf8(UNIQUE_APP_VERSION)),
-                 tr("Агент ИИ с функциями распределения ролей."),
-                 tr("Связь: <a href=\"mailto:%1\">%1</a>").arg(email));
-    QMessageBox::about(this, tr("О программе"), text);
+    AboutDialog dialog(this);
+    dialog.exec();
 }
 
 //----------------------------------------------
@@ -4327,6 +4341,30 @@ void MainWindow::changeEvent(QEvent *event)
 
 //----------------------------------------------
 
+/**
+ * @brief True when a control that needs the mouse sits on the window border.
+ *        The border band is a resize zone, so a scrollbar or a button placed
+ *        there would lose the click to the resize.
+ */
+static bool controlOnBorder(const QWidget *window, const QPoint &globalPos)
+{
+    if (!window)
+        return false;
+    const QPoint local = window->mapFromGlobal(globalPos);
+    for (QWidget *w = window->childAt(local); w && w != window; w = w->parentWidget())
+    {
+        if (w->inherits("QScrollBar") || w->inherits("QAbstractButton")
+            || w->inherits("QLineEdit") || w->inherits("QComboBox")
+            || w->inherits("QAbstractSpinBox") || w->inherits("QAbstractItemView")
+            || w->inherits("QSlider")
+            || w->property("edgeHot").toBool())
+            return true;
+    }
+    return false;
+}
+
+//----------------------------------------------
+
 #ifndef Q_OS_WIN
 
 int MainWindow::frameEdgeAt(const QPoint &global) const
@@ -4334,19 +4372,27 @@ int MainWindow::frameEdgeAt(const QPoint &global) const
     if (isMaximized() || _linuxMaximized || isFullScreen())
         return 0;
     const int margin = 6;
+    const int hardMargin = 2;
     const QRect frame = frameGeometry();
     if (!frame.adjusted(-margin, -margin, margin, margin).contains(global))
         return 0;
-    int edge = 0;
-    if (global.x() <= frame.left() + margin)
-        edge |= 1;
-    else if (global.x() >= frame.right() - margin)
-        edge |= 2;
-    if (global.y() <= frame.top() + margin)
-        edge |= 4;
-    else if (global.y() >= frame.bottom() - margin)
-        edge |= 8;
-    return edge;
+    const auto bits = [](const QRect &rect, const QPoint &pos, int band) -> int
+    {
+        int edge = 0;
+        if (pos.x() <= rect.left() + band)
+            edge |= 1;
+        else if (pos.x() >= rect.right() - band)
+            edge |= 2;
+        if (pos.y() <= rect.top() + band)
+            edge |= 4;
+        else if (pos.y() >= rect.bottom() - band)
+            edge |= 8;
+        return edge;
+    };
+    const int edge = bits(frame, global, margin);
+    if (edge && !controlOnBorder(this, global))
+        return edge;
+    return bits(frame, global, hardMargin);
 }
 
 //----------------------------------------------
@@ -4520,13 +4566,22 @@ int MainWindow::captionHitTest(int x, int y) const
     if (const int pad = GetSystemMetrics(SM_CXPADDEDBORDER))
         border += pad;
 
-    const int side = border;
-    const int topBand = 4;
-    const bool left = x >= bounds.left && x < bounds.left + side;
-    const bool right = x < bounds.right && x >= bounds.right - side;
-    const bool top = y >= bounds.top && y < bounds.top + topBand;
-    const bool bottom = y < bounds.bottom && y >= bounds.bottom - side;
-    if (!zoomed)
+    // The feed, the docks and the composer reach the window border, so a band
+    // as wide as the system frame takes the mouse from their scrollbars and
+    // buttons. The outermost pixels always resize; the rest of the band does
+    // it only when no control sits under the cursor.
+    const qreal ratio = devicePixelRatioF() > 0.0 ? devicePixelRatioF() : 1.0;
+    const int hardSide = qBound(4, qRound(4 * ratio), 8);
+    const int softSide = qMax(hardSide + 2, qMax(border, qRound(8 * ratio)));
+    const bool leftHard = x >= bounds.left && x < bounds.left + hardSide;
+    const bool rightHard = x < bounds.right && x >= bounds.right - hardSide;
+    const bool topHard = y >= bounds.top && y < bounds.top + hardSide;
+    const bool bottomHard = y < bounds.bottom && y >= bounds.bottom - hardSide;
+    const bool leftSoft = x >= bounds.left && x < bounds.left + softSide;
+    const bool rightSoft = x < bounds.right && x >= bounds.right - softSide;
+    const bool bottomSoft = y < bounds.bottom && y >= bounds.bottom - softSide;
+
+    const auto edgeOf = [](bool left, bool right, bool top, bool bottom) -> int
     {
         if (top && left)
             return HTTOPLEFT;
@@ -4544,17 +4599,24 @@ int MainWindow::captionHitTest(int x, int y) const
             return HTTOP;
         if (bottom)
             return HTBOTTOM;
+        return HTCLIENT;
+    };
+
+    if (!zoomed)
+    {
+        // Every border resizes in its narrow band; the wider band does it only
+        // where no control sits under the cursor. The top band stays narrow so
+        // the caption under it keeps the drag.
+        int hit = edgeOf(leftHard, rightHard, topHard, bottomHard);
+        if (!hit && !controlOnBorder(this, QPoint(x, y)))
+            hit = edgeOf(leftSoft, rightSoft, false, bottomSoft);
+        if (hit)
+            return hit;
     }
 
-    if (!_captionBar)
-        return HTCLIENT;
-    const QPoint local = mapFromGlobal(QPoint(x, y));
-    const QRect cap(_captionBar->mapTo(this, QPoint(0, 0)), _captionBar->size());
-    if (!cap.contains(local))
-        return HTCLIENT;
-    QWidget *child = childAt(local);
-    if (!child || child == _captionBar)
-        return HTCAPTION;
+    // The caption bar starts the system move loop itself (see
+    // WindowCaptionBar::mousePressEvent), so the press must reach Qt as a
+    // client click.
     return HTCLIENT;
 }
 
@@ -4886,6 +4948,9 @@ void MainWindow::sltLocaleChanged(const QString &code)
 {
     Q_UNUSED(code);
     retranslateUi();
+    // The hidden part of the model context is built from the same language
+    // files, so the prompts of the living workers are rebuilt here.
+    _workers->refreshPrompts();
     sltRefreshProjectMeters();
     if (_workers)
         _workers->refreshAllPrompts();
@@ -4963,7 +5028,7 @@ void MainWindow::refreshLiveStatusBar()
             .arg(c.green())
             .arg(c.blue())
             .arg(c.alpha()));
-    _liveStatusLabel->show();
+    _liveStatusLabel->hide();
     if (statusBar())
     {
         statusBar()->clearMessage();

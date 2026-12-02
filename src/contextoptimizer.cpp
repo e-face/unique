@@ -1,5 +1,6 @@
 #include "contextoptimizer.h"
 //----------------------------------------------
+#include "applocale.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QtGlobal>
@@ -269,8 +270,9 @@ void ContextOptimizer::repairToolTurns(QList<LlmMessage> *messages) const
             else
             {
                 toolMessage.role = LlmRoleTool;
-                toolMessage.content = QString::fromUtf8(
-                    "Tool result is missing from history.");
+                toolMessage.content = AppLocale::instance()->model(
+                    QString::fromUtf8("tool_result_missing"),
+                    QString::fromUtf8("Tool result is missing from history."));
             }
             if (toolMessage.toolCallId.isEmpty())
                 toolMessage.toolCallId = call.id;
@@ -290,7 +292,9 @@ void ContextOptimizer::repairToolTurns(QList<LlmMessage> *messages) const
         QString body = source.at(j).content.trimmed();
         if (body.isEmpty())
             continue;
-        note.content = QString::fromUtf8("Tool result:\n") + body;
+        note.content = AppLocale::instance()->model(QString::fromUtf8("tool_result_note"),
+                                                    QString::fromUtf8("Tool result:"))
+                       + QString::fromUtf8("\n") + body;
         out.append(note);
     }
 
@@ -345,7 +349,10 @@ QList<LlmMessage> ContextOptimizer::buildSummarizeMessages(QString previousSumma
     QList<LlmMessage> messages;
     LlmMessage system;
     system.role = LlmRoleSystem;
-    QString rules = QString::fromUtf8(
+    const AppLocale *locale = AppLocale::instance();
+    QString rules = locale->model(
+        QString::fromUtf8("summary_rules"),
+        QString::fromUtf8(
         "You compress the working history of an autonomous coding agent so it can continue "
         "the same job in a limited context window. Write a dense, factual summary in the "
         "language of the history. Keep everything the agent needs to continue without "
@@ -355,19 +362,23 @@ QList<LlmMessage> ContextOptimizer::buildSummarizeMessages(QString previousSumma
         "project (structure, build system, conventions); results reported by child workers "
         "and tools; open questions and what remains to be done. Preserve exact identifiers: "
         "file names, function and class names, worker ids, command lines, error messages. "
-        "No filler, no invented details, do not copy the dialogue verbatim.");
+        "No filler, no invented details, do not copy the dialogue verbatim."));
     if (anchorKept)
     {
-        rules += QString::fromUtf8(
-            " The original assignment text is stored separately and stays in the context "
-            "verbatim, so do not restate it; summarize the progress on it.");
+        rules += QLatin1Char(' ') + locale->model(
+            QString::fromUtf8("summary_rules_anchor"),
+            QString::fromUtf8(
+            "The original assignment text is stored separately and stays in the context "
+            "verbatim, so do not restate it; summarize the progress on it."));
     }
     if (assignmentReplaced)
     {
-        rules += QString::fromUtf8(
-            " A new assignment is replacing the previous one. The previous assignment "
+        rules += QLatin1Char(' ') + locale->model(
+            QString::fromUtf8("summary_rules_new_assignment"),
+            QString::fromUtf8(
+            "A new assignment is replacing the previous one. The previous assignment "
             "is closed: do not list its unfinished items as work that remains. "
-            "The new assignment is stored separately, so do not restate it.");
+            "The new assignment is stored separately, so do not restate it."));
     }
     system.content = rules;
     messages.append(system);
@@ -377,26 +388,36 @@ QList<LlmMessage> ContextOptimizer::buildSummarizeMessages(QString previousSumma
     QString body;
     if (!previousSummary.trimmed().isEmpty())
     {
-        body += QString::fromUtf8("Summary of the earlier part of the history:\n\n");
+        body += locale->model(QString::fromUtf8("summary_earlier"),
+                              QString::fromUtf8("Summary of the earlier part of the history:"))
+                + QString::fromUtf8("\n\n");
         body += previousSummary.trimmed();
         body += QString::fromUtf8("\n\n");
     }
     if (total > 1)
     {
-        body += QString::fromUtf8("History, part %1 of %2:\n\n").arg(index).arg(total);
+        body += locale->model(QString::fromUtf8("summary_history_part"),
+                              QString::fromUtf8("History, part %1 of %2:"))
+                    .arg(index).arg(total) + QString::fromUtf8("\n\n");
     }
     else
-        body += QString::fromUtf8("History to compress:\n\n");
+        body += locale->model(QString::fromUtf8("summary_history_head"),
+                              QString::fromUtf8("History to compress:"))
+                + QString::fromUtf8("\n\n");
     body += chunk;
     body += QString::fromUtf8("\n\n");
     if (!previousSummary.trimmed().isEmpty())
     {
-        body += QString::fromUtf8(
+        body += locale->model(
+            QString::fromUtf8("summary_merge_request"),
+            QString::fromUtf8(
             "Write ONE updated summary that merges the earlier summary with this part. "
-            "Output only the summary.");
+            "Output only the summary."));
     }
     else
-        body += QString::fromUtf8("Write the compressed summary. Output only the summary.");
+        body += locale->model(
+            QString::fromUtf8("summary_request"),
+            QString::fromUtf8("Write the compressed summary. Output only the summary."));
     user.content = body;
     messages.append(user);
     return messages;
@@ -433,10 +454,13 @@ LlmMessage ContextOptimizer::makeSummaryMessage(QString summary) const
 {
     LlmMessage message;
     message.role = LlmRoleSystem;
-    message.content = QString::fromUtf8(
-        "Compressed summary of the previous conversation "
-        "(the context window was full, history was folded, substance kept):\n\n")
-                      + summary.trimmed();
+    message.content = AppLocale::instance()->model(
+                          QString::fromUtf8("summary_header"),
+                          QString::fromUtf8(
+                              "Compressed summary of the previous conversation "
+                              "(the context window was full, history was folded, "
+                              "substance kept):"))
+                      + QString::fromUtf8("\n\n") + summary.trimmed();
     return message;
 }
 

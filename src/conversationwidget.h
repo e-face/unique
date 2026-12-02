@@ -12,6 +12,7 @@
 #include <QWidget>
 
 class Agent;
+class LogoActivity;
 class QCheckBox;
 class QLabel;
 class QLineEdit;
@@ -242,6 +243,9 @@ private:
 
     Agent          *_agent;
     QLabel         *_liveActionLine;
+    /** The mark and the activity text share one row at the end of the chat. */
+    QWidget        *_liveActionRow;
+    LogoActivity   *_activityMark;
     QTimer         *_activityTimer;
     QElapsedTimer   _activityClock;
     QString         _activityText;

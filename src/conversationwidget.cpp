@@ -3,6 +3,7 @@
 #include "agent.h"
 #include "applocale.h"
 #include "appsettings.h"
+#include "logoactivity.h"
 #include "markdownformatter.h"
 //----------------------------------------------
 #include <QAbstractTextDocumentLayout>
@@ -584,9 +585,22 @@ ConversationWidget::ConversationWidget(QWidget *parent)
     _liveActionLine->setMinimumHeight(kLiveActionHeight);
     _liveActionLine->setMaximumHeight(kLiveActionHeight);
     _liveActionLine->setContentsMargins(12, 0, 12, 0);
+    _liveActionLine->setContentsMargins(0, 0, 0, 0);
     _liveActionLine->setText(QString::fromUtf8(" "));
     _liveActionLine->show();
-    _messagesLayout->addWidget(_liveActionLine, 0, Qt::AlignTop);
+
+    // The waiting mark opens the row, then the text that says what is happening now.
+    _liveActionRow = new QWidget(_messagesHost);
+    _liveActionRow->setObjectName(QString::fromUtf8("chatLiveActionRow"));
+    QHBoxLayout *liveRow = new QHBoxLayout(_liveActionRow);
+    liveRow->setContentsMargins(12, 0, 12, 0);
+    liveRow->setSpacing(6);
+    _activityMark = new LogoActivity(_liveActionRow);
+    _activityMark->hide();
+    liveRow->addWidget(_activityMark, 0, Qt::AlignLeft | Qt::AlignVCenter);
+    liveRow->addWidget(_liveActionLine, 0, Qt::AlignLeft | Qt::AlignVCenter);
+    liveRow->addStretch(1);
+    _messagesLayout->addWidget(_liveActionRow, 0, Qt::AlignTop);
 
     _scroll = new QScrollArea(this);
     _scroll->setWidgetResizable(true);
@@ -673,7 +687,9 @@ ConversationWidget::ConversationWidget(QWidget *parent)
     _permissionHost->hide();
 
     QVBoxLayout *root = new QVBoxLayout(this);
-    root->setContentsMargins(0, 0, 0, 0);
+    // The window border is a resize zone: keep the content a few pixels away
+    // from it so the scrollbar and the composer buttons stay reachable.
+    root->setContentsMargins(0, 0, 4, 4);
     root->addWidget(_scroll, 1);
     root->addWidget(_reportHost);
     root->addWidget(_permissionHost);
@@ -1721,11 +1737,15 @@ void ConversationWidget::refreshActivity()
     {
         _activityTimer->stop();
         _liveActionLine->setText(QString::fromUtf8(" "));
+        if (_activityMark)
+            _activityMark->setActive(false);
         applyChatLiveActionStyle();
         return;
     }
     if (!_activityTimer->isActive())
         _activityTimer->start();
+    if (_activityMark)
+        _activityMark->setActive(true);
     sltActivityTick();
 }
 
@@ -1749,10 +1769,10 @@ void ConversationWidget::sltActivityTick()
 
 void ConversationWidget::ensureLiveActionAtEnd()
 {
-    if (!_liveActionLine || !_messagesLayout)
+    if (!_liveActionLine || !_messagesLayout || !_liveActionRow)
         return;
-    _messagesLayout->removeWidget(_liveActionLine);
-    _messagesLayout->addWidget(_liveActionLine, 0, Qt::AlignTop);
+    _messagesLayout->removeWidget(_liveActionRow);
+    _messagesLayout->addWidget(_liveActionRow, 0, Qt::AlignTop);
     _liveActionLine->setFixedHeight(kLiveActionHeight);
     _liveActionLine->show();
 }
@@ -1788,9 +1808,15 @@ void ConversationWidget::setChatLiveActionVisible(bool visible)
     {
         _liveActionLine->setFixedHeight(kLiveActionHeight);
         _liveActionLine->show();
+        if (_activityMark)
+            _activityMark->setActive(!_shownActivity.isEmpty());
     }
     else
+    {
         _liveActionLine->hide();
+        if (_activityMark)
+            _activityMark->setActive(false);
+    }
 }
 
 //----------------------------------------------

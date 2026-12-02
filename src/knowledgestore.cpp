@@ -27,9 +27,15 @@ static const int    kMinCommonTokens   = 2;
 /** How many records go into the hint for a new worker. */
 static const int    kHintMaxEntries    = 3;
 /** Total hint size in characters, including the header. */
-static const int    kHintMaxChars      = 1800;
+static const int    kHintMaxChars      = 900;
 /** TTL of a lesson with no uses: 90 days. */
 static const qint64 kLessonTtlMs       = 90LL * 24 * 3600 * 1000;
+/** A note is one short line: it is read by every chat of the project. */
+static const int    kMaxNoteChars      = 200;
+static const int    kMaxNotes          = 40;
+/** Notes in the hint: a few, and never more than this many characters in total. */
+static const int    kHintMaxNotes      = 6;
+static const int    kHintNotesChars    = 600;
 
 //----------------------------------------------
 
@@ -183,6 +189,7 @@ static void parseLessonFields(const QString &lessons, KnowledgeEntry *entry)
 void KnowledgeStore::load()
 {
     _entries.clear();
+    _notes.clear();
     _dirtyUses = false;
     QFile file(filePath());
     if (!file.exists() || !file.open(QIODevice::ReadOnly))
@@ -190,23 +197,42 @@ void KnowledgeStore::load()
     const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
     if (!doc.isObject())
         return;
-    const QJsonArray list = doc.object().value(QString::fromUtf8("entries")).toArray();
+    const QJsonObject root = doc.object();
+    // Short keys are the stored form; the long ones are still read for older files.
+    const auto field = [](const QJsonObject &object, const char *shortKey,
+                          const char *longKey) -> QString
+    {
+        const QString value = object.value(QString::fromUtf8(shortKey)).toString();
+        if (!value.isEmpty())
+            return value;
+        return object.value(QString::fromUtf8(longKey)).toString();
+    };
+
+    QJsonArray list = root.value(QString::fromUtf8("e")).toArray();
+    if (list.isEmpty())
+        list = root.value(QString::fromUtf8("entries")).toArray();
     for (int i = 0; i < list.size(); ++i)
     {
         const QJsonObject object = list.at(i).toObject();
         KnowledgeEntry entry;
-        entry.id = object.value(QString::fromUtf8("id")).toString();
-        entry.workerType = object.value(QString::fromUtf8("workerType")).toString();
-        entry.task = object.value(QString::fromUtf8("task")).toString();
-        entry.lessons = object.value(QString::fromUtf8("lessons")).toString();
-        entry.command = object.value(QString::fromUtf8("command")).toString();
-        entry.error = object.value(QString::fromUtf8("error")).toString();
-        entry.fix = object.value(QString::fromUtf8("fix")).toString();
-        entry.path = object.value(QString::fromUtf8("path")).toString();
-        entry.tags = object.value(QString::fromUtf8("tags")).toString();
-        entry.created = qint64(object.value(QString::fromUtf8("created")).toDouble());
-        entry.uses = object.value(QString::fromUtf8("uses")).toInt();
-        entry.ok = object.value(QString::fromUtf8("ok")).toBool(true);
+        entry.id = field(object, "i", "id");
+        entry.workerType = field(object, "k", "workerType");
+        entry.task = field(object, "t", "task");
+        entry.lessons = field(object, "l", "lessons");
+        entry.command = field(object, "c", "command");
+        entry.error = field(object, "x", "error");
+        entry.fix = field(object, "f", "fix");
+        entry.path = field(object, "p", "path");
+        entry.tags = field(object, "g", "tags");
+        entry.created = qint64(object.contains(QString::fromUtf8("a"))
+                                   ? object.value(QString::fromUtf8("a")).toDouble()
+                                   : object.value(QString::fromUtf8("created")).toDouble());
+        entry.uses = object.contains(QString::fromUtf8("u"))
+                         ? object.value(QString::fromUtf8("u")).toInt()
+                         : object.value(QString::fromUtf8("uses")).toInt();
+        entry.ok = object.contains(QString::fromUtf8("o"))
+                       ? object.value(QString::fromUtf8("o")).toBool(true)
+                       : object.value(QString::fromUtf8("ok")).toBool(true);
         if (entry.command.isEmpty() && entry.error.isEmpty())
             parseLessonFields(entry.lessons, &entry);
         if (entry.lessons.trimmed().isEmpty())
@@ -214,6 +240,23 @@ void KnowledgeStore::load()
         if (entry.id.isEmpty())
             entry.id = newId();
         _entries.append(entry);
+    }
+
+    const QJsonArray notes = root.value(QString::fromUtf8("n")).toArray();
+    for (int i = 0; i < notes.size(); ++i)
+    {
+        const QJsonObject object = notes.at(i).toObject();
+        KnowledgeNote note;
+        note.id = field(object, "i", "id");
+        note.text = field(object, "t", "text");
+        note.created = qint64(object.contains(QString::fromUtf8("a"))
+                                  ? object.value(QString::fromUtf8("a")).toDouble()
+                                  : object.value(QString::fromUtf8("created")).toDouble());
+        if (note.text.trimmed().isEmpty())
+            continue;
+        if (note.id.isEmpty())
+            note.id = newId();
+        _notes.append(note);
     }
 }
 
@@ -230,23 +273,46 @@ bool KnowledgeStore::save()
     foreach (const KnowledgeEntry &entry, _entries)
     {
         QJsonObject object;
-        object.insert(QString::fromUtf8("id"), entry.id);
-        object.insert(QString::fromUtf8("workerType"), entry.workerType);
-        object.insert(QString::fromUtf8("task"), entry.task);
-        object.insert(QString::fromUtf8("lessons"), entry.lessons);
-        object.insert(QString::fromUtf8("command"), entry.command);
-        object.insert(QString::fromUtf8("error"), entry.error);
-        object.insert(QString::fromUtf8("fix"), entry.fix);
-        object.insert(QString::fromUtf8("path"), entry.path);
-        object.insert(QString::fromUtf8("tags"), entry.tags);
-        object.insert(QString::fromUtf8("created"), double(entry.created));
-        object.insert(QString::fromUtf8("uses"), entry.uses);
-        object.insert(QString::fromUtf8("ok"), entry.ok);
+        if (!entry.id.isEmpty())
+            object.insert(QString::fromUtf8("i"), entry.id);
+        if (!entry.workerType.isEmpty())
+            object.insert(QString::fromUtf8("k"), entry.workerType);
+        if (!entry.task.isEmpty())
+            object.insert(QString::fromUtf8("t"), entry.task);
+        if (!entry.lessons.isEmpty())
+            object.insert(QString::fromUtf8("l"), entry.lessons);
+        if (!entry.command.isEmpty())
+            object.insert(QString::fromUtf8("c"), entry.command);
+        if (!entry.error.isEmpty())
+            object.insert(QString::fromUtf8("x"), entry.error);
+        if (!entry.fix.isEmpty())
+            object.insert(QString::fromUtf8("f"), entry.fix);
+        if (!entry.path.isEmpty())
+            object.insert(QString::fromUtf8("p"), entry.path);
+        if (!entry.tags.isEmpty())
+            object.insert(QString::fromUtf8("g"), entry.tags);
+        object.insert(QString::fromUtf8("a"), double(entry.created));
+        if (entry.uses > 0)
+            object.insert(QString::fromUtf8("u"), entry.uses);
+        object.insert(QString::fromUtf8("o"), entry.ok);
         list.append(object);
     }
+
+    QJsonArray notes;
+    foreach (const KnowledgeNote &note, _notes)
+    {
+        QJsonObject object;
+        object.insert(QString::fromUtf8("i"), note.id);
+        object.insert(QString::fromUtf8("t"), note.text);
+        object.insert(QString::fromUtf8("a"), double(note.created));
+        notes.append(object);
+    }
+
     QJsonObject root;
-    root.insert(QString::fromUtf8("version"), 2);
-    root.insert(QString::fromUtf8("entries"), list);
+    root.insert(QString::fromUtf8("v"), 3);
+    root.insert(QString::fromUtf8("e"), list);
+    if (!notes.isEmpty())
+        root.insert(QString::fromUtf8("n"), notes);
 
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly))
@@ -440,14 +506,25 @@ QList<KnowledgeEntry> KnowledgeStore::recall(WorkerType type, QString task, int 
 
 QString KnowledgeStore::hintFor(WorkerType type, QString task)
 {
+    QString text;
+    const QStringList notes = noteLines(kHintMaxNotes, kHintNotesChars);
+    if (!notes.isEmpty())
+    {
+        text = QString::fromUtf8(
+            "Project notes (kept for every chat of this project; trust them over "
+            "re-discovery):");
+        foreach (const QString &line, notes)
+            text += QString::fromUtf8("\n") + line;
+    }
+
     const QList<KnowledgeEntry> found = recall(type, task, kHintMaxEntries);
     if (found.isEmpty())
-        return QString();
+        return text;
 
     // The hint goes into every worker's first message, so its
     // size is capped hard: the best record is given more fully, the rest by budget.
-    QString text = QString::fromUtf8(
-        "Experience of previous workers (retrieval-first; prefer these lessons before "
+    text += QString::fromUtf8(
+        "\n\nExperience of previous workers (retrieval-first; prefer these lessons before "
         "re-discovering commands/paths). Verified entries are marked; treat failed ones "
         "as warnings only:");
     int n = 0;
@@ -484,7 +561,7 @@ QString KnowledgeStore::hintFor(WorkerType type, QString task)
         text += head + lessons;
     }
     if (n == 0)
-        return QString();
+        return text;
     return text;
 }
 
@@ -494,4 +571,101 @@ int KnowledgeStore::count()
 {
     ensureLoaded();
     return _entries.size();
+}
+
+//----------------------------------------------
+
+QString KnowledgeStore::rememberNote(QString text, QString tags)
+{
+    // One line and a hard cap: every chat reads the notes, so each one must cost almost nothing.
+    QString value = clip(text.simplified(), kMaxNoteChars);
+    const QString trimmedTags = tags.simplified();
+    if (!trimmedTags.isEmpty())
+    {
+        const QString suffix = QString::fromUtf8(" [") + clip(trimmedTags, 60)
+                               + QString::fromUtf8("]");
+        if (value.size() + suffix.size() <= kMaxNoteChars)
+            value += suffix;
+    }
+    if (value.size() < 4)
+        return QString();
+    ensureLoaded();
+
+    const QSet<QString> want = tokens(value);
+    for (int i = 0; i < _notes.size(); ++i)
+    {
+        if (similarity(want, tokens(_notes.at(i).text)) >= kMergeThreshold)
+        {
+            _notes[i].text = value;
+            _notes[i].created = QDateTime::currentMSecsSinceEpoch();
+            save();
+            return _notes.at(i).id;
+        }
+    }
+
+    KnowledgeNote note;
+    note.id = newId();
+    note.text = value;
+    note.created = QDateTime::currentMSecsSinceEpoch();
+    _notes.append(note);
+    while (_notes.size() > kMaxNotes)
+        _notes.removeFirst();
+    save();
+    return note.id;
+}
+
+//----------------------------------------------
+
+int KnowledgeStore::forgetNote(QString idOrText)
+{
+    const QString want = idOrText.trimmed();
+    if (want.isEmpty())
+        return 0;
+    ensureLoaded();
+
+    const QSet<QString> wantTokens = tokens(want);
+    int removed = 0;
+    for (int i = _notes.size() - 1; i >= 0; --i)
+    {
+        const KnowledgeNote &note = _notes.at(i);
+        bool hit = (note.id == want);
+        if (!hit && want.size() >= 4 && note.text.contains(want, Qt::CaseInsensitive))
+            hit = true;
+        if (!hit && similarity(wantTokens, tokens(note.text)) >= 0.60)
+            hit = true;
+        if (hit)
+        {
+            _notes.removeAt(i);
+            ++removed;
+        }
+    }
+    if (removed > 0)
+        save();
+    return removed;
+}
+
+//----------------------------------------------
+
+int KnowledgeStore::noteCount()
+{
+    ensureLoaded();
+    return _notes.size();
+}
+
+//----------------------------------------------
+
+QStringList KnowledgeStore::noteLines(int maxNotes, int maxChars)
+{
+    ensureLoaded();
+    QStringList out;
+    int used = 0;
+    for (int i = 0; i < _notes.size() && out.size() < maxNotes; ++i)
+    {
+        const QString line = QString::fromUtf8("- ") + _notes.at(i).text;
+        if (used + line.size() > maxChars && !out.isEmpty())
+            break;
+        used += line.size();
+        out.append(line);
+    }
+    return out;
 }

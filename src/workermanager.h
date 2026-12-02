@@ -206,6 +206,8 @@ public:
     QList<Worker *> workers() const;
     QList<Worker *> roots() const;
     QList<Worker *> tools() const;
+    /** Rebuild the system prompt of every worker after a language change. */
+    void refreshPrompts();
     void linkParent(Worker *child, QString parentId);
 
     /**

@@ -1445,8 +1445,13 @@ QString Worker::composeStartPrefix() const
     }
     if (_type != WorkerTypeTool)
     {
-        const QString brief = ProjectBrief::instance()->text();
-        if (!brief.trimmed().isEmpty())
+        QString brief = ProjectBrief::instance()->text().trimmed();
+        // A child does not need the whole tree: it is one tool call away, and this
+        // text is paid in every worker of the tree.
+        if (!_parentWorker && brief.size() > 1200)
+            brief = brief.left(1197)
+                    + QString::fromUtf8("\n... (full tree: list_directory)");
+        if (!brief.isEmpty())
             parts.append(brief);
     }
     if (_parentWorker)
@@ -1458,21 +1463,23 @@ QString Worker::composeStartPrefix() const
                 arch = arch.left(1497) + QString::fromUtf8("...");
             parts.append(QString::fromUtf8("Architecture (from your manager):\n") + arch);
         }
-        // Handoff goes into injectContext, not into the assignment text (the journal shows a clean assignment).
+        // The child already receives its assignment, so the parent text is only a
+        // pointer to the goal; sibling reports are cut hard.
         QString handoff = QString::fromUtf8(
             "CONTEXT HANDOFF (use this; do not ignore):\n"
-            "--- parent brief ---\n%1\n")
-                              .arg(_parentWorker->task().trimmed().left(2000));
-        const QString siblings = _parentWorker->childResultsReport().trimmed();
+            "--- parent goal ---\n%1\n")
+                              .arg(_parentWorker->task().trimmed().simplified().left(600));
+        QString siblings = _parentWorker->childResultsReport().trimmed().simplified();
+        if (siblings.size() > 900)
+            siblings = siblings.left(897) + QString::fromUtf8("...");
         if (!siblings.isEmpty())
             handoff += QString::fromUtf8("--- sibling / prior child outcomes ---\n%1\n")
-                           .arg(siblings.left(2500));
+                           .arg(siblings);
         handoff += QString::fromUtf8(
-            "COMMUNICATION: Do not discuss with sibling workers. Receive work from your "
-            "parent and report your finished part via complete_task. You may split your "
-            "own part further with delegate_task. Group dialogue uses group_speak / "
-            "group_await / group_propose / group_vote only. Keep your work as isolated "
-            "as possible from siblings so contexts barely overlap. Name what you own.\n");
+            "COMMUNICATION: no dialogue with siblings. Work from your parent, report via "
+            "complete_task. Keep your work isolated so contexts barely overlap. Name what "
+            "you own. Group dialogue uses group_speak / group_await / group_propose / "
+            "group_vote only.\n");
         parts.append(handoff);
     }
     const QString hint = KnowledgeStore::instance()->hintFor(_type, _task);

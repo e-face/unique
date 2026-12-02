@@ -1,6 +1,7 @@
 #include "agent.h"
 //----------------------------------------------
 #include "agenttool.h"
+#include "applocale.h"
 #include "appsettings.h"
 #include "llmclient.h"
 //----------------------------------------------
@@ -111,7 +112,9 @@ static QList<LiveFileContext> liveFileContexts(const QList<LlmMessage> &history)
 
 static QString fileRetentionRequest(const QList<LiveFileContext> &files)
 {
-    QString text = QString::fromUtf8(
+    QString text = AppLocale::instance()->model(
+        QString::fromUtf8("file_retention"),
+        QString::fromUtf8(
         "FILE CONTEXT RETENTION (same reply as your real answer or tool calls; "
         "this is not a new task).\n"
         "Each block [[filectx id=...]] above is a file still stored in context.\n"
@@ -122,7 +125,7 @@ static QString fileRetentionRequest(const QList<LiveFileContext> &files)
         "FILE_DROP removes those bodies from later requests. "
         "Do not drop a file you still need to edit or quote. "
         "Unlisted ids stay.\n"
-        "Cached files:");
+        "Cached files:"));
     foreach (const LiveFileContext &file, files)
         text += QString::fromUtf8("\n- id=%1 %2").arg(file.id, file.meta);
     return text;
@@ -276,17 +279,19 @@ Agent::Agent(QObject *parent)
     , _estimateDirty(true)
     , _estimateCache(0)
 {
-    _systemPrompt = QString::fromUtf8(
-        "You are an assistant with access to tools (functions). "
-        "Call them when you cannot give an accurate answer without them. "
-        "After you receive tool results, answer the user. "
-        "If the history contains a block titled "
-        "\"Compressed summary of the previous conversation\", "
-        "treat it as a continuation of the same chat. "
-        "File tools create_file, write_file, read_file, delete_file, "
-        "rename_file and list_directory work only inside the selected "
-        "project directory. Use paths relative to that directory, "
-        "without \"..\" to escape it.");
+    _systemPrompt = AppLocale::instance()->model(
+        QString::fromUtf8("agent_base"),
+        QString::fromUtf8(
+            "You are an assistant with access to tools (functions). "
+            "Call them when you cannot give an accurate answer without them. "
+            "After you receive tool results, answer the user. "
+            "If the history contains a block titled "
+            "\"Compressed summary of the previous conversation\", "
+            "treat it as a continuation of the same chat. "
+            "File tools create_file, write_file, read_file, delete_file, "
+            "rename_file and list_directory work only inside the selected "
+            "project directory. Use paths relative to that directory, "
+            "without \"..\" to escape it."));
     resetHistory();
 }
 
@@ -413,7 +418,9 @@ QString Agent::invokeTool(QString name, QString argumentsJson, bool *ok)
     {
         if (ok)
             *ok = false;
-        return QString::fromUtf8("Tool %1 is not installed.").arg(name);
+        return AppLocale::instance()->model(QString::fromUtf8("tool_not_installed"),
+                                            QString::fromUtf8("Tool %1 is not installed."))
+            .arg(name);
     }
     QString arguments = argumentsJson;
     const QString forUser = takeForUser(&arguments);
@@ -630,7 +637,8 @@ void Agent::sealIncompleteToolCalls(QString reason)
     }
 
     const QString text = reason.trimmed().isEmpty()
-                         ? QString::fromUtf8("Interrupted.")
+                         ? AppLocale::instance()->model(QString::fromUtf8("interrupted"),
+                                                        QString::fromUtf8("Interrupted."))
                          : reason.trimmed();
     for (int i = _history.size() - 1; i >= 0; --i)
     {
@@ -713,26 +721,40 @@ QString Agent::projectDirectory() const
 
 QString Agent::effectiveSystemPrompt() const
 {
+    const AppLocale *locale = AppLocale::instance();
     QString text = _systemPrompt;
     if (_projectDirectory.isEmpty())
     {
-        text += QString::fromUtf8(
-            "\n\nProject directory is not selected yet. "
-            "File operations are unavailable until the user picks a folder in the UI.");
+        text += QString::fromUtf8("\n\n")
+                + locale->model(
+                      QString::fromUtf8("project_none"),
+                      QString::fromUtf8(
+                          "Project directory is not selected yet. "
+                          "File operations are unavailable until the user picks a "
+                          "folder in the UI."));
     }
     else
     {
-        text += QString::fromUtf8(
-            "\n\nProject directory: %1\n"
-            "All file operations must stay inside it. "
-            "Use relative paths (for example src/main.cpp).\n"
-            "Throwaway files are not part of the task. Do not create one to probe, "
-            "measure, or retry. If a log or a download is required, put it in "
-            "___project___/tmp (create it if missing). Do not put throwaway files in "
-            "a project-root tmp/ or among source files. The rest of ___project___ "
-            "is this tool's service storage: do not read, list or modify it.")
-                .arg(_projectDirectory);
+        text += QString::fromUtf8("\n\n")
+                + locale->model(
+                      QString::fromUtf8("project_dir"),
+                      QString::fromUtf8(
+                          "Project directory: %1\n"
+                          "All file operations must stay inside it. "
+                          "Use relative paths (for example src/main.cpp).\n"
+                          "Throwaway files are not part of the task. Do not create one "
+                          "to probe, measure, or retry. If a log or a download is required, "
+                          "put it in ___project___/tmp (create it if missing). "
+                          "Do not put throwaway files in a project-root tmp/ or among "
+                          "source files. The rest of ___project___ is this tool's service "
+                          "storage: do not read, list or modify it."))
+                      .arg(_projectDirectory);
     }
+    // The answer language follows the interface language, not the language the
+    // user happens to type in.
+    const QString language = locale->model(QString::fromUtf8("answer_language"));
+    if (!language.isEmpty())
+        text += QString::fromUtf8("\n\n") + language;
     return text;
 }
 
@@ -822,11 +844,14 @@ void Agent::resolveToolBudget(bool continueWork)
                     .arg(_maxToolIterations));
         LlmMessage nudge;
         nudge.role = LlmRoleUser;
-        nudge.content = QString::fromUtf8(
-            "TOOL BUDGET EXHAUSTED. If you are a child, the only remaining call is "
+        nudge.content = QString::fromUtf8("TOOL BUDGET EXHAUSTED. ")
+                        + AppLocale::instance()->model(
+                              QString::fromUtf8("tool_budget_note"),
+                              QString::fromUtf8(
+            "If you are a child, the only remaining call is "
             "complete_task: report what you did in YOUR part. If you are the top "
             "executor, you have no complete_task: answer the user in text with the "
-            "outcome. Do not tell the user or a parent to finish the work for you.");
+            "outcome. Do not tell the user or a parent to finish the work for you."));
         _history.append(nudge);
     }
 
@@ -1116,7 +1141,8 @@ void Agent::sendUserMultimodal(QString text, QJsonArray contentParts, int ingres
     if (trimmed.isEmpty() && contentParts.isEmpty())
         return;
     if (trimmed.isEmpty())
-        trimmed = QString::fromUtf8("(multimodal attachment)");
+        trimmed = AppLocale::instance()->model(QString::fromUtf8("multimodal_attachment"),
+                                               QString::fromUtf8("(multimodal attachment)"));
     if (_busy)
     {
         emit failed(tr("Агент занят предыдущим запросом."));
@@ -1628,7 +1654,10 @@ void Agent::finishCompactFallback(QString reason)
             rest = rest.left(6000) + QString::fromUtf8("\n...");
         if (!summary.isEmpty())
             summary += QString::fromUtf8("\n\n");
-        summary += QString::fromUtf8("Unsummarized tail of the history (model summary failed):\n");
+        summary += AppLocale::instance()->model(
+                       QString::fromUtf8("history_tail_failed"),
+                       QString::fromUtf8("Unsummarized tail of the history (model summary failed):"))
+                   + QString::fromUtf8("\n");
         summary += rest;
     }
     emit notice(tr("Не удалось сжать историю через модель (%1); сохранена выжимка по тексту.")
@@ -2039,23 +2068,41 @@ LlmTool Agent::toolDescription(AgentTool *tool) const
     if (!tool)
         return description;
     description.name = tool->name();
-    description.description = tool->description();
+    const AppLocale *locale = AppLocale::instance();
+    description.description = locale->toolText(description.name,
+                                               QString::fromUtf8("description"),
+                                               QString(), tool->description());
     QJsonObject parameters = tool->parametersSchema();
     QJsonObject properties = parameters.value(QString::fromUtf8("properties")).toObject();
+    QJsonObject localized;
+    for (QJsonObject::const_iterator it = properties.constBegin();
+         it != properties.constEnd(); ++it)
+    {
+        QJsonObject field = it.value().toObject();
+        const QString source = field.value(QString::fromUtf8("description")).toString();
+        if (!source.isEmpty())
+            field.insert(QString::fromUtf8("description"),
+                         locale->toolText(description.name, QString::fromUtf8("param"),
+                                          it.key(), source));
+        localized.insert(it.key(), field);
+    }
+    properties = localized;
     if (!properties.contains(QString::fromUtf8("for_user")))
     {
         QJsonObject note;
         note.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
         note.insert(QString::fromUtf8("description"),
-                    QString::fromUtf8(
+                    locale->toolText(QString::fromUtf8("common"), QString::fromUtf8("param"),
+                                     QString::fromUtf8("for_user"),
+                                     QString::fromUtf8(
                         "One short sentence for the user, in the user's language, "
                         "saying what this call does for them. Send it on every call. "
-                        "The chat shows it instead of the function name."));
+                        "The chat shows it instead of the function name.")));
         properties.insert(QString::fromUtf8("for_user"), note);
-        parameters.insert(QString::fromUtf8("properties"), properties);
-        if (!parameters.contains(QString::fromUtf8("type")))
-            parameters.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
     }
+    parameters.insert(QString::fromUtf8("properties"), properties);
+    if (!parameters.contains(QString::fromUtf8("type")))
+        parameters.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
     description.parameters = parameters;
     return description;
 }

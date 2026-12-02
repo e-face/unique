@@ -22,6 +22,7 @@ HEADERS += \
     src/agenttool.h \
     src/appicons.h \
     src/applocale.h \
+    src/aboutdialog.h \
     src/appsettings.h \
     src/appversion.h \
     src/balancedialog.h \
@@ -37,6 +38,7 @@ HEADERS += \
     src/groqclient.h \
     src/journalwidget.h \
     src/knowledgestore.h \
+    src/logoactivity.h \
     src/llmclient.h \
     src/llmnetworkworker.h \
     src/llmtypes.h \
@@ -78,6 +80,7 @@ HEADERS += \
 SOURCES += \
     src/agent.cpp \
     src/appicons.cpp \
+    src/aboutdialog.cpp \
     src/applocale.cpp \
     src/appsettings.cpp \
     src/balancedialog.cpp \
@@ -93,6 +96,7 @@ SOURCES += \
     src/groqclient.cpp \
     src/journalwidget.cpp \
     src/knowledgestore.cpp \
+    src/logoactivity.cpp \
     src/llmclient.cpp \
     src/lookuptools.cpp \
     src/inflate.cpp \

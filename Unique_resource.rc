@@ -1,6 +1,6 @@
 #include <windows.h>
 
-IDI_ICON1	ICON	DISCARDABLE	"D:\\PROJECTS\\gitverse\\dsagent\\icon\\unique.ico"
+IDI_ICON1	ICON	DISCARDABLE	"D:\\PROJECTS\\github\\unique\\icon\\unique.ico"
 
 VS_VERSION_INFO VERSIONINFO
 	FILEVERSION 0,0,0,0

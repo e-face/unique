@@ -53,7 +53,7 @@ JournalWidget::JournalWidget(QWidget *parent)
     , _transientBody()
 {
     setUserInputEnabled(false);
-    setChatLiveActionVisible(false);
+    setChatLiveActionVisible(true);
 
     _liveRotateTimer = new QTimer(this);
     _liveRotateTimer->setInterval(kLiveRotateMs);
@@ -816,6 +816,8 @@ QString JournalWidget::currentLiveActionText() const
 void JournalWidget::publishLiveStatus()
 {
     const QString text = currentLiveActionText();
+    // The action is shown in the chat's own row, in front of the waiting mark.
+    setExternalActivity(text);
     if (text == _publishedLiveStatus)
         return;
     _publishedLiveStatus = text;

@@ -361,6 +361,7 @@ private:
     QString              _composerLiveStatus;
     int                  _composerLiveAlpha;
     QLabel              *_liveStatusLabel;
+    QWidget             *_activityMark = 0;
     QProgressBar        *_progressBar;
     QLabel              *_workTimeLabel;
     QLabel              *_changedFilesLabel;

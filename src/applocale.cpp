@@ -143,9 +143,10 @@ QString AppLocale::languageDisplayName(QString code) const
 
 //----------------------------------------------
 
-void AppLocale::loadGuiIni(const QString &dir)
+void AppLocale::loadGuiIni(const QString &dir, QHash<QString, QString> *target)
 {
-    _gui.clear();
+    QHash<QString, QString> &out = target ? *target : _gui;
+    out.clear();
     const QString path = dir + QString::fromUtf8("/gui.ini");
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
@@ -184,15 +185,17 @@ void AppLocale::loadGuiIni(const QString &dir)
             || (value.startsWith(QLatin1Char('\'')) && value.endsWith(QLatin1Char('\''))))
             value = value.mid(1, value.size() - 2);
         if (!key.isEmpty())
-            _gui.insert(key, value);
+            out.insert(key, value);
     }
 }
 
 //----------------------------------------------
 
-void AppLocale::loadModelFiles(const QString &dir)
+void AppLocale::loadModelFiles(const QString &dir, QHash<QString, QString> *target)
 {
-    _model.clear();
+    if (!target)
+        return;
+    target->clear();
     const QString modelDir = dir + QString::fromUtf8("/model");
     QDir folder(modelDir);
     if (!folder.exists())
@@ -207,7 +210,7 @@ void AppLocale::loadModelFiles(const QString &dir)
         const QString body = QString::fromUtf8(file.readAll()).trimmed();
         const QString key = QFileInfo(fileName).completeBaseName();
         if (!key.isEmpty() && !body.isEmpty())
-            _model.insert(key, body);
+            target->insert(key, body);
     }
 }
 
@@ -286,7 +289,15 @@ void AppLocale::reload()
 {
     const QString dir = langDir(_language);
     loadGuiIni(dir);
-    loadModelFiles(dir);
+    if (normalizeLanguageCode(_language) != QString::fromUtf8("en"))
+        loadGuiIni(stringsRoot() + QString::fromUtf8("/en"), &_guiFallback);
+    else
+        _guiFallback.clear();
+    // The hidden model layer is always English: it is instruction text for the
+    // model, and English costs about half the tokens of Russian. The answer
+    // language stays the user's, so nothing user-visible changes.
+    loadModelFiles(stringsRoot() + QString::fromUtf8("/en"), &_model);
+    _modelFallback.clear();
     loadLegacyTranslator(dir);
     installLegacyTranslator();
 }
@@ -315,9 +326,32 @@ QString AppLocale::text(const QString &key, const QString &fallback) const
     const QHash<QString, QString>::const_iterator it = _gui.constFind(key);
     if (it != _gui.constEnd() && !it.value().isEmpty())
         return it.value();
+    const QHash<QString, QString>::const_iterator reserve = _guiFallback.constFind(key);
+    if (reserve != _guiFallback.constEnd() && !reserve.value().isEmpty())
+        return reserve.value();
     if (!fallback.isEmpty())
         return fallback;
     return key;
+}
+
+//----------------------------------------------
+
+QString AppLocale::toolText(const QString &toolId, const QString &kind,
+                            const QString &name, const QString &source) const
+{
+    if (toolId.isEmpty() || source.isEmpty())
+        return source;
+    QString key = QString::fromUtf8("tool.") + toolId;
+    if (!kind.isEmpty())
+        key += QLatin1Char('.') + kind;
+    if (!name.isEmpty())
+        key += QLatin1Char('.') + name;
+    const QHash<QString, QString>::const_iterator it = _model.constFind(key);
+    if (it != _model.constEnd() && !it.value().isEmpty())
+        return it.value();
+    // The English source is compiled in, so a missing key is not an error and
+    // is not reported: every untranslated tool simply keeps its source text.
+    return source;
 }
 
 //----------------------------------------------
@@ -327,7 +361,15 @@ QString AppLocale::model(const QString &key, const QString &fallback) const
     const QHash<QString, QString>::const_iterator it = _model.constFind(key);
     if (it != _model.constEnd() && !it.value().isEmpty())
         return it.value();
-    if (!fallback.isEmpty())
-        return fallback;
-    return key;
+    const QHash<QString, QString>::const_iterator spare = _modelFallback.constFind(key);
+    if (spare != _modelFallback.constEnd() && !spare.value().isEmpty())
+    {
+        qWarning("AppLocale: model key \"%s\" is missing for \"%s\"; the English text is used",
+                 qPrintable(key), qPrintable(_language));
+        return spare.value();
+    }
+    qWarning("AppLocale: model key \"%s\" is missing for \"%s\" and for \"en\"; "
+             "the text built into the code is used",
+             qPrintable(key), qPrintable(_language));
+    return fallback;
 }

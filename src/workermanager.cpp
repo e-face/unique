@@ -562,11 +562,14 @@ static QString liveToolFunctions(Worker *tool)
         }
         if (!ids.isEmpty())
             return ids.join(QString::fromUtf8(","));
-        return QString::fromUtf8("(none)");
+        return AppLocale::instance()->model(QString::fromUtf8("preset_none"),
+                                            QString::fromUtf8("(none)"));
     }
-    return QString::fromUtf8(
+    return AppLocale::instance()->model(
+        QString::fromUtf8("preset_default_tools"),
+        QString::fromUtf8(
         "(default: files, shell, complete_task, read_settings, ask_user, "
-        "edit_settings; not plan_work, delegate_task, create_tool)");
+        "edit_settings; not plan_work, delegate_task, create_tool)"));
 }
 
 //----------------------------------------------
@@ -575,8 +578,11 @@ QString WorkerManager::toolsSummary() const
 {
     const QList<Worker *> list = tools();
     if (list.isEmpty())
-        return QString::fromUtf8("No tools exist yet.");
-    QString text = QString::fromUtf8("Available tools (%1):").arg(list.size());
+        return AppLocale::instance()->model(QString::fromUtf8("tools_none"),
+                                            QString::fromUtf8("No tools exist yet."));
+    QString text = AppLocale::instance()->model(QString::fromUtf8("tools_header"),
+                                                QString::fromUtf8("Available tools (%1):"))
+                       .arg(list.size());
     bool anyMedia = false;
     foreach (Worker *tool, list)
     {
@@ -3421,6 +3427,8 @@ void WorkerManager::installTools(Worker *worker)
     {
         agent->addTool(new ReadSettingsTool(worker, agent));
         agent->addTool(new AskUserTool(worker, agent));
+        agent->addTool(new RememberNoteTool(worker, agent));
+        agent->addTool(new ForgetNoteTool(worker, agent));
         if (!worker->isCheckOnly())
             agent->addTool(new EditSettingsTool(worker, agent));
     }
@@ -3705,6 +3713,21 @@ static QString internetSearchRule(const AppLocale *locale)
 
 //----------------------------------------------
 
+/**
+ * @brief Text of a model key with a leading newline stripped by the loader put back.
+ *        The key is the file name in strings/<lang>/model; the English set is the
+ *        reserve, so a new language may ship only the keys it has translated.
+ */
+static QString modelNote(const QString &key, const QString &fallback)
+{
+    QString text = AppLocale::instance()->model(key, fallback);
+    if (!text.isEmpty() && !text.startsWith(QLatin1Char('\n')))
+        text.prepend(QLatin1Char('\n'));
+    return text;
+}
+
+//----------------------------------------------
+
 static QString specializationPrompt(const WorkerPreset &preset, bool textWorker)
 {
     if (!textWorker)
@@ -3713,7 +3736,9 @@ static QString specializationPrompt(const WorkerPreset &preset, bool textWorker)
     {
         if (preset.id.trimmed().isEmpty())
             return QString();
-        return QString::fromUtf8(
+        return modelNote(
+                   QString::fromUtf8("specialization_preset"),
+                   QString::fromUtf8(
                    "\nYour preset_id is %1. "
                    "If a specialized worker or a specialized tool exists for the "
                    "assignment, you must use it. Do not do that part yourself. "
@@ -3722,13 +3747,15 @@ static QString specializationPrompt(const WorkerPreset &preset, bool textWorker)
                    "Reuse an already created worker with worker_id, or run the "
                    "existing tool with run_tool. Create a new child with that "
                    "preset_id and why=specialization only when no such worker "
-                   "exists yet.\n")
+                   "exists yet.\n"))
             .arg(preset.id.trimmed());
     }
     QString note = preset.specialization.trimmed();
     if (note.isEmpty())
         note = QString::fromUtf8("(not set)");
-    return QString::fromUtf8(
+    return modelNote(
+               QString::fromUtf8("specialization_spec"),
+               QString::fromUtf8(
                "\nSPECIALIZATION: %1\n"
                "Your preset_id is %2.\n"
                "You only have the tools attached to this call. "
@@ -3742,7 +3769,7 @@ static QString specializationPrompt(const WorkerPreset &preset, bool textWorker)
                "already created worker with worker_id, or run the existing tool "
                "with run_tool. Create a new child only when no such worker exists "
                "yet. "
-               "If plan_work is missing from the list, skip that step.\n")
+               "If plan_work is missing from the list, skip that step.\n"))
         .arg(note, preset.id.trimmed().isEmpty()
                        ? QString::fromUtf8("(none)")
                        : preset.id.trimmed());
@@ -3756,12 +3783,43 @@ static QString fixedCatalog(const WorkerManager *manager, Worker *worker)
         return QString();
     if (workerTaskKindIsMediaExecutor(manager->modalityOf(worker)))
         return QString();
-    return QString::fromUtf8(
+    return modelNote(
+               QString::fromUtf8("fixed_catalog"),
+               QString::fromUtf8(
                "\n\nTOOLS AND WORKER PRESETS:\n"
                "This list belongs to the system prefix of this chat and is not repeated. "
                "Do not request it again. A tool created later is named by that call's result. "
-               "Read functions= here before create_tool, run_tool, and delegate_task.\n%1\n%2")
+               "Read functions= here before create_tool, run_tool, and delegate_task.\n%1\n%2"))
         .arg(AppSettings::instance()->workerPresetsSummary(), manager->toolsSummary());
+}
+
+//----------------------------------------------
+
+void WorkerManager::refreshPrompts()
+{
+    const QList<Worker *> all = workers();
+    foreach (Worker *worker, all)
+    {
+        if (!worker || !worker->session() || !worker->session()->agent())
+            continue;
+        Agent *agent = worker->session()->agent();
+        agent->setSystemPrompt(promptFor(worker));
+        agent->rewriteSystemPrompt();
+    }
+}
+
+//----------------------------------------------
+
+static bool workerHasToolNamed(Worker *worker, const char *name)
+{
+    if (worker && worker->session() && worker->session()->agent())
+    {
+        const QStringList names = worker->session()->agent()->toolNames();
+        if (!names.isEmpty())
+            return names.contains(QString::fromUtf8(name));
+    }
+    // Tools are not installed yet: keep the guidance rather than guess.
+    return true;
 }
 
 //----------------------------------------------
@@ -3775,6 +3833,11 @@ QString WorkerManager::promptFor(Worker *worker) const
     const QString specNote = specializationPrompt(
         specPreset, !workerTaskKindIsMediaExecutor(modalityOf(worker)));
     const WorkerType type = worker->type();
+    // Tool guidance is instruction text paid on every request: keep it only when
+    // that tool is really attached to this worker.
+    const bool hasWeb = workerHasToolNamed(worker, "web_search");
+    const bool hasLookup = workerHasToolNamed(worker, "search_files")
+                           || workerHasToolNamed(worker, "read_file");
     const QString verificationDepth = locale->model(
         QString::fromUtf8("verification_depth"),
         QString::fromUtf8(
@@ -3793,7 +3856,9 @@ QString WorkerManager::promptFor(Worker *worker) const
                 "You cannot spawn children or create tools."));
         base += verificationDepth;
         base += locale->model(QString::fromUtf8("sequence_suffix"));
+        if (hasWeb)
         base += internetSearchRule(locale);
+        if (hasLookup)
         base += builtinLookupRule(locale);
         base += replyFormatRule(locale);
         return base + specNote + fixedCatalog(this, worker);
@@ -3826,7 +3891,9 @@ QString WorkerManager::promptFor(Worker *worker) const
                                  "Do not use talk_to. Do not delegate and do not create children."));
         base += verificationDepth;
         base += locale->model(QString::fromUtf8("sequence_suffix"));
+        if (hasWeb)
         base += internetSearchRule(locale);
+        if (hasLookup)
         base += builtinLookupRule(locale);
         base += replyFormatRule(locale);
         return base + specNote;
@@ -3959,8 +4026,10 @@ QString WorkerManager::promptFor(Worker *worker) const
     base += locale->model(QString::fromUtf8("communication_suffix"));
     base += verificationDepth;
     base += locale->model(QString::fromUtf8("sequence_suffix"));
-    base += internetSearchRule(locale);
-    base += builtinLookupRule(locale);
+    if (hasWeb)
+        base += internetSearchRule(locale);
+    if (hasLookup)
+        base += builtinLookupRule(locale);
     base += replyFormatRule(locale);
     return base + specNote + fixedCatalog(this, worker);
 }

@@ -38,6 +38,23 @@ struct KnowledgeEntry
 //----------------------------------------------
 
 /**
+ * @brief A brief project note: one line, written on purpose and read by every chat.
+ */
+struct KnowledgeNote
+{
+    KnowledgeNote()
+        : created(0)
+    {
+    }
+
+    QString id;
+    QString text;
+    qint64  created;
+};
+
+//----------------------------------------------
+
+/**
  * @brief The project's experience base: what workers learned on similar tasks.
  *
  * Stored in the project session directory (___project___/knowledge.json).
@@ -65,6 +82,16 @@ public:
     QString hintFor(WorkerType type, QString task);
 
     int count();
+    /**
+     * @brief Store a brief note for the whole project. Returns the id, or empty on refusal.
+     *        A similar existing note is updated, not duplicated.
+     */
+    QString rememberNote(QString text, QString tags = QString());
+    /** @brief Drop a note by id or by a matching phrase. Returns how many were removed. */
+    int forgetNote(QString idOrText);
+    int noteCount();
+    /** @brief Compact lines for the hint: id plus text, at most a few, hard length cap. */
+    QStringList noteLines(int maxNotes, int maxChars);
     /** Drop the cache after clearing or recreating ___project___. */
     void invalidate();
 
@@ -81,6 +108,7 @@ private:
 
     QString              _loadedDir;
     QList<KnowledgeEntry> _entries;
+    QList<KnowledgeNote>  _notes;
     bool                 _dirtyUses;
 };
 

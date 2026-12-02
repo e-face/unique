@@ -66,6 +66,44 @@ private:
 };
 
 //----------------------------------------------
+
+/**
+ * @brief Keep one brief note for the whole project: every chat of this project reads it.
+ */
+class RememberNoteTool : public AgentTool
+{
+public:
+    explicit RememberNoteTool(Worker *owner, QObject *parent = 0);
+
+    virtual QString     name() const;
+    virtual QString     description() const;
+    virtual QJsonObject parametersSchema() const;
+    virtual QString     invoke(QString argumentsJson, bool *ok);
+
+private:
+    Worker *_owner;
+};
+
+//----------------------------------------------
+
+/**
+ * @brief Drop a project note by its id or by a matching phrase.
+ */
+class ForgetNoteTool : public AgentTool
+{
+public:
+    explicit ForgetNoteTool(Worker *owner, QObject *parent = 0);
+
+    virtual QString     name() const;
+    virtual QString     description() const;
+    virtual QJsonObject parametersSchema() const;
+    virtual QString     invoke(QString argumentsJson, bool *ok);
+
+private:
+    Worker *_owner;
+};
+
+//----------------------------------------------
 /**
  * @brief List of the owner's direct child workers.
  */

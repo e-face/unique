@@ -1100,6 +1100,162 @@ QString AskUserTool::invoke(QString argumentsJson, bool *ok)
 
 //----------------------------------------------
 
+RememberNoteTool::RememberNoteTool(Worker *owner, QObject *parent)
+    : AgentTool(parent)
+    , _owner(owner)
+{
+}
+
+//----------------------------------------------
+
+QString RememberNoteTool::name() const
+{
+    return QString::fromUtf8("remember_note");
+}
+
+//----------------------------------------------
+
+QString RememberNoteTool::description() const
+{
+    return QString::fromUtf8(
+        "Keep one brief note for this project. Every chat and worker of the same project "
+        "reads the notes on start, so a fact learned once is not rediscovered. Notes live "
+        "in ___project___/knowledge.json and never leave the project. Write one line, a "
+        "fact or a rule, at most 200 characters: no retelling, no plan, nothing that is "
+        "already in the files. A similar note is updated instead of duplicated. The reply "
+        "returns the note id, which forget_note takes.");
+}
+
+//----------------------------------------------
+
+QJsonObject RememberNoteTool::parametersSchema() const
+{
+    QJsonObject text;
+    text.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    text.insert(QString::fromUtf8("description"),
+                QString::fromUtf8("One brief fact or rule for this project, one line, "
+                                  "at most 200 characters."));
+    QJsonObject tags;
+    tags.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    tags.insert(QString::fromUtf8("description"),
+                QString::fromUtf8("Optional few words to find the note later."));
+    QJsonObject properties;
+    properties.insert(QString::fromUtf8("text"), text);
+    properties.insert(QString::fromUtf8("tags"), tags);
+    QJsonArray required;
+    required.append(QString::fromUtf8("text"));
+    QJsonObject schema;
+    schema.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
+    schema.insert(QString::fromUtf8("properties"), properties);
+    schema.insert(QString::fromUtf8("required"), required);
+    return schema;
+}
+
+//----------------------------------------------
+
+QString RememberNoteTool::invoke(QString argumentsJson, bool *ok)
+{
+    QJsonObject args;
+    QString error;
+    if (!parseObject(argumentsJson, &args, &error))
+    {
+        if (ok)
+            *ok = false;
+        return error;
+    }
+    const QString text = args.value(QString::fromUtf8("text")).toString();
+    const QString tags = args.value(QString::fromUtf8("tags")).toString();
+    const QString id = KnowledgeStore::instance()->rememberNote(text, tags);
+    if (id.isEmpty())
+    {
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8(
+            "The note is empty or shorter than 4 characters; nothing was stored.");
+    }
+    if (ok)
+        *ok = true;
+    return QString::fromUtf8("Stored note %1. Notes in this project: %2.")
+        .arg(id)
+        .arg(KnowledgeStore::instance()->noteCount());
+}
+
+//----------------------------------------------
+
+ForgetNoteTool::ForgetNoteTool(Worker *owner, QObject *parent)
+    : AgentTool(parent)
+    , _owner(owner)
+{
+}
+
+//----------------------------------------------
+
+QString ForgetNoteTool::name() const
+{
+    return QString::fromUtf8("forget_note");
+}
+
+//----------------------------------------------
+
+QString ForgetNoteTool::description() const
+{
+    return QString::fromUtf8(
+        "Drop a project note that is wrong, stale, or replaced by a better one. Pass the "
+        "note id from remember_note, or a phrase from the note text. Only this project "
+        "is touched: ___project___/knowledge.json.");
+}
+
+//----------------------------------------------
+
+QJsonObject ForgetNoteTool::parametersSchema() const
+{
+    QJsonObject id;
+    id.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    id.insert(QString::fromUtf8("description"),
+              QString::fromUtf8("The note id, or a phrase from the note text."));
+    QJsonObject properties;
+    properties.insert(QString::fromUtf8("id"), id);
+    QJsonArray required;
+    required.append(QString::fromUtf8("id"));
+    QJsonObject schema;
+    schema.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
+    schema.insert(QString::fromUtf8("properties"), properties);
+    schema.insert(QString::fromUtf8("required"), required);
+    return schema;
+}
+
+//----------------------------------------------
+
+QString ForgetNoteTool::invoke(QString argumentsJson, bool *ok)
+{
+    QJsonObject args;
+    QString error;
+    if (!parseObject(argumentsJson, &args, &error))
+    {
+        if (ok)
+            *ok = false;
+        return error;
+    }
+    const QString target = args.value(QString::fromUtf8("id")).toString();
+    if (target.trimmed().isEmpty())
+    {
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8("id is empty: pass the note id or a phrase from the note.");
+    }
+    const int removed = KnowledgeStore::instance()->forgetNote(target);
+    if (ok)
+        *ok = true;
+    if (removed == 0)
+        return QString::fromUtf8("No note matched. Notes in this project: %1.")
+            .arg(KnowledgeStore::instance()->noteCount());
+    return QString::fromUtf8("Removed notes: %1. Left: %2.")
+        .arg(removed)
+        .arg(KnowledgeStore::instance()->noteCount());
+}
+
+//----------------------------------------------
+
 DelegateTaskTool::DelegateTaskTool(WorkerManager *manager, Worker *owner, QObject *parent)
     : AgentTool(parent)
     , _manager(manager)
