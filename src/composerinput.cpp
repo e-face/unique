@@ -686,8 +686,14 @@ void ComposerInput::refreshContextMeter()
 void ComposerInput::applyTheme(QString panel, QString input, QString text, QString border,
                                QString muted, QString accent)
 {
-    Q_UNUSED(panel);
-    const QString hover = QColor(muted).lighter(170).name();
+    // hover is derived below
+    // hover is derived from the fill color below
+    // A hover built from the muted text color turns almost white on a dark
+    // theme and washes the button out; derive it from the fill instead.
+    const QString hover = AppSettings::instance()->isLightTheme()
+                              ? QColor(muted).lighter(170).name()
+                              : QColor(panel).lighter(125).name();
+    const QString accentHover = QColor(accent).lighter(115).name();
     setStyleSheet(QString::fromUtf8(
         "QFrame#composerInput {"
         "  background:%1; border:1px solid %2; border-radius:16px; }"
@@ -719,9 +725,9 @@ void ComposerInput::applyTheme(QString panel, QString input, QString text, QStri
         "QComboBox#composerVcsActions:disabled { color:%5; }"
         "QComboBox#composerVcsActions::drop-down { border:none; width:16px; }"
         "QPushButton#composerSend {"
-        "  background:%3; color:%1; border:none; border-radius:16px;"
+        "  background:%4; color:%1; border:none; border-radius:16px;"
         "  font-size:16px; font-weight:bold; padding:0; }"
-        "QPushButton#composerSend:hover { background:%4; }"
+        "QPushButton#composerSend:hover { background:%7; }"
         "QPushButton#composerSend:disabled { background:%5; color:%1; }"
         "QPushButton#composerMic {"
         "  background:transparent; color:%3; border:1px solid %2; border-radius:18px;"
@@ -743,7 +749,7 @@ void ComposerInput::applyTheme(QString panel, QString input, QString text, QStri
         "QPushButton#composerStop:hover { background:%6; }"
         "QPushButton#composerStop:disabled { color:%5; border-color:%5; }"
         "QFrame#composerChip { background:transparent; border:none; }")
-                      .arg(input, border, text, accent, muted, hover));
+                      .arg(input, border, text, accent, muted, hover, accentHover));
     _micIdleColor = text;
     _micLiveColor = input;
     updateMicAppearance();

@@ -102,6 +102,7 @@ private slots:
     void sltMcpRemove();
     void sltMcpRefresh();
     void sltMcpChanged();
+    void sltThemeChanged();
 
 private:
     void updateColorButton(QPushButton *button, const QColor &color);
@@ -201,6 +202,7 @@ private:
     QCheckBox   *_systemSettingsControlCheck;
     QListWidget *_permissionsList;
     QSpinBox    *_fontSpin;
+    QComboBox   *_themeCombo;
     QPushButton *_textColorButton;
     QPushButton *_windowColorButton;
     QPushButton *_panelColorButton;

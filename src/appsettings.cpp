@@ -779,6 +779,9 @@ void AppSettings::load()
         if (!_chatOtherColor.isValid())
             _chatOtherColor = QColor(QString::fromUtf8("#f3f4f6"));
     }
+    _themeName = settings.value(QString::fromUtf8("ui/theme")).toString().trimmed();
+    if (!_themeName.isEmpty() && !applyTheme(_themeName))
+        _themeName.clear();
     loadUsage(&settings, &_globalUsage);
     _projectUsage.clear();
     _showForwardedContext = settings.value(QString::fromUtf8("ui/showForwardedContext"),
@@ -826,6 +829,7 @@ void AppSettings::save() const
     settings.setValue(QString::fromUtf8("ui/chatUserColor"), _chatUserColor.name());
     settings.setValue(QString::fromUtf8("ui/chatAssistantColor"), _chatAssistantColor.name());
     settings.setValue(QString::fromUtf8("ui/chatOtherColor"), _chatOtherColor.name());
+    settings.setValue(QString::fromUtf8("ui/theme"), _themeName);
     settings.setValue(QString::fromUtf8("ui/showForwardedContext"), _showForwardedContext);
     settings.setValue(QString::fromUtf8("ui/autoApprovePermissions"), _autoApprovePermissions);
     settings.setValue(QString::fromUtf8("ui/reasoningEnabled"), _reasoningEnabled);
@@ -1576,6 +1580,96 @@ void AppSettings::applyLightDefaults()
     _chatUserColor = QColor(QString::fromUtf8("#ffffff"));
     _chatAssistantColor = QColor(QString::fromUtf8("#ffffff"));
     _chatOtherColor = QColor(QString::fromUtf8("#f3f4f6"));
+}
+
+//----------------------------------------------
+
+QString AppSettings::themesDirectory()
+{
+    return QDir(QCoreApplication::applicationDirPath())
+        .filePath(QString::fromUtf8("config/themes"));
+}
+
+//----------------------------------------------
+
+static QString themeDisplayName(const QString &path)
+{
+    QSettings file(path, QSettings::IniFormat);
+    file.setIniCodec("UTF-8");
+    QString name = file.value(QString::fromUtf8("theme/name")).toString().trimmed();
+    if (name.isEmpty())
+        name = QFileInfo(path).completeBaseName();
+    return name;
+}
+
+//----------------------------------------------
+
+QStringList AppSettings::themeNames() const
+{
+    QStringList names;
+    QDir dir(themesDirectory());
+    const QStringList files = dir.entryList(QStringList() << QString::fromUtf8("*.ini"),
+                                            QDir::Files, QDir::Name);
+    for (int i = 0; i < files.size(); ++i)
+    {
+        const QString name = themeDisplayName(dir.filePath(files.at(i)));
+        if (!name.isEmpty() && !names.contains(name))
+            names.append(name);
+    }
+    names.sort(Qt::CaseInsensitive);
+    return names;
+}
+
+//----------------------------------------------
+
+QString AppSettings::themeFileFor(const QString &displayName) const
+{
+    QDir dir(themesDirectory());
+    const QStringList files = dir.entryList(QStringList() << QString::fromUtf8("*.ini"),
+                                            QDir::Files, QDir::Name);
+    for (int i = 0; i < files.size(); ++i)
+    {
+        const QString path = dir.filePath(files.at(i));
+        if (themeDisplayName(path).compare(displayName, Qt::CaseInsensitive) == 0)
+            return path;
+    }
+    return QString();
+}
+
+//----------------------------------------------
+
+bool AppSettings::applyTheme(const QString &displayName)
+{
+    const QString path = themeFileFor(displayName);
+    if (path.isEmpty())
+        return false;
+
+    // A theme file names only the colors it changes; the rest stays light.
+    applyLightDefaults();
+
+    QSettings file(path, QSettings::IniFormat);
+    file.setIniCodec("UTF-8");
+    file.beginGroup(QString::fromUtf8("theme"));
+    struct Entry { const char *key; QColor *value; };
+    Entry entries[] = {
+        { "text",          &_textColor },
+        { "window",        &_windowColor },
+        { "panel",         &_panelColor },
+        { "accent",        &_accentColor },
+        { "chatUser",      &_chatUserColor },
+        { "chatAssistant", &_chatAssistantColor },
+        { "chatOther",     &_chatOtherColor }
+    };
+    for (size_t i = 0; i < sizeof(entries) / sizeof(entries[0]); ++i)
+    {
+        const QColor color(file.value(QString::fromLatin1(entries[i].key)).toString().trimmed());
+        if (color.isValid())
+            *entries[i].value = color;
+    }
+    file.endGroup();
+
+    _themeName = displayName;
+    return true;
 }
 
 //----------------------------------------------

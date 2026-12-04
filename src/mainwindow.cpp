@@ -22,6 +22,7 @@
 #include "projecttreedock.h"
 #include "projectworkspace.h"
 #include "settingspage.h"
+#include "terminalwindow.h"
 #include "teamschemaeditor.h"
 #include "updatechecker.h"
 #include "vcsrepo.h"
@@ -3016,6 +3017,21 @@ void MainWindow::sltAppearanceApplied()
         _journal->applyTheme();
     _graphDirty = true;
     rebuildGraphIfVisible();
+    // A new palette leaves stale pixels in widgets that keep their own cached
+    // background, so repaint every window tree completely.
+    const QWidgetList tops = QApplication::topLevelWidgets();
+    for (int i = 0; i < tops.size(); ++i)
+    {
+        QWidget *top = tops.at(i);
+        if (!top)
+            continue;
+        top->update();
+        if (TerminalWindow *terminal = qobject_cast<TerminalWindow *>(top))
+            terminal->applyTheme();
+        const QList<QWidget *> children = top->findChildren<QWidget *>();
+        for (int j = 0; j < children.size(); ++j)
+            children.at(j)->update();
+    }
 }
 
 //----------------------------------------------
@@ -6474,6 +6490,11 @@ void MainWindow::applyAppStyle()
                           ? QColor(s->windowColor()).darker(104).name()
                           : QColor(s->toolbarColor()).lighter(118).name();
     const QString chatBg = s->chatBackgroundColor().name();
+
+    // The composer carries its own stylesheet, which overrides the application
+    // one: without this call it keeps the light palette of its constructor.
+    if (_composerBar)
+        _composerBar->applyTheme(panel, input, text, border, muted, accent);
 
     setStyleSheet(QString::fromUtf8(
         "QMainWindow { background:%1; color:%2; }"

@@ -2675,7 +2675,25 @@ QWidget *SettingsPage::buildAppearanceBox()
     _chatUserColorButton = new QPushButton(box);
     _chatAssistantColorButton = new QPushButton(box);
     _chatOtherColorButton = new QPushButton(box);
+    // The individual color pickers are gone: a theme file sets the palette.
+    _textColorButton->hide();
+    _windowColorButton->hide();
+    _panelColorButton->hide();
+    _accentColorButton->hide();
+    _chatUserColorButton->hide();
+    _chatAssistantColorButton->hide();
+    _chatOtherColorButton->hide();
     _applyAppearanceButton = new QPushButton(tr("Применить оформление"), box);
+    _themeCombo = new QComboBox(box);
+    AppSettings *appearance = AppSettings::instance();
+    _themeCombo->addItems(appearance->themeNames());
+    if (!appearance->currentTheme().isEmpty())
+    {
+        const int index = _themeCombo->findText(appearance->currentTheme(), Qt::MatchFixedString);
+        if (index >= 0)
+            _themeCombo->setCurrentIndex(index);
+    }
+    connect(_themeCombo, SIGNAL(activated(QString)), this, SLOT(sltThemeChanged()));
     connect(_textColorButton, SIGNAL(clicked()), this, SLOT(sltPickTextColor()));
     connect(_windowColorButton, SIGNAL(clicked()), this, SLOT(sltPickWindowColor()));
     connect(_panelColorButton, SIGNAL(clicked()), this, SLOT(sltPickPanelColor()));
@@ -2687,14 +2705,8 @@ QWidget *SettingsPage::buildAppearanceBox()
     connect(_applyAppearanceButton, SIGNAL(clicked()), this, SLOT(sltApplyAppearance()));
 
     _appearanceForm = new QFormLayout(box);
+    _appearanceForm->addRow(tr("Тема:"), _themeCombo);
     _appearanceForm->addRow(tr("Размер шрифта:"), _fontSpin);
-    _appearanceForm->addRow(tr("Цвет текста:"), _textColorButton);
-    _appearanceForm->addRow(tr("Цвет фона:"), _windowColorButton);
-    _appearanceForm->addRow(tr("Цвет панелей:"), _panelColorButton);
-    _appearanceForm->addRow(tr("Цвет акцента:"), _accentColorButton);
-    _appearanceForm->addRow(tr("Чат: сообщения пользователя:"), _chatUserColorButton);
-    _appearanceForm->addRow(tr("Чат: сообщения ассистента:"), _chatAssistantColorButton);
-    _appearanceForm->addRow(tr("Чат: прочие сообщения:"), _chatOtherColorButton);
     _appearanceForm->addRow(QString(), _applyAppearanceButton);
     return box;
 }
@@ -2776,20 +2788,23 @@ void SettingsPage::sltApplyAppearance()
     AppSettings *s = AppSettings::instance();
     if (_fontSpin)
         s->setFontPointSize(_fontSpin->value());
-    if (_textColorButton)
-        s->setTextColor(QColor(_textColorButton->text()));
-    if (_windowColorButton)
-        s->setWindowColor(QColor(_windowColorButton->text()));
-    if (_panelColorButton)
-        s->setPanelColor(QColor(_panelColorButton->text()));
-    if (_accentColorButton)
-        s->setAccentColor(QColor(_accentColorButton->text()));
-    if (_chatUserColorButton)
-        s->setChatUserColor(QColor(_chatUserColorButton->text()));
-    if (_chatAssistantColorButton)
-        s->setChatAssistantColor(QColor(_chatAssistantColorButton->text()));
-    if (_chatOtherColorButton)
-        s->setChatOtherColor(QColor(_chatOtherColorButton->text()));
+    if (_themeCombo && !_themeCombo->currentText().isEmpty())
+        s->applyTheme(_themeCombo->currentText());
+    s->save();
+    emit appearanceApplied();
+}
+
+//----------------------------------------------
+
+void SettingsPage::sltThemeChanged()
+{
+    AppSettings *s = AppSettings::instance();
+    if (!_themeCombo || _themeCombo->currentText().isEmpty())
+        return;
+    if (!s->applyTheme(_themeCombo->currentText()))
+        return;
+    if (_fontSpin)
+        s->setFontPointSize(_fontSpin->value());
     s->save();
     emit appearanceApplied();
 }

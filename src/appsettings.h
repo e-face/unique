@@ -290,6 +290,15 @@ public:
     /** Worker chat feed background: the window in a light theme, a slightly darker panel in a dark one. */
     QColor  chatBackgroundColor() const;
 
+    /** Folder with one ini file per appearance theme. */
+    static QString themesDirectory();
+    /** Display names of all themes found in that folder. */
+    QStringList themeNames() const;
+    QString     themeFileFor(const QString &displayName) const;
+    QString     currentTheme() const { return _themeName; }
+    /** Load colors from the theme file and remember it as current. */
+    bool        applyTheme(const QString &displayName);
+
     /**
      * @brief Show context forwarded between workers in chats and the journal.
      */
@@ -528,6 +537,7 @@ private:
     QColor                 _chatUserColor;
     QColor                 _chatAssistantColor;
     QColor                 _chatOtherColor;
+    QString                _themeName;
     UsageStats             _globalUsage;
     UsageStats             _projectUsage;
     QMap<int, qint64>      _openWork;
