@@ -26,6 +26,13 @@ public:
 
     static QStringList localBranches(QWidget *parent, const QString &root,
                                      QString *text, bool *canceled);
+
+private:
+    static qint64 branchListSignature(const QString &root);
+    static QString     s_branchRoot;
+    static QStringList s_branchList;
+    static QString     s_branchText;
+    static qint64      s_branchSignature;
 };
 
 #endif // VCSREPO_H

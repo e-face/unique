@@ -1,6 +1,11 @@
 #include "composerinput.h"
+#include "commandregistry.h"
+#include "commandsession.h"
+#include <QAction>
+#include <QMenu>
 //----------------------------------------------
 #include "applocale.h"
+#include "appicons.h"
 #include "appsettings.h"
 #include "speechinput.h"
 //----------------------------------------------
@@ -282,6 +287,19 @@ ComposerInput::ComposerInput(QWidget *parent)
     _plusButton->setCursor(Qt::PointingHandCursor);
     connect(_plusButton, SIGNAL(clicked()), this, SIGNAL(plusClicked()));
 
+    _commandsButton = new QToolButton(this);
+    _commandsButton->setObjectName(QString::fromUtf8("composerCommands"));
+    _commandsButton->setCursor(Qt::PointingHandCursor);
+    _commandsButton->setFixedHeight(32);
+    _commandsButton->setToolTip(QString::fromUtf8("Выполняющиеся команды"));
+    _commandsButton->setIcon(AppIcons::terminal());
+    _commandsButton->setIconSize(QSize(20, 20));
+    _commandsButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    _commandsButton->hide();
+    connect(_commandsButton, SIGNAL(clicked()), this, SLOT(sltCommandsClicked()));
+    connect(CommandRegistry::instance(), SIGNAL(sessionsChanged()),
+            this, SLOT(sltUpdateCommandsButton()));
+
     _schemaButton = new QPushButton(this);
     _schemaButton->setObjectName(QString::fromUtf8("composerSchema"));
     _schemaButton->setCursor(Qt::PointingHandCursor);
@@ -349,6 +367,7 @@ ComposerInput::ComposerInput(QWidget *parent)
     toolbar->addWidget(_schemaButton, 0, Qt::AlignVCenter);
     toolbar->addWidget(_vcsBranch, 0, Qt::AlignVCenter);
     toolbar->addWidget(_vcsActions, 0, Qt::AlignVCenter);
+    toolbar->addWidget(_commandsButton, 0, Qt::AlignVCenter);
     toolbar->addStretch(1);
     toolbar->addWidget(_reasoningBox, 0, Qt::AlignVCenter);
     toolbar->addWidget(_autoApproveBox, 0, Qt::AlignVCenter);
@@ -372,6 +391,46 @@ ComposerInput::ComposerInput(QWidget *parent)
     applyTheme(QString::fromUtf8("#ffffff"), QString::fromUtf8("#ffffff"),
                QString::fromUtf8("#222222"), QString::fromUtf8("#d0d0d0"),
                QString::fromUtf8("#888888"), QString::fromUtf8("#222222"));
+}
+
+//----------------------------------------------
+
+void ComposerInput::sltCommandsClicked()
+{
+    QMenu menu(this);
+    const QList<CommandSession *> list = CommandRegistry::instance()->sessions();
+    QList<CommandSession *> running;
+    for (int i = 0; i < list.size(); ++i)
+        if (list.at(i) && list.at(i)->isRunning())
+            running.append(list.at(i));
+    if (running.isEmpty())
+        return;
+    for (int i = 0; i < running.size(); ++i)
+    {
+        QAction *act = menu.addAction(running.at(i)->label());
+        act->setData(QVariant::fromValue<qulonglong>(
+            reinterpret_cast<qulonglong>(running.at(i))));
+    }
+    QAction *chosen = menu.exec(_commandsButton->mapToGlobal(QPoint(0, -menu.sizeHint().height())));
+    if (!chosen)
+        return;
+    CommandSession *session =
+        reinterpret_cast<CommandSession *>(chosen->data().toULongLong());
+    if (session)
+        CommandRegistry::instance()->openTerminal(session);
+}
+
+//----------------------------------------------
+
+void ComposerInput::sltUpdateCommandsButton()
+{
+    int n = 0;
+    const QList<CommandSession *> list = CommandRegistry::instance()->sessions();
+    for (int i = 0; i < list.size(); ++i)
+        if (list.at(i) && list.at(i)->isRunning())
+            ++n;
+    _commandsButton->setText(QString::fromUtf8("%1").arg(n));
+    _commandsButton->setVisible(n > 0);
 }
 
 //----------------------------------------------

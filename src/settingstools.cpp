@@ -2,6 +2,7 @@
 //----------------------------------------------
 #include "appsettings.h"
 #include "mcphub.h"
+#include "toolcatalog.h"
 #include "worker.h"
 #include "workertypes.h"
 //----------------------------------------------
@@ -129,6 +130,27 @@ static QJsonObject profileToJson(const LlmProfile &p)
 
 //----------------------------------------------
 
+static QStringList presetFunctions(const WorkerPreset &preset)
+{
+    if (preset.toolIdsSet)
+    {
+        QStringList out;
+        foreach (const QString &id, preset.toolIds)
+        {
+            const QString clean = id.trimmed();
+            if (clean.isEmpty()
+                || clean == QString::fromUtf8("list_tools")
+                || clean == QString::fromUtf8("list_worker_presets"))
+                continue;
+            if (!out.contains(clean))
+                out.append(clean);
+        }
+        return out;
+    }
+    // Old preset without an explicit tool list keeps every built-in tool.
+    return ToolCatalog::instance()->builtinIds();
+}
+
 static QJsonObject presetToJson(const WorkerPreset &preset, const QString &rootId)
 {
     QJsonObject o;
@@ -140,6 +162,10 @@ static QJsonObject presetToJson(const WorkerPreset &preset, const QString &rootI
     o.insert(QString::fromUtf8("profile_name"), profile.name);
     o.insert(QString::fromUtf8("model"), profile.model);
     o.insert(QString::fromUtf8("is_root"), preset.id == rootId);
+    QJsonArray funcs;
+    foreach (const QString &id, presetFunctions(preset))
+        funcs.append(id);
+    o.insert(QString::fromUtf8("functions"), funcs);
     return o;
 }
 

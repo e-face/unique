@@ -271,6 +271,21 @@ ChatSnapshot ChatSession::snapshot(bool sealing) const
 
 //----------------------------------------------
 
+void ChatSession::applySnapshotMeta(const ChatSnapshot &shot)
+{
+    setId(shot.id);
+    setTitle(shot.title);
+    _autoTitle = shot.autoTitle;
+    _restoreGeometry = shot.geometry;
+    _restoreMaximized = shot.maximized;
+    _restoreMinimized = shot.minimized;
+    _hasRestoreGeometry = !shot.geometry.isNull() || shot.maximized || shot.minimized;
+    // Content is not applied: ensureContentLoaded() reads it on first activation.
+    _contentLoaded = false;
+}
+
+//----------------------------------------------
+
 void ChatSession::applySnapshot(const ChatSnapshot &shot)
 {
     setId(shot.id);

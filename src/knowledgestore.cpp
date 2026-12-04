@@ -622,6 +622,8 @@ int KnowledgeStore::forgetNote(QString idOrText)
     if (want.isEmpty())
         return 0;
     ensureLoaded();
+    if (_notes.isEmpty())
+        return 0;
 
     const QSet<QString> wantTokens = tokens(want);
     int removed = 0;

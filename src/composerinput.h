@@ -79,6 +79,8 @@ protected:
 
 private slots:
     void sltRemoveChip();
+    void sltCommandsClicked();
+    void sltUpdateCommandsButton();
     void sltAutoApproveToggled(bool checked);
     void sltReasoningToggled(bool checked);
     void sltDisplayOptionsChanged();
@@ -112,6 +114,7 @@ private:
     bool            _contextVisible;
     QLabel         *_capsHint;
     QToolButton    *_plusButton;
+    QToolButton    *_commandsButton;
     QPushButton    *_schemaButton;
     QLabel         *_vcsBranch;
     QComboBox      *_vcsActions;

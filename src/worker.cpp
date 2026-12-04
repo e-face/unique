@@ -61,6 +61,7 @@ Worker::Worker(QObject *parent)
     , _pendingSubtreeGrantBatches(0)
     , _pendingSubtreeGrantMs(0)
     , _actedAfterPlan(false)
+    , _taskFinished(false)
     , _idleNudges(0)
 {
     QString id = QUuid::createUuid().toString();
@@ -1524,6 +1525,7 @@ void Worker::startTask()
         _changedFiles.clear();
     clearWorkPlan();
     _actedAfterPlan = false;
+    _taskFinished = false;
     _idleNudges = 0;
     _hasVerification = false;
     _verificationPassed = false;
@@ -1625,7 +1627,7 @@ QString Worker::childResultsReport() const
     {
         text = QString::fromUtf8(
             "All child workers have answered. You are the top executor: there is no "
-            "parent and no complete_task. Your next reply is the report for the user: "
+            "parent. Your next reply is the report for the user, then call finish_task: "
             "what was asked, what each part delivered, and the outcome. "
             "Do not end without that reply. Do not tell the user to finish the rest. "
             "Do not spawn more workers unless something failed and still needs work.\n");
@@ -2382,17 +2384,25 @@ static bool assistantTextIsStatus(const QString &text)
     const QString trimmed = text.trimmed();
     if (trimmed.isEmpty())
         return true;
-    // A one-line note is "I will do it", not the outcome. A real report
-    // has more than one line.
-    if (trimmed.contains(QChar('\n')))
-        return false;
-    return trimmed.size() < 240;
+    // A progress note is not the outcome, however many lines it has. The root
+    // worker has no complete_task call, so its text reply counts as the report
+    // only when it actually presents the result, i.e. it is a long message.
+    return trimmed.size() < 400;
+}
+
+//----------------------------------------------
+
+void Worker::markTaskFinished()
+{
+    _taskFinished = true;
 }
 
 //----------------------------------------------
 
 bool Worker::shouldNudgeToContinue() const
 {
+    if (_taskFinished)
+        return false;
     if (_idleNudges >= 2 || !needsWorkOpening())
         return false;
     if (!hasWorkPlan())
@@ -2404,9 +2414,10 @@ bool Worker::shouldNudgeToContinue() const
             && !_workPlan.at(i).delegated)
             return true;
     }
-    // how=self is done when the reply is the outcome. Do not demand another
-    // tool call and another copy of the same report.
-    if (!_actedAfterPlan && assistantTextIsStatus(_lastAssistant))
+    // Acting once does not finish the task: a short note after an action is
+    // still a status message. Only a full report ends it, and _idleNudges
+    // bounds how many times the model is asked to continue.
+    if (assistantTextIsStatus(_lastAssistant))
         return true;
     return false;
 }

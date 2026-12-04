@@ -7,6 +7,8 @@
 #include "workertypes.h"
 //----------------------------------------------
 #include <QJsonArray>
+#include <QElapsedTimer>
+#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QStringList>

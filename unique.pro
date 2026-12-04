@@ -49,6 +49,7 @@ HEADERS += \
     src/mainwindow.h \
     src/mcphub.h \
     src/markdownformatter.h \
+    src/pathlinker.h \
     src/modalityapi.h \
     src/modalitytools.h \
     src/modelcapabilities.h \
@@ -57,6 +58,7 @@ HEADERS += \
     src/projectbrief.h \
     src/projectfiletools.h \
     src/projecttreedock.h \
+    src/projecttreemodel.h \
     src/usagestatswidget.h \
     src/projectworkspace.h \
     src/qwencloudclient.h \
@@ -75,6 +77,10 @@ HEADERS += \
     src/workerschema.h \
     src/workermanager.h \
     src/workertools.h \
+    src/commandrunner.h \
+    src/commandsession.h \
+    src/commandregistry.h \
+    src/terminalwindow.h \
     src/workertypes.h
 
 SOURCES += \
@@ -107,6 +113,7 @@ SOURCES += \
     src/mcphub.cpp \
     src/mainwindow.cpp \
     src/markdownformatter.cpp \
+    src/pathlinker.cpp \
     src/modalityapi.cpp \
     src/modalitytools.cpp \
     src/modelcapabilities.cpp \
@@ -115,6 +122,7 @@ SOURCES += \
     src/projectbrief.cpp \
     src/projectfiletools.cpp \
     src/projecttreedock.cpp \
+    src/projecttreemodel.cpp \
     src/usagestatswidget.cpp \
     src/projectworkspace.cpp \
     src/qwencloudclient.cpp \
@@ -131,7 +139,11 @@ SOURCES += \
     src/workergraphwidget.cpp \
     src/workerschema.cpp \
     src/workermanager.cpp \
-    src/workertools.cpp
+    src/workertools.cpp \
+    src/commandrunner.cpp \
+    src/commandsession.cpp \
+    src/commandregistry.cpp \
+    src/terminalwindow.cpp
 
 RESOURCES += icons.qrc
 

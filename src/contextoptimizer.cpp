@@ -115,8 +115,18 @@ int ContextOptimizer::estimateTools(const QList<LlmTool> &tools) const
         tokens += 16;
         tokens += estimateText(tool.name);
         tokens += estimateText(tool.description);
-        const QByteArray json = QJsonDocument(tool.parameters).toJson(QJsonDocument::Compact);
-        tokens += estimateText(QString::fromUtf8(json));
+        QString json;
+        if (_toolParamJson.contains(tool.name))
+        {
+            json = _toolParamJson.value(tool.name);
+        }
+        else
+        {
+            json = QString::fromUtf8(
+                QJsonDocument(tool.parameters).toJson(QJsonDocument::Compact));
+            _toolParamJson.insert(tool.name, json);
+        }
+        tokens += estimateText(json);
     }
     return tokens;
 }
@@ -198,14 +208,43 @@ void ContextOptimizer::repairToolTurns(QList<LlmMessage> *messages) const
         return;
 
     const QList<LlmMessage> source = *messages;
+    const int n = source.size();
     QList<int> used;
-    used.reserve(source.size());
-    for (int i = 0; i < source.size(); ++i)
+    used.reserve(n);
+    for (int i = 0; i < n; ++i)
         used.append(0);
+
+    // Index tool messages once: each tool-call lookup below becomes O(1)
+    // instead of a full O(n) scan per call (quadratic on long histories).
+    QHash<QString, QList<int> > byId;
+    QHash<QString, QList<int> > byName;
+    for (int j = 0; j < n; ++j)
+    {
+        if (source.at(j).role != LlmRoleTool)
+            continue;
+        if (!source.at(j).toolCallId.isEmpty())
+            byId[source.at(j).toolCallId].append(j);
+        if (!source.at(j).name.isEmpty())
+            byName[source.at(j).name].append(j);
+    }
+
+    auto takeFirstUnused = [&used](const QList<int> &indices, int minIndex) -> int
+    {
+        for (int k = 0; k < indices.size(); ++k)
+        {
+            const int idx = indices.at(k);
+            if (idx >= minIndex && !used.at(idx))
+            {
+                used[idx] = 1;
+                return idx;
+            }
+        }
+        return -1;
+    };
 
     QList<LlmMessage> out;
     int synthetic = 0;
-    for (int i = 0; i < source.size(); ++i)
+    for (int i = 0; i < n; ++i)
     {
         if (used.at(i))
             continue;
@@ -235,38 +274,13 @@ void ContextOptimizer::repairToolTurns(QList<LlmMessage> *messages) const
         {
             int found = -1;
             if (!call.id.isEmpty())
-            {
-                for (int j = 0; j < source.size(); ++j)
-                {
-                    if (used.at(j) || source.at(j).role != LlmRoleTool)
-                        continue;
-                    if (source.at(j).toolCallId == call.id)
-                    {
-                        found = j;
-                        break;
-                    }
-                }
-            }
+                found = takeFirstUnused(byId.value(call.id), 0);
             if (found < 0 && !call.name.isEmpty())
-            {
-                for (int j = i + 1; j < source.size(); ++j)
-                {
-                    if (used.at(j) || source.at(j).role != LlmRoleTool)
-                        continue;
-                    if (source.at(j).name == call.name)
-                    {
-                        found = j;
-                        break;
-                    }
-                }
-            }
+                found = takeFirstUnused(byName.value(call.name), i + 1);
 
             LlmMessage toolMessage;
             if (found >= 0)
-            {
-                used[found] = 1;
                 toolMessage = source.at(found);
-            }
             else
             {
                 toolMessage.role = LlmRoleTool;
@@ -283,7 +297,7 @@ void ContextOptimizer::repairToolTurns(QList<LlmMessage> *messages) const
         }
     }
 
-    for (int j = 0; j < source.size(); ++j)
+    for (int j = 0; j < n; ++j)
     {
         if (used.at(j) || source.at(j).role != LlmRoleTool)
             continue;

@@ -171,7 +171,8 @@ QString WorkerManager::limitsSummaryFor(Worker *worker) const
     {
         text += QString::fromUtf8(
             "You are the top executor: you answer the user. "
-            "There is no parent and no complete_task. ");
+            "There is no parent. When the work is done, write the report and call "
+            "finish_task to close the task. ");
     }
     else
     {
@@ -3073,6 +3074,8 @@ static void addLlmRoleTools(WorkerManager *manager, Agent *agent, Worker *worker
         agent->addTool(new RunToolTool(manager, worker, agent));
         if (!worker->isRoot())
             agent->addTool(new CompleteTaskTool(worker, agent));
+        else
+            agent->addTool(new FinishTaskTool(worker, agent));
         break;
     case WorkerTypeTool:
         agent->addTool(new CompleteTaskTool(worker, agent));

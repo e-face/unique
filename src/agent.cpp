@@ -7,6 +7,7 @@
 //----------------------------------------------
 #include <QBuffer>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
@@ -21,6 +22,20 @@
 //----------------------------------------------
 
 static const int kDefaultMaxToolIterations = 1000;
+
+//----------------------------------------------
+
+static void logFreeze(const QString &projectDir, const QString &line)
+{
+    if (projectDir.trimmed().isEmpty())
+        return;
+    QFile f(QDir(projectDir).filePath(QString::fromUtf8("___project___/tmp/ui_freeze.log")));
+    if (f.open(QIODevice::Append | QIODevice::Text))
+    {
+        f.write(line.toUtf8());
+        f.close();
+    }
+}
 
 //----------------------------------------------
 
@@ -40,6 +55,9 @@ static QString takeForUser(QString *argumentsJson)
     *argumentsJson = QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
     return note;
 }
+
+//----------------------------------------------
+
 /** Window fill at which compression runs before a request. */
 static const int kCompactRatioPermille     = 950;
 /** Fill at which compression is harder (a shorter fresh tail). */
@@ -740,14 +758,16 @@ QString Agent::effectiveSystemPrompt() const
                       QString::fromUtf8("project_dir"),
                       QString::fromUtf8(
                           "Project directory: %1\n"
-                          "All file operations must stay inside it. "
-                          "Use relative paths (for example src/main.cpp).\n"
-                          "Throwaway files are not part of the task. Do not create one "
-                          "to probe, measure, or retry. If a log or a download is required, "
-                          "put it in ___project___/tmp (create it if missing). "
-                          "Do not put throwaway files in a project-root tmp/ or among "
-                          "source files. The rest of ___project___ is this tool's service "
-                          "storage: do not read, list or modify it."))
+                          "All file operations must stay inside it. Use relative paths "
+                          "(for example src/main.cpp).\n"
+                          "The project root contains the ___project___/ folder: it is the "
+                          "service storage of Unique.\n"
+                          "ALL work products of Unique (temporary files, logs, downloads, "
+                          "project settings, dictionaries) must be created EXCLUSIVELY in "
+                          "___project___/. Throwaway files go to ___project___/tmp (create it "
+                          "if missing). Do not put throwaway files in a project-root tmp/ or "
+                          "among source files. The rest of ___project___ is service storage: "
+                          "do not read, list or modify it."))
                       .arg(_projectDirectory);
     }
     // The answer language follows the interface language, not the language the
@@ -850,8 +870,8 @@ void Agent::resolveToolBudget(bool continueWork)
                               QString::fromUtf8(
             "If you are a child, the only remaining call is "
             "complete_task: report what you did in YOUR part. If you are the top "
-            "executor, you have no complete_task: answer the user in text with the "
-            "outcome. Do not tell the user or a parent to finish the work for you."));
+            "executor, answer the user in text with the outcome, then call finish_task "
+            "to close the task. Do not tell the user or a parent to finish the work for you."));
         _history.append(nudge);
     }
 
@@ -1387,7 +1407,16 @@ void Agent::sltResponseReceived(const LlmResponse &response)
     emitContextUsage();
 
     if (!stored.content.trimmed().isEmpty())
+    {
+        QElapsedTimer t;
+        t.start();
         emit assistantMessage(stored.content);
+        const qint64 ms = t.elapsed();
+        if (ms > 100)
+            logFreeze(_projectDirectory,
+                      QString::fromUtf8("assistant render=%1 chars=%2\n")
+                          .arg(ms).arg(stored.content.size()));
+    }
 
     const bool wantsTools = (response.finishReason == QString::fromUtf8("tool_calls"))
                             || !stored.toolCalls.isEmpty();
@@ -1540,13 +1569,23 @@ void Agent::runCompact(CompactMode mode)
 
     const int oldBegin = (_history.first().role == LlmRoleSystem) ? 1 : 0;
 
+    // The system prompt and the tool schemas are sent on every request and are
+    // NOT reduced by compaction. Subtract them from the window, otherwise the
+    // kept tail leaves too little headroom and the next message re-triggers a
+    // full model compression — the visible lag on every send with long history.
+    int fixedOverhead = 0;
+    if (oldBegin > 0)
+        fixedOverhead += _optimizer.estimateMessage(_history.first());
+    fixedOverhead += _optimizer.estimateTools(toolList());
+    const int movableWindow = qMax(window / 4, window - fixedOverhead);
+
     // The fresh tail kept verbatim. On a task change, nothing is kept:
     // all previous work is folded into the summary.
     int tailBudget = 0;
     if (mode == CompactRegular)
-        tailBudget = window * kTailKeepPermille / 1000;
+        tailBudget = movableWindow * kTailKeepPermille / 1000;
     else if (mode == CompactEmergency)
-        tailBudget = window * kEmergencyTailPermille / 1000;
+        tailBudget = movableWindow * kEmergencyTailPermille / 1000;
 
     int keepFrom = _optimizer.tailKeepIndex(_history, oldBegin, tailBudget);
     keepFrom = _optimizer.expandKeepIndexForTools(_history, keepFrom);
@@ -1669,9 +1708,20 @@ void Agent::finishCompactFallback(QString reason)
 
 void Agent::applyCompactResult(QString summary)
 {
+    // Compaction folds only the conversation history: the system prompt (prefix)
+    // must stay byte-identical. Keep the original first message verbatim; fall
+    // back to the freshly built prompt only if that message is missing or empty.
     LlmMessage systemPrompt;
-    systemPrompt.role = LlmRoleSystem;
-    systemPrompt.content = effectiveSystemPrompt();
+    if (!_history.isEmpty() && _history.first().role == LlmRoleSystem
+        && !_history.first().content.trimmed().isEmpty())
+    {
+        systemPrompt = _history.first();
+    }
+    else
+    {
+        systemPrompt.role = LlmRoleSystem;
+        systemPrompt.content = effectiveSystemPrompt();
+    }
     _history = _optimizer.rebuildHistory(systemPrompt, anchorMessages(), summary, _pendingRecent);
     _pendingRecent.clear();
     _summaryChunks.clear();
@@ -1968,6 +2018,7 @@ void Agent::requestCompletion()
     LlmRequest request;
     request.reasoning = _useReasoning && AppSettings::instance()->reasoningEnabled();
     _optimizer.repairToolTurns(&_history);
+
     request.messages = _history;
     for (int i = 0; i < request.messages.size(); ++i)
         repairMessageImages(&request.messages[i], _projectDirectory);
@@ -2004,8 +2055,11 @@ void Agent::requestCompletion()
     request.tools = toolsForRequest();
     if (_tracksContext)
     {
-        _lastEstimated = _optimizer.estimatePrompt(request.messages, request.tools);
-        emitContextUsage();
+        // Reuse the estimate computed just before in maybeOptimizeThenComplete():
+        // one token pass per request instead of two. The value is calibrated
+        // against the real usage reported by the model.
+        _lastEstimated = estimatedPromptTokens();
+        emit contextUsageChanged(_lastEstimated, contextLimit());
     }
     // See requestNextSummaryChunk: requestAsText only when Inspect is on.
     if (_inspectIo)
@@ -2031,7 +2085,15 @@ void Agent::publishContextUsage()
 {
     if (!_tracksContext)
         return;
-    emit contextUsageChanged(estimatedPromptTokens(), contextLimit());
+    QElapsedTimer t;
+    t.start();
+    const int est = estimatedPromptTokens();
+    const qint64 estMs = t.restart();
+    emit contextUsageChanged(est, contextLimit());
+    const qint64 emitMs = t.elapsed();
+    if (estMs > 100 || emitMs > 100)
+        logFreeze(_projectDirectory,
+                  QString::fromUtf8("ctx estimate=%1 emit=%2\n").arg(estMs).arg(emitMs));
 }
 
 //----------------------------------------------
@@ -2054,7 +2116,8 @@ QList<LlmTool> Agent::toolsForRequest() const
     QList<LlmTool> filtered;
     foreach (const LlmTool &tool, all)
     {
-        if (tool.name == QString::fromUtf8("complete_task"))
+        if (tool.name == QString::fromUtf8("complete_task")
+            || tool.name == QString::fromUtf8("finish_task"))
             filtered.append(tool);
     }
     return filtered;
@@ -2062,11 +2125,20 @@ QList<LlmTool> Agent::toolsForRequest() const
 
 //----------------------------------------------
 
+// toolDescription() depends only on the tool name and the current language,
+// both fixed within a run: cache the localized description globally.
+static QHash<QString, LlmTool> g_toolDescriptionCache;
+
 LlmTool Agent::toolDescription(AgentTool *tool) const
 {
     LlmTool description;
     if (!tool)
         return description;
+    const QString cacheKey = AppLocale::instance()->language()
+                             + QChar(0x1f) + tool->name();
+    QHash<QString, LlmTool>::const_iterator found = g_toolDescriptionCache.constFind(cacheKey);
+    if (found != g_toolDescriptionCache.constEnd())
+        return found.value();
     description.name = tool->name();
     const AppLocale *locale = AppLocale::instance();
     description.description = locale->toolText(description.name,
@@ -2104,6 +2176,7 @@ LlmTool Agent::toolDescription(AgentTool *tool) const
     if (!parameters.contains(QString::fromUtf8("type")))
         parameters.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
     description.parameters = parameters;
+    g_toolDescriptionCache.insert(cacheKey, description);
     return description;
 }
 
@@ -2140,7 +2213,16 @@ void Agent::handleToolCalls(LlmMessage message)
     {
         QString arguments = call.arguments;
         const QString forUser = takeForUser(&arguments);
-        emit toolCallStarted(call.name, arguments, forUser);
+        {
+            QElapsedTimer t;
+            t.start();
+            emit toolCallStarted(call.name, arguments, forUser);
+            const qint64 ms = t.elapsed();
+            if (ms > 100)
+                logFreeze(_projectDirectory,
+                          QString::fromUtf8("toolcall start render=%1 name=%2\n")
+                              .arg(ms).arg(call.name));
+        }
 
         bool ok = false;
         QString result;
@@ -2150,7 +2232,9 @@ void Agent::handleToolCalls(LlmMessage message)
             ok = false;
             result = QString::fromUtf8("STOPPED: the user stopped all workers.");
         }
-        else if (_finalAnswerRound && call.name != QString::fromUtf8("complete_task"))
+        else if (_finalAnswerRound
+                 && call.name != QString::fromUtf8("complete_task")
+                 && call.name != QString::fromUtf8("finish_task"))
         {
             ok = false;
             if (findTool(QString::fromUtf8("complete_task")))
@@ -2179,9 +2263,15 @@ void Agent::handleToolCalls(LlmMessage message)
             const bool nested = (call.name == QString::fromUtf8("delegate_task")
                                  || call.name == QString::fromUtf8("run_tool"));
             const int span = nested ? 0 : AppSettings::instance()->beginWork();
+            QElapsedTimer t;
+            t.start();
             result = tool->invoke(arguments, &ok);
+            const qint64 ms = t.elapsed();
             if (span)
                 AppSettings::instance()->endWork(span);
+            if (ms > 100)
+                logFreeze(_projectDirectory,
+                          QString::fromUtf8("tool invoke=%1 name=%2\n").arg(ms).arg(call.name));
             if (!self)
                 return;
             --_toolCallDepth;
@@ -2189,7 +2279,16 @@ void Agent::handleToolCalls(LlmMessage message)
         if (!self)
             return;
 
-        emit toolCallFinished(call.name, result, ok);
+        {
+            QElapsedTimer t;
+            t.start();
+            emit toolCallFinished(call.name, result, ok);
+            const qint64 ms = t.elapsed();
+            if (ms > 100)
+                logFreeze(_projectDirectory,
+                          QString::fromUtf8("toolcall finish render=%1 name=%2\n")
+                              .arg(ms).arg(call.name));
+        }
 
         LlmMessage toolMessage;
         toolMessage.role = LlmRoleTool;

@@ -1,6 +1,7 @@
 #include "markdownformatter.h"
 //----------------------------------------------
 #include "appsettings.h"
+#include "pathlinker.h"
 //----------------------------------------------
 #include <QCryptographicHash>
 #include <QDir>
@@ -1027,5 +1028,6 @@ QString MarkdownFormatter::toHtml(QString markdown, QString imageBaseDir)
         const QString token = QString::fromUtf8("@@IMG%1@@").arg(i);
         html.replace(token, snippets.at(i));
     }
+    html = PathLinker::linkifyHtml(html, imageBaseDir);
     return html;
 }

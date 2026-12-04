@@ -9,9 +9,9 @@
 
 class ProjectTreeDelegate;
 class ProjectTreeWatchThread;
+class ProjectWatchWorker;
 class DockTitleBar;
-class QFileSystemModel;
-class QFileSystemWatcher;
+class ProjectTreeModel;
 class QLabel;
 class QMenu;
 class QSortFilterProxyModel;
@@ -68,11 +68,13 @@ private:
     void bindTreeModel();
     void showEmptyState();
     void addWatch(QString dir);
+    void watchAddPaths(const QStringList &paths);
+    void watchRemoveAll();
     void startFlash(QString absPath);
     void refreshView();
     void setDockTitle(QString title);
 
-    QFileSystemModel      *_model;
+    ProjectTreeModel      *_model;
     QSortFilterProxyModel *_proxy;
     QWidget               *_contentHost;
     QStackedWidget        *_stack;
@@ -80,8 +82,9 @@ private:
     QTreeView             *_tree;
     ProjectTreeDelegate   *_delegate;
     DockTitleBar          *_titleBar;
-    QFileSystemWatcher       *_watcher;
     ProjectTreeWatchThread   *_osWatch;
+    QThread                  *_watchThread;
+    ProjectWatchWorker       *_watchWorker;
     QTimer                   *_flashTimer;
     QString                _root;
     QString                _contextPath;

@@ -3,6 +3,7 @@
 #include "applocale.h"
 #include "secretbox.h"
 #include "modelcapabilities.h"
+#include "toolcatalog.h"
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QJsonArray>
@@ -3343,21 +3344,23 @@ WorkerPreset AppSettings::rootWorkerPreset(SettingsKind kind) const
 
 static QString presetFunctionList(const WorkerPreset &preset)
 {
-    if (!preset.toolIdsSet)
-    {
-        return QString::fromUtf8(
-            "(default: files, shell, complete_task, read_settings, ask_user, "
-            "edit_settings; not plan_work, delegate_task, create_tool)");
-    }
     QStringList ids;
-    foreach (const QString &id, preset.toolIds)
+    if (preset.toolIdsSet)
     {
-        const QString clean = id.trimmed();
-        if (clean.isEmpty()
-            || clean == QString::fromUtf8("list_tools")
-            || clean == QString::fromUtf8("list_worker_presets"))
-            continue;
-        ids.append(clean);
+        foreach (const QString &id, preset.toolIds)
+        {
+            const QString clean = id.trimmed();
+            if (clean.isEmpty()
+                || clean == QString::fromUtf8("list_tools")
+                || clean == QString::fromUtf8("list_worker_presets"))
+                continue;
+            ids.append(clean);
+        }
+    }
+    else
+    {
+        // A preset without an explicit tool list keeps every built-in tool.
+        ids = ToolCatalog::instance()->builtinIds();
     }
     if (ids.isEmpty())
         return QString::fromUtf8("(none)");

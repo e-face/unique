@@ -6,15 +6,17 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QColor>
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
+#include <QEvent>
 #include <QFile>
 #include <QFileInfo>
-#include <QFileSystemModel>
+#include "projecttreemodel.h"
 #include <QFileSystemWatcher>
 #include <QHeaderView>
 #include <QLabel>
@@ -25,6 +27,7 @@
 #include <QPolygon>
 #include <QProcess>
 #include <QPushButton>
+#include <QSet>
 #include <QMetaObject>
 #include <QSortFilterProxyModel>
 #include <QStackedWidget>
@@ -221,6 +224,199 @@ private:
 
 //----------------------------------------------
 
+/**
+ * @brief Request posted into the watch worker thread.
+ *
+ * A plain QEvent: it can be sent with QCoreApplication::postEvent from the UI
+ * thread and is handled in the thread the worker lives in, so no UI object is
+ * touched there.
+ */
+class ProjectWatchRequest : public QEvent
+{
+public:
+    enum Mode
+    {
+        AddMode = 0,
+        ClearMode
+    };
+
+    static QEvent::Type eventType()
+    {
+        static QEvent::Type type =
+            static_cast<QEvent::Type>(QEvent::registerEventType());
+        return type;
+    }
+
+    ProjectWatchRequest(Mode mode, const QStringList &paths)
+        : QEvent(eventType())
+        , _mode(mode)
+        , _paths(paths)
+    {
+    }
+
+    Mode mode() const { return _mode; }
+    QStringList paths() const { return _paths; }
+
+private:
+    Mode        _mode;
+    QStringList _paths;
+};
+
+//----------------------------------------------
+
+/**
+ * @brief Directory watching performed in a worker thread.
+ *
+ * The object is created on the UI thread, then moved to its own QThread. The
+ * QFileSystemWatcher is created in watcher(), i.e. after the move, and is
+ * destroyed together with the object inside the worker thread: not a single
+ * OS handle is opened or closed from the UI thread.
+ *
+ * The class deliberately has no Q_OBJECT: a new moc rule would need a qmake
+ * run, and the build must stay valid without one. Requests arrive as posted
+ * ProjectWatchRequest events (event() override), the result goes back through
+ * a queued call of the receiver slot ProjectTreeDock::sltDirectoryChanged -
+ * that call is the callback standing in for a signal.
+ */
+class ProjectWatchWorker : public QObject
+{
+public:
+    explicit ProjectWatchWorker(QObject *receiver)
+        : QObject(0)
+        , _receiver(receiver)
+        , _watcher(0)
+    {
+    }
+
+    virtual ~ProjectWatchWorker()
+    {
+        // Runs on the worker thread: the watcher and its handles die here.
+        delete _watcher;
+        _watcher = 0;
+        _watched.clear();
+    }
+
+    /** Create the watcher on the worker thread (called from QThread::started). */
+    void startWatch()
+    {
+        // Safety net: if this is ever called from another thread, the watcher
+        // is created lazily on the first request inside the worker thread
+        // instead of getting the wrong thread affinity.
+        if (thread() != QThread::currentThread())
+            return;
+        watcher();
+    }
+
+    /** Put one directory under observation; the cap is enforced here. */
+    void addPath(QString path)
+    {
+        const QString clean = QDir::cleanPath(path.trimmed());
+        if (clean.isEmpty() || _watched.contains(clean))
+            return;
+        if (_watched.size() >= kMaxWatchDirs)
+            return;
+        QFileSystemWatcher *w = watcher();
+        if (!w)
+            return;
+        if (w->addPath(clean))
+            _watched.insert(clean);
+    }
+
+    /** Stop observing everything: used on project switch and on shutdown. */
+    void removeAll()
+    {
+        _watched.clear();
+        if (!_watcher)
+            return;
+        const QStringList dirs = _watcher->directories();
+        if (!dirs.isEmpty())
+            _watcher->removePaths(dirs);
+    }
+
+protected:
+    virtual bool event(QEvent *e)
+    {
+        if (e->type() == ProjectWatchRequest::eventType())
+        {
+            ProjectWatchRequest *req = static_cast<ProjectWatchRequest *>(e);
+            if (req->mode() == ProjectWatchRequest::ClearMode)
+            {
+                removeAll();
+                if (QThread *th = qobject_cast<QThread *>(thread()))
+                    th->quit();
+            }
+            else
+            {
+                const QStringList paths = req->paths();
+                for (int i = 0; i < paths.size(); ++i)
+                    addPath(paths.at(i));
+            }
+            return true;
+        }
+        return QObject::event(e);
+    }
+
+private:
+    QFileSystemWatcher *watcher()
+    {
+        if (_watcher)
+            return _watcher;
+        _watcher = new QFileSystemWatcher();
+        connect(_watcher, &QFileSystemWatcher::directoryChanged,
+                this, &ProjectWatchWorker::notifyPathChanged);
+        return _watcher;
+    }
+
+    /** Callback replacing a signal: the receiver slot runs on the UI thread. */
+    void notifyPathChanged(const QString &path)
+    {
+        if (!_receiver || path.isEmpty())
+            return;
+        QMetaObject::invokeMethod(_receiver, "sltDirectoryChanged",
+                                  Qt::QueuedConnection,
+                                  Q_ARG(QString, path));
+    }
+
+    QObject            *_receiver;
+    QFileSystemWatcher *_watcher;
+    QSet<QString>       _watched;
+};
+
+//----------------------------------------------
+
+static void treeLog(const QString &line)
+{
+    QString base;
+    if (AppSettings::instance())
+        base = AppSettings::instance()->projectRoot();
+    if (base.isEmpty())
+        base = QDir::currentPath();
+    QFile f(base + QString::fromUtf8("/___project___/tmp/load_timing.log"));
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Append))
+        return;
+    f.write(line.toUtf8());
+    f.close();
+}
+
+static qint64 g_treePaintCalls = 0;
+static qint64 g_treePaintMs = 0;
+static qint64 g_treeFilterCalls = 0;
+static qint64 g_treeLogFlip = 0;
+
+static void treeTickCounters()
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (g_treeLogFlip > 0 && now - g_treeLogFlip < 500)
+        return;
+    g_treeLogFlip = now;
+    treeLog(QString::fromUtf8("tree paint calls=%1 ms=%2 filter=%3\n")
+                .arg(g_treePaintCalls)
+                .arg(g_treePaintMs)
+                .arg(g_treeFilterCalls));
+}
+
+//----------------------------------------------
+
 class ProjectNameFilter : public QSortFilterProxyModel
 {
 public:
@@ -232,6 +428,8 @@ public:
 protected:
     virtual bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const
     {
+        ++g_treeFilterCalls;
+        treeTickCounters();
         const QModelIndex index = sourceModel()->index(sourceRow, 0, sourceParent);
         const QString name = sourceModel()->data(index, Qt::DisplayRole).toString();
         if (name.startsWith(QString::fromUtf8("___project___"), Qt::CaseInsensitive))
@@ -368,7 +566,7 @@ protected:
 class ProjectTreeDelegate : public QStyledItemDelegate
 {
 public:
-    ProjectTreeDelegate(ProjectTreeDock *dock, QFileSystemModel *model,
+    ProjectTreeDelegate(ProjectTreeDock *dock, ProjectTreeModel *model,
                         QSortFilterProxyModel *proxy, QObject *parent)
         : QStyledItemDelegate(parent)
         , _dock(dock)
@@ -387,6 +585,7 @@ public:
     virtual void paint(QPainter *painter, const QStyleOptionViewItem &option,
                        const QModelIndex &index) const
     {
+        const qint64 paintStart = QDateTime::currentMSecsSinceEpoch();
         QStyleOptionViewItem opt(option);
         initStyleOption(&opt, index);
 
@@ -406,11 +605,14 @@ public:
             opt.state &= ~QStyle::State_Selected;
         }
         QStyledItemDelegate::paint(painter, opt, index);
+        ++g_treePaintCalls;
+        g_treePaintMs += QDateTime::currentMSecsSinceEpoch() - paintStart;
+        treeTickCounters();
     }
 
 private:
     ProjectTreeDock       *_dock;
-    QFileSystemModel      *_model;
+    ProjectTreeModel      *_model;
     QSortFilterProxyModel *_proxy;
 };
 
@@ -418,7 +620,7 @@ private:
 
 ProjectTreeDock::ProjectTreeDock(QWidget *parent)
     : QDockWidget(parent)
-    , _model(new QFileSystemModel(this))
+    , _model(new ProjectTreeModel(this))
     , _proxy(new ProjectNameFilter(this))
     , _contentHost(new QWidget(this))
     , _stack(new QStackedWidget(_contentHost))
@@ -426,8 +628,9 @@ ProjectTreeDock::ProjectTreeDock(QWidget *parent)
     , _tree(new ProjectTreeView(this, _contentHost))
     , _delegate(0)
     , _titleBar(new DockTitleBar(tr("Проект"), this))
-    , _watcher(new QFileSystemWatcher(this))
     , _osWatch(0)
+    , _watchThread(0)
+    , _watchWorker(0)
     , _flashTimer(new QTimer(this))
     , _ready(false)
 {
@@ -446,8 +649,6 @@ ProjectTreeDock::ProjectTreeDock(QWidget *parent)
     _emptyLabel->setText(tr("Проект не открыт"));
     _emptyLabel->setMargin(16);
 
-    _model->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::AllDirs);
-    _model->setReadOnly(true);
     _proxy->setSourceModel(_model);
     _delegate = new ProjectTreeDelegate(this, _model, _proxy, _tree);
     _tree->setItemDelegate(_delegate);
@@ -465,8 +666,6 @@ ProjectTreeDock::ProjectTreeDock(QWidget *parent)
             this, SLOT(sltDoubleClicked(QModelIndex)));
     connect(_tree, SIGNAL(expanded(QModelIndex)),
             this, SLOT(sltExpanded(QModelIndex)));
-    connect(_watcher, SIGNAL(directoryChanged(QString)),
-            this, SLOT(sltDirectoryChanged(QString)));
     _flashTimer->setInterval(40);
     connect(_flashTimer, SIGNAL(timeout()), this, SLOT(sltFlashTick()));
 
@@ -502,7 +701,7 @@ void ProjectTreeDock::releaseFileModel()
         _tree->setUpdatesEnabled(true);
     }
     if (_model)
-        _model->setRootPath(QString());
+        _model->setRoot(QString());
     showEmptyState();
 }
 
@@ -524,23 +723,33 @@ void ProjectTreeDock::setProjectRoot(QString path)
         return;
     }
 
+    const qint64 treeT0 = QDateTime::currentMSecsSinceEpoch();
     if (_tree)
         _tree->setUpdatesEnabled(false);
-    // Set the path first, then the model: otherwise Qt 5.9 crashes on the first setRootPath
-    // of a QFileSystemModel already shown in a QTreeView with no root.
-    const QModelIndex sourceRoot = _model->setRootPath(root);
+    // The lazy model reads the root level on demand: no directory is listed up front.
+    const QModelIndex sourceRoot = _model->setRoot(root);
+    const qint64 treeT1 = QDateTime::currentMSecsSinceEpoch();
     bindTreeModel();
+    const qint64 treeT2 = QDateTime::currentMSecsSinceEpoch();
     if (sourceRoot.isValid() && _proxy)
     {
         const QModelIndex viewRoot = _proxy->mapFromSource(sourceRoot);
         if (viewRoot.isValid())
             _tree->setRootIndex(viewRoot);
     }
+    const qint64 treeT3 = QDateTime::currentMSecsSinceEpoch();
     if (_tree)
     {
         _tree->setEnabled(true);
         _tree->setUpdatesEnabled(true);
     }
+    const qint64 treeT4 = QDateTime::currentMSecsSinceEpoch();
+    treeLog(QString::fromUtf8("tree setRoot=%1 bind=%2 rootIdx=%3 updates=%4 rows=%5\n")
+                .arg(treeT1 - treeT0)
+                .arg(treeT2 - treeT1)
+                .arg(treeT3 - treeT2)
+                .arg(treeT4 - treeT3)
+                .arg(_proxy ? _proxy->rowCount() : -1));
     if (_stack)
         _stack->setCurrentWidget(_tree);
     setDockTitle(tr("Проект — %1").arg(QDir(root).dirName()));
@@ -642,32 +851,49 @@ void ProjectTreeDock::clearWatches()
     _flashUntilMs.clear();
     if (_flashTimer)
         _flashTimer->stop();
+    // The handles and the cap now live in the worker thread: ask it to drop
+    // every path, then stop the thread itself (switch of the project root).
+    watchRemoveAll();
     stopOsWatch();
-    if (!_watcher)
-        return;
-    // Watching is set only on directories, and capped by kMaxWatchDirs.
-    // The file list used to grow without a limit: a linear search in addPath and
-    // a separate OS handle per file.
-    const QStringList dirs = _watcher->directories();
-    if (!dirs.isEmpty())
-        _watcher->removePaths(dirs);
 }
 
 //----------------------------------------------
 
 void ProjectTreeDock::stopOsWatch()
 {
-    if (!_osWatch)
+    if (_osWatch)
+    {
+        ProjectTreeWatchThread *thread = _osWatch;
+        _osWatch = 0;
+        thread->requestStop();
+        if (thread->wait(2000))
+            delete thread;
+        else
+        {
+            // The thread has not woken yet: do not kill it; let it delete itself.
+            connect(thread, SIGNAL(finished()), thread, SLOT(deleteLater()));
+        }
+    }
+    if (!_watchThread)
         return;
-    ProjectTreeWatchThread *thread = _osWatch;
-    _osWatch = 0;
-    thread->requestStop();
-    if (thread->wait(2000))
+    QThread *thread = _watchThread;
+    ProjectWatchWorker *worker = _watchWorker;
+    _watchThread = 0;
+    _watchWorker = 0;
+    if (worker)
+    {
+        // Drop the OS handles inside the worker thread, then leave the loop.
+        QCoreApplication::postEvent(
+            worker,
+            new ProjectWatchRequest(ProjectWatchRequest::ClearMode, QStringList()));
+    }
+    if (thread->wait(3000))
         delete thread;
     else
     {
-        // The thread has not woken yet: do not kill it; let it delete itself.
-        connect(thread, SIGNAL(finished()), thread, SLOT(deleteLater()));
+        // Never kill a thread that may still hold OS handles: it removes
+        // itself when it finishes.
+        connect(thread, &QThread::finished, thread, &QObject::deleteLater);
     }
 }
 
@@ -678,10 +904,44 @@ void ProjectTreeDock::startOsWatch()
     stopOsWatch();
     if (_root.isEmpty())
         return;
-#ifdef Q_OS_WIN
-    _osWatch = new ProjectTreeWatchThread(this, _root);
-    _osWatch->start();
-#endif
+    // Directory watching gets its own thread. The worker is created here on the
+    // UI thread, then moved: everything it creates afterwards (the watcher and
+    // its handles) belongs to the worker thread.
+    _watchThread = new QThread();
+    _watchThread->setObjectName(QString::fromUtf8("projectWatchThread"));
+    _watchWorker = new ProjectWatchWorker(this);
+    _watchWorker->moveToThread(_watchThread);
+
+    ProjectWatchWorker *worker = _watchWorker;
+    connect(_watchThread, &QThread::started, worker, [worker]() {
+        worker->startWatch();
+    });
+    connect(_watchThread, &QThread::finished, worker, &QObject::deleteLater);
+    _watchThread->start();
+}
+
+//----------------------------------------------
+
+void ProjectTreeDock::watchAddPaths(const QStringList &paths)
+{
+    if (paths.isEmpty())
+        return;
+    if (!_watchWorker || !_watchThread || !_watchThread->isRunning())
+        return;
+    QCoreApplication::postEvent(
+        _watchWorker,
+        new ProjectWatchRequest(ProjectWatchRequest::AddMode, paths));
+}
+
+//----------------------------------------------
+
+void ProjectTreeDock::watchRemoveAll()
+{
+    if (!_watchWorker || !_watchThread || !_watchThread->isRunning())
+        return;
+    QCoreApplication::postEvent(
+        _watchWorker,
+        new ProjectWatchRequest(ProjectWatchRequest::ClearMode, QStringList()));
 }
 
 //----------------------------------------------
@@ -726,7 +986,7 @@ void ProjectTreeDock::sltExpanded(const QModelIndex &index)
 
 void ProjectTreeDock::addWatch(QString dir)
 {
-    if (dir.isEmpty() || !_watcher)
+    if (dir.isEmpty())
         return;
     const QString clean = QDir::cleanPath(dir);
     if (clean.contains(QString::fromUtf8("/___project___")))
@@ -734,15 +994,12 @@ void ProjectTreeDock::addWatch(QString dir)
     const QString name = QFileInfo(clean).fileName();
     if (skipDirName(name) && QDir::cleanPath(_root) != clean)
         return;
-    // One snapshot of the list instead of three QStringList copies per call.
-    const QStringList watched = _watcher->directories();
-    if (watched.size() >= kMaxWatchDirs)
-        return;
-    if (!watched.contains(clean))
-        _watcher->addPath(clean);
+    // The request only travels to the worker thread: the watcher handles and
+    // the kMaxWatchDirs cap are kept there. Nothing is created here.
+    watchAddPaths(QStringList() << clean);
     // Directory contents are not listed here. Changes come from
-    // the OS watcher (sltOsPathChanged) and from QFileSystemWatcher
-    // (sltDirectoryChanged). The old walk with a QFileInfo per file cost
+    // the OS watcher (sltOsPathChanged) and from the watcher in the worker
+    // thread (sltDirectoryChanged). The old walk with a QFileInfo per file cost
     // about 420 ms on a directory of 10,000 files and ran on every expand
     // of a tree node and on every directory change.
 }

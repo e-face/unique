@@ -98,6 +98,9 @@ public:
      */
     ChatSnapshot snapshot(bool sealing = false) const;
     void applySnapshot(const ChatSnapshot &shot);
+    /** Apply everything except the conversation itself: the content stays on
+     *  disk and is read when the tab is first shown. */
+    void applySnapshotMeta(const ChatSnapshot &shot);
     bool contentLoaded() const;
     void ensureContentLoaded();
 

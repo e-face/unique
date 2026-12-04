@@ -12,10 +12,13 @@ class AppIcons
 public:
     /** Unique application icon (window / taskbar). */
     static QIcon appIcon();
+    /** Same logo without the black plate, for the window caption. */
+    static QIcon titleIcon();
     static QIcon clearAll();
     static QIcon mainChat();
     static QIcon workerGraph();
     static QIcon journal();
+    static QIcon terminal();
     static QIcon prevConfirm();
     static QIcon nextConfirm();
     /**

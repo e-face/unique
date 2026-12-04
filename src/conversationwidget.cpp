@@ -5,13 +5,24 @@
 #include "appsettings.h"
 #include "logoactivity.h"
 #include "markdownformatter.h"
+#include "pathlinker.h"
 //----------------------------------------------
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QColor>
+#include <QContextMenuEvent>
 #include <QDesktopServices>
+#include <QFileInfo>
+#include <QMenu>
+#include <QMouseEvent>
+#include <QTextCharFormat>
+#include <QTextCursor>
+#include <QDir>
+#include <QElapsedTimer>
 #include <QEvent>
+#include <QFile>
 #include <QFont>
 #include <QCursor>
 #include <QHBoxLayout>
@@ -187,6 +198,159 @@ public:
     }
 
 protected:
+    /** Source of the image under the point, empty when there is none. */
+    QString imageSourceAt(const QPoint &pos) const
+    {
+        const int at = cursorForPosition(pos).position();
+        for (int delta = -1; delta <= 2; ++delta)
+        {
+            const int probe = at + delta;
+            if (probe < 0)
+                continue;
+            QTextCursor cursor(document());
+            cursor.setPosition(probe);
+            const QTextCharFormat format = cursor.charFormat();
+            if (format.isImageFormat())
+                return format.toImageFormat().name();
+        }
+        return QString();
+    }
+
+    void showImageMenu(const QString &src, const QPoint &globalPos)
+    {
+        const QUrl url(src);
+        const bool remote = url.scheme() == QString::fromUtf8("http")
+                            || url.scheme() == QString::fromUtf8("https");
+        const QString path = url.isLocalFile() ? url.toLocalFile() : QString();
+        const QFileInfo info(path);
+        const bool onDisk = !path.isEmpty() && info.exists();
+        const bool embedded = src.startsWith(QString::fromUtf8("data:image/"));
+
+        QMenu menu(this);
+        QAction *openAct = menu.addAction(QCoreApplication::translate(
+            "ChatTextView", "Открыть"));
+        QAction *whereAct = menu.addAction(QCoreApplication::translate(
+            "ChatTextView", "Расположение"));
+        menu.addSeparator();
+        QAction *copyPathAct = menu.addAction(QCoreApplication::translate(
+            "ChatTextView", "Скопировать путь"));
+        QAction *copyImageAct = menu.addAction(QCoreApplication::translate(
+            "ChatTextView", "Копировать"));
+        openAct->setEnabled(onDisk || remote);
+        whereAct->setEnabled(onDisk);
+        copyImageAct->setEnabled(onDisk || embedded);
+
+        QAction *chosen = menu.exec(globalPos);
+        if (!chosen)
+            return;
+        if (chosen == openAct)
+        {
+            if (onDisk)
+                QDesktopServices::openUrl(QUrl::fromLocalFile(info.absoluteFilePath()));
+            else if (remote)
+                QDesktopServices::openUrl(url);
+        }
+        else if (chosen == whereAct)
+        {
+            QDesktopServices::openUrl(QUrl::fromLocalFile(info.absolutePath()));
+        }
+        else if (chosen == copyPathAct)
+        {
+            QApplication::clipboard()->setText(onDisk ? info.absoluteFilePath() : src);
+        }
+        else if (chosen == copyImageAct)
+        {
+            QImage image;
+            if (onDisk)
+                image.load(info.absoluteFilePath());
+            else if (embedded)
+            {
+                const int comma = src.indexOf(QLatin1Char(','));
+                if (comma > 0)
+                    image = QImage::fromData(
+                        QByteArray::fromBase64(src.mid(comma + 1).toLatin1()));
+            }
+            if (!image.isNull())
+                QApplication::clipboard()->setImage(image);
+        }
+    }
+
+    virtual void mouseReleaseEvent(QMouseEvent *event)
+    {
+        if (event->button() == Qt::LeftButton)
+        {
+            const QString src = imageSourceAt(event->pos());
+            if (!src.isEmpty())
+            {
+                const QUrl url(src);
+                if (url.isLocalFile())
+                {
+                    const QFileInfo info(url.toLocalFile());
+                    if (info.exists())
+                    {
+                        QDesktopServices::openUrl(QUrl::fromLocalFile(info.absoluteFilePath()));
+                        event->accept();
+                        return;
+                    }
+                }
+                else if (url.scheme() == QString::fromUtf8("http")
+                         || url.scheme() == QString::fromUtf8("https"))
+                {
+                    QDesktopServices::openUrl(url);
+                    event->accept();
+                    return;
+                }
+            }
+        }
+        QTextBrowser::mouseReleaseEvent(event);
+    }
+
+    virtual void contextMenuEvent(QContextMenuEvent *event)
+    {
+        const QString image = imageSourceAt(event->pos());
+        if (!image.isEmpty())
+        {
+            showImageMenu(image, event->globalPos());
+            event->accept();
+            return;
+        }
+        const QString href = anchorAt(event->pos());
+        const QUrl url(href);
+        if (href.isEmpty() || url.scheme() != QString::fromUtf8("file"))
+        {
+            QTextBrowser::contextMenuEvent(event);
+            return;
+        }
+        const QString path = url.toLocalFile();
+        const QFileInfo info(path);
+        QMenu menu(this);
+        QAction *openAct = menu.addAction(QCoreApplication::translate(
+            "ChatTextView", "Открыть файл"));
+        QAction *whereAct = menu.addAction(QCoreApplication::translate(
+            "ChatTextView", "Расположение"));
+        menu.addSeparator();
+        QAction *copyAct = menu.addAction(QCoreApplication::translate(
+            "ChatTextView", "Скопировать путь"));
+        if (!info.exists())
+        {
+            openAct->setEnabled(false);
+            whereAct->setEnabled(false);
+        }
+        QAction *chosen = menu.exec(event->globalPos());
+        event->accept();
+        if (!chosen)
+            return;
+        if (chosen == openAct)
+            QDesktopServices::openUrl(QUrl::fromLocalFile(info.absoluteFilePath()));
+        else if (chosen == whereAct)
+        {
+            const QString target = info.isDir() ? info.absoluteFilePath() : info.absolutePath();
+            QDesktopServices::openUrl(QUrl::fromLocalFile(target));
+        }
+        else if (chosen == copyAct)
+            QApplication::clipboard()->setText(info.absoluteFilePath());
+    }
+
     QVariant loadResource(int type, const QUrl &name)
     {
         if (type == QTextDocument::ImageResource)
@@ -210,6 +374,19 @@ protected:
 };
 
 //----------------------------------------------
+
+static void logUiFreeze(const QString &line)
+{
+    const QString root = AppSettings::instance()->projectRoot();
+    if (root.trimmed().isEmpty())
+        return;
+    QFile f(QDir(root).filePath(QString::fromUtf8("___project___/tmp/ui_freeze.log")));
+    if (f.open(QIODevice::Append | QIODevice::Text))
+    {
+        f.write(line.toUtf8());
+        f.close();
+    }
+}
 
 static QString imageBaseFor(const Agent *agent)
 {
@@ -282,7 +459,6 @@ ChatMessageFrame::ChatMessageFrame(QString title, QString html, QString preview,
                 SIGNAL(documentSizeChanged(QSizeF)),
                 this, SLOT(sltDocumentSizeChanged()));
     }
-    applyTheme();
 
     QHBoxLayout *inner = new QHBoxLayout();
     inner->setContentsMargins(12, 8, 12, 8);
@@ -304,7 +480,7 @@ ChatMessageFrame::ChatMessageFrame(QString title, QString html, QString preview,
     if (!alignRight)
         row->addStretch(1);
 
-    applyCollapsed();
+    applyTheme();
 }
 
 //----------------------------------------------
@@ -372,8 +548,14 @@ void ChatMessageFrame::setCaption(QString title, QString authorKey)
 
 void ChatMessageFrame::setPreview(QString preview)
 {
-    _preview = preview.trimmed();
-    applyCollapsed();
+    const QString next = preview.trimmed();
+    if (_preview == next)
+        return;
+    _preview = next;
+    // The preview appears only in the collapsed header. An expanded frame keeps
+    // the same HTML, so skip the expensive setHtml + documentSize pass.
+    if (_collapsed)
+        applyCollapsed();
 }
 
 //----------------------------------------------
@@ -436,12 +618,18 @@ QString ChatMessageFrame::expandedHtml() const
 
 void ChatMessageFrame::applyCollapsed()
 {
+    QElapsedTimer t;
+    t.start();
     _toggle->setText(_collapsed ? QString::fromUtf8("▸") : QString::fromUtf8("▾"));
     _view->setHtml(_collapsed ? collapsedHtml() : expandedHtml());
+    const qint64 setHtmlMs = t.restart();
     _lastFitWidth = -1;
     _lastFitHeight = -1;
     fitDocumentHeight();
+    const qint64 fitMs = t.restart();
     updateGeometry();
+    if (setHtmlMs > 100 || fitMs > 100)
+        logUiFreeze(QString::fromUtf8("frame sethtml=%1 fit=%2\n").arg(setHtmlMs).arg(fitMs));
 }
 
 //----------------------------------------------
@@ -504,6 +692,15 @@ void ChatMessageFrame::sltFitDocumentHeight()
 void ChatMessageFrame::sltDocumentSizeChanged()
 {
     if (_fitting || _fitScheduled)
+        return;
+    // applyCollapsed() refits right after setHtml(), so a height change at the
+    // same width is already handled. Only a width change needs another pass.
+    int inner = 0;
+    if (_view && _view->viewport())
+        inner = _view->viewport()->width();
+    if (inner < 40)
+        inner = qMax(40, width() - 48);
+    if (inner == _lastFitWidth)
         return;
     _fitScheduled = true;
     QTimer::singleShot(0, this, SLOT(sltFitDocumentHeight()));
@@ -1917,8 +2114,14 @@ void ConversationWidget::sltAssistantMessage(const QString &text)
     const QString kind = QString::fromUtf8("assistant");
     const QString title = titleForKind(kind);
     recordDisplay(kind, title, text, title);
+    QElapsedTimer t;
+    t.start();
     const QString html = MarkdownFormatter::toHtml(text, imageBaseFor(_agent));
+    const qint64 mdMs = t.restart();
     addBubble(title, html, text, QString::fromUtf8("assistantMsg"), false, false, title);
+    const qint64 bubbleMs = t.elapsed();
+    if (mdMs > 100 || bubbleMs > 100)
+        logUiFreeze(QString::fromUtf8("assist md=%1 bubble=%2\n").arg(mdMs).arg(bubbleMs));
 }
 
 //----------------------------------------------
@@ -2295,7 +2498,7 @@ QWidget *ConversationWidget::addPlainBubble(QString title, QString text, QString
     if (forceExpanded)
         collapsed = false;
     QString html = QString::fromUtf8("<p style=\"white-space:pre-wrap;\">");
-    html += MarkdownFormatter::escapeHtml(text);
+    html += PathLinker::linkifyRun(MarkdownFormatter::escapeHtml(text), imageBaseFor(_agent));
     html += QString::fromUtf8("</p>");
     return addBubble(title, html, text, objectName, alignRight, collapsed, authorKey);
 }

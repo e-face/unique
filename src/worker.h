@@ -61,6 +61,8 @@ public:
     QList<Worker *> children() const;
     QList<Worker *> unfinishedChildren() const;
     bool hasUnfinishedChildren() const;
+    void markTaskFinished();
+    bool taskFinished() const { return _taskFinished; }
     void addChild(Worker *child);
     void detachChild(Worker *child);
     Worker *childById(QString id) const;
@@ -339,6 +341,7 @@ private:
     qint64        _pendingSubtreeGrantMs;
     QString       _subtreeBudgetPromptText;
     bool          _actedAfterPlan;
+    bool          _taskFinished;
     int           _idleNudges;
 };
 

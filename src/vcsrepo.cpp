@@ -6,6 +6,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QDateTime>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QProgressDialog>
@@ -239,9 +240,45 @@ bool VcsRepo::run(QWidget *parent, const QString &root, const QStringList &args,
 
 //----------------------------------------------
 
+QString     VcsRepo::s_branchRoot;
+QStringList VcsRepo::s_branchList;
+QString     VcsRepo::s_branchText;
+qint64      VcsRepo::s_branchSignature = -1;
+
+qint64 VcsRepo::branchListSignature(const QString &root)
+{
+    const QString dir = gitDirectory(root);
+    if (dir.isEmpty())
+        return -1;
+    qint64 sig = 0;
+    const QStringList paths = QStringList()
+        << QDir(dir).filePath(QString::fromUtf8("HEAD"))
+        << QDir(dir).filePath(QString::fromUtf8("packed-refs"))
+        << QDir(dir).filePath(QString::fromUtf8("refs/heads"));
+    foreach (const QString &path, paths)
+    {
+        const QFileInfo info(path);
+        if (info.exists())
+            sig ^= info.lastModified().toMSecsSinceEpoch();
+    }
+    return sig;
+}
+
+//----------------------------------------------
+
 QStringList VcsRepo::localBranches(QWidget *parent, const QString &root,
                                    QString *text, bool *canceled)
 {
+    if (canceled)
+        *canceled = false;
+    const qint64 sig = branchListSignature(root);
+    if (sig >= 0 && s_branchRoot == root && sig == s_branchSignature)
+    {
+        if (text)
+            *text = s_branchText;
+        return s_branchList;
+    }
+
     QStringList args;
     args << QString::fromUtf8("for-each-ref");
     args << QString::fromUtf8("--format=%(refname:short)");
@@ -262,5 +299,9 @@ QStringList VcsRepo::localBranches(QWidget *parent, const QString &root,
         if (!name.isEmpty() && !names.contains(name))
             names << name;
     }
+    s_branchRoot = root;
+    s_branchSignature = sig;
+    s_branchList = names;
+    s_branchText = (text ? *text : QString());
     return names;
 }

@@ -3,6 +3,7 @@
 
 #include "llmtypes.h"
 //----------------------------------------------
+#include <QHash>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -75,6 +76,8 @@ public:
 private:
     QString messageAsPlain(const LlmMessage &message, int maxChars) const;
 
+    /** Compact JSON of each tool's parameters, so serialization runs once. */
+    mutable QHash<QString, QString> _toolParamJson;
     double _scale;
 };
 

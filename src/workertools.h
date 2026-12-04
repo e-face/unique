@@ -207,6 +207,24 @@ private:
  */
 class QEventLoop;
 class QProcess;
+class CommandRunner;
+class CommandSession;
+
+class FinishTaskTool : public AgentTool
+{
+public:
+    explicit FinishTaskTool(Worker *owner, QObject *parent = 0);
+
+    virtual QString     name() const;
+    virtual QString     description() const;
+    virtual QJsonObject parametersSchema() const;
+    virtual QString     invoke(QString argumentsJson, bool *ok);
+
+private:
+    Worker *_owner;
+};
+
+//----------------------------------------------
 
 class RunCommandAgentTool : public AgentTool
 {
@@ -226,6 +244,8 @@ private:
     ProjectWorkspace *_workspace;
     Worker           *_owner;
     QProcess         *_runningProcess;
+    CommandRunner    *_runningRunner;
+    CommandSession   *_runningSession;
     QEventLoop       *_runningLoop;
     bool              _interrupted;
 };

@@ -219,14 +219,8 @@ void JournalWidget::rememberEntry(const QString &author, const QString &text, bo
     entry.fromUser = fromUser;
     entry.workerId = workerId.trimmed();
     _entries.append(entry);
-    bool trimmed = false;
     while (_entries.size() > kMaxPersistedEntries)
-    {
         _entries.removeFirst();
-        trimmed = true;
-    }
-    if (trimmed)
-        rebuildFromEntries();
     schedulePersist();
 }
 

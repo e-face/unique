@@ -13,6 +13,7 @@
 #include <QtGlobal>
 
 class ChatSession;
+struct ProjectUiState;
 class ComposerInput;
 class ConversationWidget;
 class GraphThumb;
@@ -212,6 +213,8 @@ private:
     void resumeWorkers();
     void saveOpenChats(bool wait = false);
     void scheduleSaveOpenChats();
+    bool collectProjectUiState(ProjectUiState *ui);
+    void waitForChatLoad();
     void waitForChatSave();
     void saveAppWindowLayout();
     void restoreAppWindowLayout();
@@ -220,6 +223,9 @@ private:
     QString tabKeyForWidget(QWidget *widget) const;
     void openTabByKey(const QString &key, bool makeCurrent);
     void pumpUi(bool force = false);
+    void sltUiBeat();
+    void uiMarkStep(const QString &step);
+    void uiLogLine(const QString &line);
     void updateWindowTitle();
     void applySessionGeometries();
     void rememberChatNumber(QString title);
@@ -362,6 +368,8 @@ private:
     int                  _composerLiveAlpha;
     QLabel              *_liveStatusLabel;
     QWidget             *_activityMark = 0;
+    /** Worker thread that reads the chat store while the window is being built. */
+    QThread             *_chatLoadThread = 0;
     QProgressBar        *_progressBar;
     QLabel              *_workTimeLabel;
     QLabel              *_changedFilesLabel;
@@ -372,6 +380,16 @@ private:
     QString              _pendingActiveId;
     QString              _progressTitle;
     qint64               _lastPumpMs;
+    QTimer              *_uiBeatTimer;
+    QString              _uiStep;
+    qint64               _uiLastBeatMs;
+    qint64               _uiStepStartMs;
+    qint64               _uiEvtLastMs;
+    int                  _uiEvtPrevType;
+    qint64               _uiEvtCount;
+    qint64               _uiEvtGapMs;
+    QString              _uiEvtPrevClass;
+    QString              _uiLogPath;
     int                  _progressDepth;
     int                  _nextChatNumber;
     bool                 _chatsShown;

@@ -38,6 +38,7 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -172,6 +173,35 @@ protected:
 
 private:
     ChatSaveJob _job;
+};
+
+//----------------------------------------------
+
+/**
+ * @brief Reads the chat store on a worker thread.
+ *
+ * Started as soon as the project root is known, so the chat files are parsed
+ * while the rest of the window is still being built. The UI thread only waits
+ * for the finished list and then creates the sessions from it.
+ */
+class ChatLoadThread : public QThread
+{
+public:
+    explicit ChatLoadThread(QObject *parent = 0)
+        : QThread(parent)
+        , ok(false)
+    {
+    }
+
+    bool                ok;
+    QList<ChatSnapshot> shots;
+    QString             activeId;
+
+protected:
+    virtual void run()
+    {
+        ok = ChatStore::load(&shots, &activeId);
+    }
 };
 
 //----------------------------------------------
@@ -487,7 +517,7 @@ public:
         setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
         setFixedWidth(28);
         setMinimumHeight(32);
-        setIcon(AppIcons::appIcon());
+        setIcon(AppIcons::titleIcon());
         setIconSize(QSize(16, 16));
         setObjectName(QString::fromUtf8("captionIcon"));
     }
@@ -672,6 +702,13 @@ MainWindow::MainWindow(QWidget *parent)
     , _projectMeterTimer(0)
     , _chatSaveThread(0)
     , _lastPumpMs(0)
+    , _uiBeatTimer(0)
+    , _uiLastBeatMs(0)
+    , _uiStepStartMs(0)
+    , _uiEvtLastMs(0)
+    , _uiEvtPrevType(0)
+    , _uiEvtCount(0)
+    , _uiEvtGapMs(0)
     , _progressDepth(0)
     , _nextChatNumber(0)
     , _chatsShown(false)
@@ -740,6 +777,7 @@ MainWindow::MainWindow(QWidget *parent)
 MainWindow::~MainWindow()
 {
     _closing = true;
+    waitForChatLoad();
     saveOpenChats(true);
     sltSaveSettings();
 }
@@ -749,6 +787,7 @@ MainWindow::~MainWindow()
 void MainWindow::closeEvent(QCloseEvent *event)
 {
     _closing = true;
+    waitForChatLoad();
     if (statusBar())
         statusBar()->showMessage(tr("Сохранение…"));
     saveAppWindowLayout();
@@ -797,6 +836,28 @@ void MainWindow::showEvent(QShowEvent *event)
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
+    if (_uiBeatTimer)
+    {
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        if (_uiEvtLastMs > 0)
+        {
+            const qint64 gap = now - _uiEvtLastMs;
+            ++_uiEvtCount;
+            _uiEvtGapMs += gap;
+            // The heartbeat fires every 50 ms while the loop is free, so an old
+            // beat means the gap was a real block, not idle time.
+            const bool blocked = (_uiLastBeatMs > 0 && now - _uiLastBeatMs >= 150);
+            if (gap >= 80 && blocked)
+                uiLogLine(QString::fromUtf8("SLOW %1 ms after event=%2 on=%3\n")
+                              .arg(gap)
+                              .arg(_uiEvtPrevType)
+                              .arg(_uiEvtPrevClass));
+        }
+        _uiEvtLastMs = now;
+        _uiEvtPrevType = event ? int(event->type()) : 0;
+        _uiEvtPrevClass = watched ? QString::fromLatin1(watched->metaObject()->className())
+                                  : QString::fromUtf8("?");
+    }
     if (watched == _composer && event && event->type() == QEvent::KeyPress)
     {
         QKeyEvent *keyEvent = static_cast<QKeyEvent *>(event);
@@ -1575,8 +1636,6 @@ void MainWindow::sendRootComposerMessage(QString text, QJsonArray contentParts)
         _projectSettingsPage->commitCurrentProfile();
     applyClientToAllSessions();
     sltSaveSettings();
-    applyProjectDirectory();
-    ensureProjectStore();
     applyClientToSession(session);
     if (_tabs && _tabs->count() == 0)
     {
@@ -4335,7 +4394,45 @@ void MainWindow::sltCaptionIcon()
 void MainWindow::changeEvent(QEvent *event)
 {
     if (event && event->type() == QEvent::WindowStateChange)
+    {
         updateCaptionButtons();
+        // Coming back from the minimized state, Windows does not always repaint
+        // the client area: the window stays a flat fill until something else
+        // forces a paint. Repaint explicitly on the transition out of minimized.
+        QWindowStateChangeEvent *stateEvent =
+            static_cast<QWindowStateChangeEvent *>(event);
+        if (stateEvent && (stateEvent->oldState() & Qt::WindowMinimized)
+            && !(windowState() & Qt::WindowMinimized))
+        {
+            if (centralWidget())
+            {
+                centralWidget()->updateGeometry();
+                centralWidget()->update();
+            }
+            update();
+#ifdef Q_OS_WIN
+            // The client-area override in WM_NCCALCSIZE does not change the
+            // window rectangle itself: a frameless window restored from the
+            // minimized state keeps the monitor-sized rectangle and covers the
+            // taskbar. Pin the HWND to the work area of its monitor once the
+            // transition has settled.
+            QTimer::singleShot(0, this, [this]() {
+                if (!isMaximized())
+                    return;
+                HWND hwnd = reinterpret_cast<HWND>(winId());
+                MONITORINFO info;
+                info.cbSize = sizeof(info);
+                if (!GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &info))
+                    return;
+                SetWindowPos(hwnd, 0,
+                             info.rcWork.left, info.rcWork.top,
+                             info.rcWork.right - info.rcWork.left,
+                             info.rcWork.bottom - info.rcWork.top,
+                             SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            });
+#endif
+        }
+    }
     QMainWindow::changeEvent(event);
 }
 
@@ -4630,12 +4727,29 @@ bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, long *r
     if (msg->message == WM_NCCALCSIZE && msg->wParam)
     {
         NCCALCSIZE_PARAMS *params = reinterpret_cast<NCCALCSIZE_PARAMS *>(msg->lParam);
-        if (params && IsZoomed(msg->hwnd))
+        // Only a genuine maximize sizing pass may be replaced by the work area.
+        // While coming back from the minimized state Windows sends another
+        // WM_NCCALCSIZE with an intermediate rectangle; overriding it there left
+        // the client area disagreeing with the window and the whole window was
+        // painted as a flat fill.
+        if (params && IsZoomed(msg->hwnd) && !IsIconic(msg->hwnd))
         {
             MONITORINFO info;
             info.cbSize = sizeof(info);
             if (GetMonitorInfo(MonitorFromWindow(msg->hwnd, MONITOR_DEFAULTTONEAREST), &info))
-                params->rgrc[0] = info.rcWork;
+            {
+                const RECT proposed = params->rgrc[0];
+                // A real maximized sizing pass proposes at least the whole work
+                // area (usually the whole monitor). During the transition back
+                // from the minimized state the proposed rectangle is still the
+                // small one, so it is left alone there.
+                const bool coversWork = proposed.left <= info.rcWork.left
+                        && proposed.top <= info.rcWork.top
+                        && proposed.right >= info.rcWork.right
+                        && proposed.bottom >= info.rcWork.bottom;
+                if (coversWork)
+                    params->rgrc[0] = info.rcWork;
+            }
         }
         if (result)
             *result = 0;
@@ -5271,7 +5385,21 @@ void MainWindow::loadOpenChats()
         return;
     QList<ChatSnapshot> shots;
     QString activeId;
-    if (!ChatStore::load(&shots, &activeId) || shots.isEmpty())
+    bool loaded = false;
+    // The store was read in a worker thread while the window was being built.
+    if (ChatLoadThread *loader = static_cast<ChatLoadThread *>(_chatLoadThread))
+    {
+        _chatLoadThread = 0;   // taken: no other path can wait on it again
+        if (loader->isRunning())
+            loader->wait();
+        shots = loader->shots;
+        activeId = loader->activeId;
+        loaded = loader->ok;
+        delete loader;
+    }
+    else
+        loaded = ChatStore::load(&shots, &activeId);
+    if (!loaded || shots.isEmpty())
     {
         sltNewChat();
         return;
@@ -5314,7 +5442,13 @@ void MainWindow::loadOpenChats()
         worker->setAlwaysAllowedCommands(shot.alwaysCommands);
         worker->setChangedFiles(shot.changedFiles);
         applyWorkerUi(worker);
-        session->applySnapshot(shot);
+        const bool keepLoaded = activeId.isEmpty() ? (i == 1)
+                                                   : (shot.id == activeId);
+        const bool busy = session->agent() && session->agent()->isBusy();
+        if (keepLoaded || busy)
+            session->applySnapshot(shot);
+        else
+            session->applySnapshotMeta(shot);
         session->agent()->setProjectDirectory(_workspace->root());
         rememberChatNumber(session->title());
         updateStatusProgress(i, total, session->title());
@@ -5327,6 +5461,12 @@ void MainWindow::loadOpenChats()
     endStatusProgress();
     if (!wasLoading)
         _loadingProject = false;
+    if (_tabs)
+    {
+        ChatSession *visible = sessionByTabWidget(_tabs->currentWidget());
+        if (visible && !visible->contentLoaded())
+            restoreSessionContent(visible);
+    }
 }
 
 //----------------------------------------------
@@ -5398,6 +5538,21 @@ void MainWindow::saveOpenChats(bool wait)
             statusBar()->showMessage(tr("Сохранение…"));
     }
     _chatSaveThread->start();
+}
+
+//----------------------------------------------
+
+void MainWindow::waitForChatLoad()
+{
+    ChatLoadThread *loader = static_cast<ChatLoadThread *>(_chatLoadThread);
+    if (!loader)
+        return;
+    // Detach first, then wait: the pointer is clear, so no other path can take
+    // this thread twice and the old project's result is never applied.
+    _chatLoadThread = 0;
+    if (loader->isRunning())
+        loader->wait();
+    delete loader;
 }
 
 //----------------------------------------------
@@ -5478,8 +5633,79 @@ void MainWindow::pumpUi(bool force)
         _progressBar->repaint();
     if (statusBar())
         statusBar()->repaint();
+    const qint64 pumpStart = QDateTime::currentMSecsSinceEpoch();
+    uiLogLine(QString::fromUtf8("pumpBegin step=\"%1\"\n").arg(_uiStep));
+    _uiEvtCount = 0;
+    _uiEvtGapMs = 0;
+    QCoreApplication::sendPostedEvents(0, QEvent::DeferredDelete);
+    const qint64 delMs = QDateTime::currentMSecsSinceEpoch() - pumpStart;
     QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+    const qint64 pumpMs = QDateTime::currentMSecsSinceEpoch() - pumpStart;
+    if (pumpMs >= 80)
+        uiLogLine(QString::fromUtf8("pump %1 ms (deletes %2, events %3, inEvents %4) step=\"%5\"\n")
+                      .arg(pumpMs).arg(delMs).arg(_uiEvtCount).arg(_uiEvtGapMs).arg(_uiStep));
 }
+
+//----------------------------------------------
+
+void MainWindow::uiLogLine(const QString &line)
+{
+    static bool firstRun = true;
+    QString base;
+    if (AppSettings::instance())
+        base = AppSettings::instance()->projectRoot();
+    if (base.isEmpty())
+        base = QDir::currentPath();
+    const QString wanted = base + QString::fromUtf8("/___project___/tmp/load_timing.log");
+    if (_uiLogPath != wanted)
+    {
+        _uiLogPath = wanted;
+        QDir().mkpath(base + QString::fromUtf8("/___project___/tmp"));
+        if (firstRun)
+        {
+            QFile fresh(_uiLogPath);
+            if (fresh.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                fresh.close();
+            firstRun = false;
+        }
+    }
+    QFile logFile(_uiLogPath);
+    if (!logFile.open(QIODevice::WriteOnly | QIODevice::Append))
+        return;
+    logFile.write(line.toUtf8());
+    logFile.close();
+}
+
+//----------------------------------------------
+
+void MainWindow::uiMarkStep(const QString &step)
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (_uiStepStartMs > 0)
+    {
+        const qint64 delta = now - _uiStepStartMs;
+        if (delta >= 50 || !_uiStep.isEmpty())
+            uiLogLine(QString::fromUtf8("step=\"%1\" delta=%2\n").arg(_uiStep).arg(delta));
+    }
+    _uiStep = step;
+    _uiStepStartMs = now;
+}
+
+//----------------------------------------------
+
+void MainWindow::sltUiBeat()
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 gap = now - _uiLastBeatMs;
+    _uiLastBeatMs = now;
+    if (gap < 150)
+        return;
+    uiLogLine(QString::fromUtf8("STALL %1 ms step=\"%2\"\n").arg(gap).arg(_uiStep));
+}
+
+//----------------------------------------------
+
+
 
 //----------------------------------------------
 
@@ -5512,6 +5738,18 @@ void MainWindow::beginStatusProgress(QString title, int total)
 void MainWindow::updateStatusProgress(int current, int total, QString detail,
                                       bool showCounts)
 {
+    if (!_uiBeatTimer)
+    {
+        _uiStepStartMs = QDateTime::currentMSecsSinceEpoch();
+        _uiLastBeatMs = _uiStepStartMs;
+        _uiBeatTimer = new QTimer(this);
+        _uiBeatTimer->setInterval(50);
+        connect(_uiBeatTimer, SIGNAL(timeout()), this, SLOT(sltUiBeat()));
+        _uiBeatTimer->start();
+        if (qApp)
+            qApp->installEventFilter(this);
+    }
+    uiMarkStep(detail);
     if (_progressBar)
     {
         if (total > 0)
@@ -5899,8 +6137,20 @@ void MainWindow::loadSettings()
 
 void MainWindow::applyProjectDirectory(bool loadFileChanges, bool bindTree)
 {
+    // A reader started for the previous project must finish before the store root
+    // changes below, otherwise its result would land in the new project.
+    waitForChatLoad();
     const QString root = (_workspace && _workspace->isSet()) ? _workspace->root() : QString();
     ChatStore::setProjectRoot(root);
+    // The chat files are read on a worker thread from here on, in parallel with the
+    // rest of the window construction. The UI thread only waits for the result.
+    if (!root.isEmpty() && !_chatLoadThread)
+    {
+        ChatLoadThread *loader = new ChatLoadThread(this);
+        loader->setPriority(QThread::LowPriority);
+        _chatLoadThread = loader;
+        loader->start();
+    }
     AppSettings::instance()->setProjectRoot(root);
     FileChangeStore::instance()->setRoot(root, loadFileChanges);
     if (root.isEmpty())

@@ -21,6 +21,23 @@ QIcon AppIcons::appIcon()
 
 //----------------------------------------------
 
+QIcon AppIcons::titleIcon()
+{
+    QIcon icon = loadIcon(":/icons/unique-clear.png");
+    if (icon.isNull())
+        icon = appIcon();
+    return icon;
+}
+
+//----------------------------------------------
+
+QIcon AppIcons::terminal()
+{
+    return loadIcon(":/icons/terminal.png");
+}
+
+//----------------------------------------------
+
 QIcon AppIcons::clearAll()
 {
     return loadIcon(":/icons/clear.png");

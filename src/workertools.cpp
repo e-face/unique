@@ -1,6 +1,9 @@
 #include "workertools.h"
 //----------------------------------------------
 #include "agent.h"
+#include "commandrunner.h"
+#include "commandregistry.h"
+#include "commandsession.h"
 #include "appsettings.h"
 #include "chatsession.h"
 #include "knowledgestore.h"
@@ -12,6 +15,8 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QSharedPointer>
+#include <QThread>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -219,16 +224,16 @@ static QStringList specializedFrom(const QStringList &names)
 
 static QStringList specializedOfWorker(const Worker *worker)
 {
-    QStringList names;
-    if (worker && worker->session() && worker->session()->agent())
-        names = worker->session()->agent()->toolNames();
-    if (names.isEmpty() && worker)
-    {
-        const WorkerPreset preset = AppSettings::instance()->workerPresetById(worker->presetId());
-        if (preset.toolIdsSet)
-            names = preset.toolIds;
-    }
-    return specializedFrom(names);
+    if (!worker)
+        return QStringList();
+    // A worker's specialized functions come from its preset template and are
+    // fixed at creation. The live tool list changes with the worker state (a
+    // completed worker keeps only inter-worker functions) and must not be used
+    // here. A default preset without an explicit tool list is not specialized.
+    const WorkerPreset preset = AppSettings::instance()->workerPresetById(worker->presetId());
+    if (!preset.toolIdsSet)
+        return QStringList();
+    return specializedFrom(preset.toolIds);
 }
 
 static QStringList specializedOfPreset(const WorkerPreset &preset)
@@ -2607,12 +2612,91 @@ QString DismissChildWorkerTool::invoke(QString argumentsJson, bool *ok)
 
 //----------------------------------------------
 
+FinishTaskTool::FinishTaskTool(Worker *owner, QObject *parent)
+    : AgentTool(parent)
+    , _owner(owner)
+{
+}
+
+//----------------------------------------------
+
+QString FinishTaskTool::name() const
+{
+    return QString::fromUtf8("finish_task");
+}
+
+//----------------------------------------------
+
+QString FinishTaskTool::description() const
+{
+    return QString::fromUtf8(
+        "Top executor only: declares the task finished. Write the report to the user "
+        "as a normal message first, then call finish_task as the last call. Without it "
+        "the manager treats the work as unfinished.");
+}
+
+//----------------------------------------------
+
+QJsonObject FinishTaskTool::parametersSchema() const
+{
+    QJsonObject props;
+    QJsonObject result;
+    result.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    result.insert(QString::fromUtf8("description"),
+                  QString::fromUtf8("Optional short outcome line kept with the task."));
+    props.insert(QString::fromUtf8("result"), result);
+
+    QJsonObject schema;
+    schema.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
+    schema.insert(QString::fromUtf8("properties"), props);
+    return schema;
+}
+
+//----------------------------------------------
+
+QString FinishTaskTool::invoke(QString argumentsJson, bool *ok)
+{
+    QJsonObject args;
+    QString error;
+    if (!parseObject(argumentsJson, &args, &error))
+    {
+        if (ok)
+            *ok = false;
+        return error;
+    }
+    if (!_owner)
+    {
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8("Worker is missing.");
+    }
+    if (_owner->hasUnfinishedChildren())
+    {
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8(
+            "Cannot finish yet: child workers are still running. Their results arrive "
+            "automatically, then call finish_task again.");
+    }
+    _owner->markTaskFinished();
+    if (_owner->session() && _owner->session()->agent())
+        _owner->session()->agent()->requestStopAfterTools();
+    if (ok)
+        *ok = true;
+    return QString::fromUtf8(
+        "Task finished. The report you wrote is delivered to the user.");
+}
+
+//----------------------------------------------
+
 RunCommandAgentTool::RunCommandAgentTool(ProjectWorkspace *workspace, Worker *owner,
                                          QObject *parent)
     : AgentTool(parent)
     , _workspace(workspace)
     , _owner(owner)
     , _runningProcess(0)
+    , _runningRunner(0)
+    , _runningSession(0)
     , _runningLoop(0)
     , _interrupted(false)
 {
@@ -2623,8 +2707,8 @@ RunCommandAgentTool::RunCommandAgentTool(ProjectWorkspace *workspace, Worker *ow
 void RunCommandAgentTool::interrupt()
 {
     _interrupted = true;
-    if (_runningProcess)
-        killProcessTree(_runningProcess);
+    if (_runningSession)
+        _runningSession->kill();
     if (_runningLoop)
         _runningLoop->quit();
 }
@@ -2933,102 +3017,78 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
     }
 
     _interrupted = false;
-    QProcess process;
-    process.setWorkingDirectory(workDir);
-    process.setProcessChannelMode(QProcess::MergedChannels);
-    // A background launch does not read input. For an ordinary command, stdin is a channel:
-    // a console question is shown to the user, and the answer is written here.
-    if (background)
-        process.setStandardInputFile(QProcess::nullDevice());
-    _runningProcess = &process;
-    // A background launch: cmd hands the program to the system via start and exits at once,
-    // and we return to the model without waiting for the GUI or the server to finish.
     QString shellCommand = command;
 #ifdef Q_OS_WIN
     if (background)
         shellCommand = QString::fromUtf8("start \"\" %1").arg(command);
-    process.start(QString::fromUtf8("cmd.exe"),
-                  QStringList()
-                      << QString::fromUtf8("/s")
-                      << QString::fromUtf8("/c")
-                      << shellCommand);
+    const QString program = QString::fromUtf8("cmd.exe");
+    const QStringList shellArgs = QStringList()
+                                  << QString::fromUtf8("/s")
+                                  << QString::fromUtf8("/c")
+                                  << shellCommand;
 #else
     if (background)
         shellCommand = QString::fromUtf8("(%1) >/dev/null 2>&1 &").arg(command);
-    process.start(QString::fromUtf8("/bin/sh"),
-                  QStringList()
-                      << QString::fromUtf8("-c")
-                      << shellCommand);
+    const QString program = QString::fromUtf8("/bin/sh");
+    const QStringList shellArgs = QStringList()
+                                  << QString::fromUtf8("-c")
+                                  << shellCommand;
 #endif
-    if (process.state() != QProcess::Running)
-    {
-        QEventLoop startLoop;
-        QTimer startTimeout;
-        startTimeout.setSingleShot(true);
-        QObject::connect(&process, SIGNAL(started()), &startLoop, SLOT(quit()));
-        QObject::connect(&process, SIGNAL(error(QProcess::ProcessError)),
-                         &startLoop, SLOT(quit()));
-        QObject::connect(&startTimeout, SIGNAL(timeout()), &startLoop, SLOT(quit()));
-        startTimeout.start(15000);
-        _runningLoop = &startLoop;
-        if (process.state() == QProcess::Starting && !_interrupted)
-            startLoop.exec();
-        _runningLoop = 0;
-    }
-    if (_interrupted)
-    {
-        _runningProcess = 0;
-        if (ok)
-            *ok = false;
-        return QString::fromUtf8("STOPPED: the user interrupted the command.");
-    }
-    if (process.state() != QProcess::Running)
-    {
-        _runningProcess = 0;
-        if (ok)
-            *ok = false;
-        return QString::fromUtf8("Failed to start the command: %1")
-            .arg(process.errorString());
-    }
+
+    // The command runs as a registered session: its own thread, plus a terminal
+    // the user can open from the composer while the command is still going.
+    QString label = command.trimmed();
+    if (label.size() > 90)
+        label = label.left(87) + QString::fromUtf8("...");
+    CommandSession *session = CommandRegistry::instance()->startCommand(
+        program, shellArgs, workDir, background, label);
+    session->setToolWaiting(true);
+    _runningSession = session;
 
     QEventLoop loop;
     QTimer timeout;
     timeout.setSingleShot(true);
     QTimer poll;
     poll.setInterval(400);
-    QObject::connect(&process, SIGNAL(finished(int,QProcess::ExitStatus)),
-                     &loop, SLOT(quit()));
-    QObject::connect(&process, SIGNAL(error(QProcess::ProcessError)),
-                     &loop, SLOT(quit()));
+    QObject::connect(session, SIGNAL(outputAppended(QByteArray)), &loop, SLOT(quit()));
+    QObject::connect(session, SIGNAL(startedOkSignal()), &loop, SLOT(quit()));
+    QObject::connect(session, SIGNAL(finishedSignal()), &loop, SLOT(quit()));
     QObject::connect(&timeout, SIGNAL(timeout()), &loop, SLOT(quit()));
     QObject::connect(&poll, SIGNAL(timeout()), &loop, SLOT(quit()));
+
+    _runningLoop = &loop;
     timeout.start(timeoutSec * 1000);
     poll.start();
-    _runningLoop = &loop;
 
-    QByteArray bytes;
     QElapsedTimer idleClock;
     idleClock.start();
     bool promptArmed = true;
-    while (process.state() != QProcess::NotRunning && !_interrupted)
+    bool timedOut = false;
+    int lastLen = 0;
+    while (session->isRunning() && !_interrupted)
     {
         loop.exec();
         if (_interrupted)
             break;
-        const QByteArray chunk = process.readAll();
-        if (!chunk.isEmpty())
+        if (!session->isRunning())
+            break;
+        const int nowLen = session->output().size();
+        if (nowLen != lastLen)
         {
-            bytes += chunk;
+            lastLen = nowLen;
             idleClock.restart();
             promptArmed = true;
         }
         if (!timeout.isActive())
+        {
+            timedOut = true;
             break;
+        }
         if (background || !promptArmed || idleClock.elapsed() < 1200)
             continue;
         if (!_owner)
             continue;
-        const QString soFar = ProjectWorkspace::decodeConsoleOutput(bytes);
+        const QString soFar = ProjectWorkspace::decodeConsoleOutput(session->output());
         if (!looksLikeConsolePrompt(soFar))
             continue;
         promptArmed = false;
@@ -3037,40 +3097,43 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
         const bool sent = _owner->askConsoleInput(soFar, &line);
         if (_interrupted)
             break;
-        if (sent && process.state() != QProcess::NotRunning)
+        if (sent && session->isRunning())
         {
             QByteArray encoded = line.toLocal8Bit();
             encoded.append("\r\n");
-            process.write(encoded);
+            session->writeInput(encoded);
             idleClock.restart();
         }
         timeout.start(timeoutSec * 1000);
     }
     poll.stop();
     _runningLoop = 0;
-    _runningProcess = 0;
+    _runningSession = 0;
+
     if (_interrupted)
     {
-        if (process.state() != QProcess::NotRunning)
-            process.kill();
+        session->kill();
+        session->setToolWaiting(false);
         if (ok)
             *ok = false;
         return QString::fromUtf8("STOPPED: the user interrupted the command.");
     }
-    const bool finished = (process.state() == QProcess::NotRunning);
-    if (!finished)
+    if (!session->startedOk())
     {
-        killProcessTree(&process);
-        QEventLoop killLoop;
-        QObject::connect(&process, SIGNAL(finished(int,QProcess::ExitStatus)),
-                         &killLoop, SLOT(quit()));
-        QTimer::singleShot(5000, &killLoop, SLOT(quit()));
-        if (process.state() != QProcess::NotRunning)
-            killLoop.exec();
+        const QString fail = session->failText();
+        session->setToolWaiting(false);
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8("Failed to start the command: %1")
+            .arg(fail.isEmpty() ? QString::fromUtf8("unknown error") : fail);
     }
 
-    bytes += process.readAll();
-    QString output = ProjectWorkspace::decodeConsoleOutput(bytes);
+    if (timedOut)
+        session->kill();
+    const bool finished = !timedOut;
+    QString output = ProjectWorkspace::decodeConsoleOutput(session->output());
+    const int sessionExit = session->exitCode();
+    session->setToolWaiting(false);
 
     // The full log is in ___project___/tmp. The model reply gets the exit code, file:line, and a link.
     QString logRel;
@@ -3163,7 +3226,7 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
         return report;
     }
 
-    const int code = process.exitCode();
+    const int code = sessionExit;
     if (background && code == 0)
     {
         report = QString::fromUtf8("Started in background (detached), not waiting for it "
