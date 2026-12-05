@@ -1297,17 +1297,20 @@ QColor AppSettings::borderColor() const
 
 QColor AppSettings::workerCardColor(WorkerType type, bool root) const
 {
+    const bool light = isLightTheme();
     switch (type)
     {
     case WorkerTypeExecutor:
-        return QColor(QString::fromUtf8("#e4f2ea"));
+        return QColor(QString::fromUtf8(light ? "#e4f2ea" : "#26332c"));
     case WorkerTypeTester:
-        return QColor(QString::fromUtf8("#f7f1e4"));
+        return QColor(QString::fromUtf8(light ? "#f7f1e4" : "#34302a"));
     case WorkerTypeTool:
-        return QColor(QString::fromUtf8("#efe8f6"));
+        return QColor(QString::fromUtf8(light ? "#efe8f6" : "#2f2a37"));
     case WorkerTypeManager:
     default:
-        return QColor(QString::fromUtf8(root ? "#d5e4f4" : "#e7f0f8"));
+        if (root)
+            return QColor(QString::fromUtf8(light ? "#d5e4f4" : "#28313d"));
+        return QColor(QString::fromUtf8(light ? "#e7f0f8" : "#262f39"));
     }
 }
 
@@ -1315,14 +1318,14 @@ QColor AppSettings::workerCardColor(WorkerType type, bool root) const
 
 QColor AppSettings::workerCardTextColor() const
 {
-    return QColor(QString::fromUtf8("#243044"));
+    return QColor(QString::fromUtf8(isLightTheme() ? "#243044" : "#e3e8ef"));
 }
 
 //----------------------------------------------
 
 QColor AppSettings::workerCardMutedColor() const
 {
-    return QColor(QString::fromUtf8("#5d6d7e"));
+    return QColor(QString::fromUtf8(isLightTheme() ? "#5d6d7e" : "#9aa5b1"));
 }
 
 //----------------------------------------------

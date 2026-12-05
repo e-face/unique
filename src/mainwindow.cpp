@@ -779,6 +779,7 @@ MainWindow::~MainWindow()
 {
     _closing = true;
     waitForChatLoad();
+    saveAppWindowLayout();
     saveOpenChats(true);
     sltSaveSettings();
 }
@@ -1853,6 +1854,9 @@ void MainWindow::sltUsageChanged()
 
 void MainWindow::sltSaveSettings()
 {
+    // The layout must not depend on one particular exit path: every settings
+    // write also stores the window geometry, dock state and split sizes.
+    saveAppWindowLayout();
     QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
     if (hasOpenProject())
         settings.setValue(QString::fromUtf8("projectDir"),
@@ -5981,6 +5985,10 @@ void MainWindow::openTabByKey(const QString &key, bool makeCurrent)
 
 void MainWindow::saveAppWindowLayout()
 {
+    // A construction-time or hidden-state call must not overwrite the stored
+    // layout with a zero-size window.
+    if (width() < 200 || height() < 150)
+        return;
     AppSettings *settings = AppSettings::instance();
     settings->setMainWindowLayout(saveGeometry(), saveState());
     if (_projectDock && _graphThumbDock)
@@ -6019,20 +6027,52 @@ void MainWindow::restoreAppWindowLayout()
     if (!state.isEmpty())
         restoreState(state);
 
-    // Explicit splitter sizes of the left column, applied on top of restoreState.
-    if (_projectDock)
+    // A dock that appears after the window is shown gets its size from the
+    // layout, not from the restored state. Apply the stored layout once more on
+    // the next turn, when the docks are visible and laid out.
+    const QByteArray storedState = state;
+    const QByteArray storedGeometry = geometry;
+    QTimer::singleShot(0, this, [this, storedState, storedGeometry]() {
+        if (width() < 200 || height() < 150)
+            return;
+        if (!storedGeometry.isEmpty())
+            restoreGeometry(storedGeometry);
+        if (!storedState.isEmpty())
+            restoreState(storedState);
+        applySavedDockSizes();
+    });
+
+    // The project loads after the window is shown and can lay the docks out
+    // again: repeat the stored sizes a little later, when that has settled.
+    QTimer::singleShot(250, this, [this]() {
+        if (width() < 200 || height() < 150)
+            return;
+        applySavedDockSizes();
+    });
+
+    applySavedDockSizes();
+    // A call before the docks exist cannot apply their sizes: leave the flag
+    // clear so the next call after construction still restores them.
+    _appWindowLayoutRestored = (_projectDock != 0);
+}
+
+//----------------------------------------------
+
+void MainWindow::applySavedDockSizes()
+{
+    if (!_projectDock)
+        return;
+    AppSettings *settings = AppSettings::instance();
+    const int leftW = settings->leftDockWidth();
+    if (leftW > 40)
     {
-        const int leftW = settings->leftDockWidth();
-        if (leftW > 40)
-        {
-            QList<QDockWidget *> docks;
-            docks << _projectDock;
-            QList<int> sizes;
-            sizes << leftW;
-            resizeDocks(docks, sizes, Qt::Horizontal);
-        }
+        QList<QDockWidget *> docks;
+        docks << _projectDock;
+        QList<int> sizes;
+        sizes << leftW;
+        resizeDocks(docks, sizes, Qt::Horizontal);
     }
-    if (_projectDock && _graphThumbDock)
+    if (_graphThumbDock)
     {
         const int projH = settings->projectDockHeight();
         const int graphH = settings->graphThumbDockHeight();
@@ -6045,7 +6085,6 @@ void MainWindow::restoreAppWindowLayout()
             resizeDocks(docks, sizes, Qt::Vertical);
         }
     }
-    _appWindowLayoutRestored = true;
 }
 
 //----------------------------------------------
@@ -6488,7 +6527,7 @@ void MainWindow::applyAppStyle()
     const QString scroll = s->scrollbarColor().name();
     const QString hover = s->isLightTheme()
                           ? QColor(s->windowColor()).darker(104).name()
-                          : QColor(s->toolbarColor()).lighter(118).name();
+                          : QColor(s->toolbarColor()).lighter(132).name();
     const QString chatBg = s->chatBackgroundColor().name();
 
     // The composer carries its own stylesheet, which overrides the application

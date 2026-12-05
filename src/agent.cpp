@@ -442,7 +442,11 @@ QString Agent::invokeTool(QString name, QString argumentsJson, bool *ok)
     }
     QString arguments = argumentsJson;
     const QString forUser = takeForUser(&arguments);
-    emit toolCallStarted(name, arguments, forUser);
+    // finish_task is the report itself: its call is not a step the user has to
+    // see, so it leaves no "Функция — finish_task" card behind the report.
+    const bool silentCall = (name == QString::fromUtf8("finish_task"));
+    if (!silentCall)
+        emit toolCallStarted(name, arguments, forUser);
     bool localOk = false;
     const bool nested = (name == QString::fromUtf8("delegate_task")
                          || name == QString::fromUtf8("run_tool"));
@@ -452,7 +456,8 @@ QString Agent::invokeTool(QString name, QString argumentsJson, bool *ok)
         AppSettings::instance()->endWork(span);
     if (ok)
         *ok = localOk;
-    emit toolCallFinished(name, result, localOk);
+    if (!silentCall)
+        emit toolCallFinished(name, result, localOk);
     return result;
 }
 
@@ -520,6 +525,49 @@ void Agent::retractLastAssistant()
     last.hideInUi = true;
     emit assistantRetracted(text);
     emit historyChanged();
+}
+
+//----------------------------------------------
+
+void Agent::deliverTaskReport(const QString &report)
+{
+    const QString trimmed = report.trimmed();
+    if (trimmed.isEmpty())
+        return;
+    // The reply text of this turn is the same report: hide it, then publish the
+    // report once, as the assistant message the user reads.
+    hideTextOfFinishTaskReply();
+    emit assistantMessage(trimmed);
+    emit historyChanged();
+}
+
+//----------------------------------------------
+
+void Agent::hideTextOfFinishTaskReply()
+{
+    for (int i = _history.size() - 1; i >= 0; --i)
+    {
+        LlmMessage &message = _history[i];
+        if (message.role != LlmRoleAssistant)
+            continue;
+        bool hasFinish = false;
+        for (int k = 0; k < message.toolCalls.size(); ++k)
+        {
+            if (message.toolCalls.at(k).name == QString::fromUtf8("finish_task"))
+            {
+                hasFinish = true;
+                break;
+            }
+        }
+        if (hasFinish && !message.content.trimmed().isEmpty() && !message.hideInUi)
+        {
+            const QString text = message.content;
+            message.hideInUi = true;
+            emit assistantRetracted(text);
+            emit historyChanged();
+        }
+        return;
+    }
 }
 
 //----------------------------------------------
@@ -870,8 +918,9 @@ void Agent::resolveToolBudget(bool continueWork)
                               QString::fromUtf8(
             "If you are a child, the only remaining call is "
             "complete_task: report what you did in YOUR part. If you are the top "
-            "executor, answer the user in text with the outcome, then call finish_task "
-            "to close the task. Do not tell the user or a parent to finish the work for you."));
+            "executor, call finish_task with the report for the user in its report "
+            "argument, in one and the same reply with the report text. "
+            "Do not tell the user or a parent to finish the work for you."));
         _history.append(nudge);
     }
 
@@ -2213,10 +2262,14 @@ void Agent::handleToolCalls(LlmMessage message)
     {
         QString arguments = call.arguments;
         const QString forUser = takeForUser(&arguments);
+        // The finish_task call carries the report and is not a work step: it
+        // leaves no separate "Функция — finish_task" card in the chat.
+        const bool silentCall = (call.name == QString::fromUtf8("finish_task"));
         {
             QElapsedTimer t;
             t.start();
-            emit toolCallStarted(call.name, arguments, forUser);
+            if (!silentCall)
+                emit toolCallStarted(call.name, arguments, forUser);
             const qint64 ms = t.elapsed();
             if (ms > 100)
                 logFreeze(_projectDirectory,
@@ -2282,7 +2335,8 @@ void Agent::handleToolCalls(LlmMessage message)
         {
             QElapsedTimer t;
             t.start();
-            emit toolCallFinished(call.name, result, ok);
+            if (!silentCall)
+                emit toolCallFinished(call.name, result, ok);
             const qint64 ms = t.elapsed();
             if (ms > 100)
                 logFreeze(_projectDirectory,

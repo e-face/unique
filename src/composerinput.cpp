@@ -692,7 +692,7 @@ void ComposerInput::applyTheme(QString panel, QString input, QString text, QStri
     // theme and washes the button out; derive it from the fill instead.
     const QString hover = AppSettings::instance()->isLightTheme()
                               ? QColor(muted).lighter(170).name()
-                              : QColor(panel).lighter(125).name();
+                              : QColor(input).lighter(155).name();
     const QString accentHover = QColor(accent).lighter(115).name();
     setStyleSheet(QString::fromUtf8(
         "QFrame#composerInput {"
@@ -715,6 +715,11 @@ void ComposerInput::applyTheme(QString panel, QString input, QString text, QStri
         "  padding:4px 10px; }"
         "QPushButton#composerSchema:hover { background:%6; }"
         "QPushButton#composerSchema:disabled { color:%5; border-color:%5; }"
+        "QToolButton#composerCommands {"
+        "  background:transparent; color:%3; border:1px solid %2; border-radius:12px;"
+        "  padding:0 8px; }"
+        "QToolButton#composerCommands:hover { background:%6; }"
+        "QToolButton#composerCommands:disabled { color:%5; border-color:%5; }"
         "QLabel#composerVcsBranch {"
         "  background:transparent; color:%3; border:1px solid %2; border-radius:12px;"
         "  padding:4px 10px; }"
@@ -725,10 +730,10 @@ void ComposerInput::applyTheme(QString panel, QString input, QString text, QStri
         "QComboBox#composerVcsActions:disabled { color:%5; }"
         "QComboBox#composerVcsActions::drop-down { border:none; width:16px; }"
         "QPushButton#composerSend {"
-        "  background:%4; color:%1; border:none; border-radius:16px;"
+        "  background:transparent; color:%3; border:1px solid %2; border-radius:18px;"
         "  font-size:16px; font-weight:bold; padding:0; }"
-        "QPushButton#composerSend:hover { background:%7; }"
-        "QPushButton#composerSend:disabled { background:%5; color:%1; }"
+        "QPushButton#composerSend:hover { background:%6; }"
+        "QPushButton#composerSend:disabled { color:%5; border-color:%5; }"
         "QPushButton#composerMic {"
         "  background:transparent; color:%3; border:1px solid %2; border-radius:18px;"
         "  padding:0; }"

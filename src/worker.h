@@ -63,6 +63,9 @@ public:
     bool hasUnfinishedChildren() const;
     void markTaskFinished();
     bool taskFinished() const { return _taskFinished; }
+    /** Report passed with finish_task: the text the user gets. */
+    void setTaskReport(const QString &report) { _taskReport = report; }
+    QString taskReport() const { return _taskReport; }
     void addChild(Worker *child);
     void detachChild(Worker *child);
     Worker *childById(QString id) const;
@@ -342,6 +345,7 @@ private:
     QString       _subtreeBudgetPromptText;
     bool          _actedAfterPlan;
     bool          _taskFinished;
+    QString       _taskReport;
     int           _idleNudges;
 };
 

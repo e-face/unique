@@ -218,6 +218,7 @@ private:
     void waitForChatSave();
     void saveAppWindowLayout();
     void restoreAppWindowLayout();
+    void applySavedDockSizes();
     void saveProjectUiState();
     void restoreProjectUiState(bool preferJournalIfEmpty);
     QString tabKeyForWidget(QWidget *widget) const;

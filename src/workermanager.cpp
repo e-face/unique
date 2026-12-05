@@ -171,8 +171,12 @@ QString WorkerManager::limitsSummaryFor(Worker *worker) const
     {
         text += QString::fromUtf8(
             "You are the top executor: you answer the user. "
-            "There is no parent. When the work is done, write the report and call "
-            "finish_task to close the task. ");
+            "There is no parent. The task is finished only by one reply that calls "
+            "finish_task and carries the report in its report argument. The report is "
+            "delivered ONCE, by that call: do not write it a second time as a plain "
+            "reply, and do not end a reply with the report while calling nothing. "
+            "A finish_task call without a report is rejected and the task stays "
+            "unfinished. ");
     }
     else
     {

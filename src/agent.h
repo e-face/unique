@@ -119,6 +119,13 @@ public:
      *        Hide it in the chat and the journal; the model still has it.
      */
     void retractLastAssistant();
+    /**
+     * @brief The reply carried finish_task: its text is the same report and
+     *        must not appear as a second, separate message in the chat.
+     */
+    void hideTextOfFinishTaskReply();
+    /** Publishes the finish_task report in the chat exactly once. */
+    void deliverTaskReport(const QString &report);
     void holdForExternal();
     void sealIncompleteToolCalls(QString reason);
     /**

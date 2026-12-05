@@ -2686,10 +2686,19 @@ QWidget *SettingsPage::buildAppearanceBox()
     _applyAppearanceButton = new QPushButton(tr("Применить оформление"), box);
     _themeCombo = new QComboBox(box);
     AppSettings *appearance = AppSettings::instance();
-    _themeCombo->addItems(appearance->themeNames());
+    // The theme name comes from the theme file and is data, not a tr() literal:
+    // display it through the by-source translation and keep the raw name in the
+    // item data, which is what applyTheme() needs.
+    foreach (const QString &themeName, appearance->themeNames())
+    {
+        const QString shown = AppLocale::instance()->sourceText(themeName);
+        _themeCombo->addItem(shown, themeName);
+    }
     if (!appearance->currentTheme().isEmpty())
     {
-        const int index = _themeCombo->findText(appearance->currentTheme(), Qt::MatchFixedString);
+        int index = _themeCombo->findData(appearance->currentTheme());
+        if (index < 0)
+            index = _themeCombo->findText(appearance->currentTheme(), Qt::MatchFixedString);
         if (index >= 0)
             _themeCombo->setCurrentIndex(index);
     }
@@ -2799,9 +2808,14 @@ void SettingsPage::sltApplyAppearance()
 void SettingsPage::sltThemeChanged()
 {
     AppSettings *s = AppSettings::instance();
-    if (!_themeCombo || _themeCombo->currentText().isEmpty())
+    if (!_themeCombo)
         return;
-    if (!s->applyTheme(_themeCombo->currentText()))
+    QString theme = _themeCombo->currentData().toString();
+    if (theme.isEmpty())
+        theme = _themeCombo->currentText();
+    if (theme.isEmpty())
+        return;
+    if (!s->applyTheme(theme))
         return;
     if (_fontSpin)
         s->setFontPointSize(_fontSpin->value());

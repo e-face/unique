@@ -216,6 +216,19 @@ void AppLocale::loadModelFiles(const QString &dir, QHash<QString, QString> *targ
 
 //----------------------------------------------
 
+QString AppLocale::sourceText(const QString &source) const
+{
+    if (source.isEmpty())
+        return source;
+    // The legacy translator maps a Russian source string to the current
+    // language; it is what tr() goes through, so data strings use it too.
+    const QByteArray utf8 = source.toUtf8();
+    const QString out = QCoreApplication::translate("AppLocale", utf8.constData());
+    return out.isEmpty() ? source : out;
+}
+
+//----------------------------------------------
+
 void AppLocale::loadLegacyTranslator(const QString &dir)
 {
     QHash<QString, QString> map;

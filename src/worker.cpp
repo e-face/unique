@@ -1627,9 +1627,11 @@ QString Worker::childResultsReport() const
     {
         text = QString::fromUtf8(
             "All child workers have answered. You are the top executor: there is no "
-            "parent. Your next reply is the report for the user, then call finish_task: "
-            "what was asked, what each part delivered, and the outcome. "
-            "Do not end without that reply. Do not tell the user to finish the rest. "
+            "parent. Your next reply finishes the task: call finish_task and put the "
+            "report for the user into its report argument, so the text of the reply "
+            "and the call are in the SAME reply: what was asked, what each part "
+            "delivered, and the outcome. A call without a report is rejected. "
+            "Do not tell the user to finish the rest. "
             "Do not spawn more workers unless something failed and still needs work.\n");
     }
     else
@@ -2379,19 +2381,6 @@ QString Worker::openingBlockReason() const
 
 //----------------------------------------------
 
-static bool assistantTextIsStatus(const QString &text)
-{
-    const QString trimmed = text.trimmed();
-    if (trimmed.isEmpty())
-        return true;
-    // A progress note is not the outcome, however many lines it has. The root
-    // worker has no complete_task call, so its text reply counts as the report
-    // only when it actually presents the result, i.e. it is a long message.
-    return trimmed.size() < 400;
-}
-
-//----------------------------------------------
-
 void Worker::markTaskFinished()
 {
     _taskFinished = true;
@@ -2414,11 +2403,9 @@ bool Worker::shouldNudgeToContinue() const
             && !_workPlan.at(i).delegated)
             return true;
     }
-    // Acting once does not finish the task: a short note after an action is
-    // still a status message. Only a full report ends it, and _idleNudges
-    // bounds how many times the model is asked to continue.
-    if (assistantTextIsStatus(_lastAssistant))
-        return true;
+    // The task ends only with finish_task carrying the report, never because a
+    // reply happened to be short or empty: the text length says nothing about
+    // whether the outcome was delivered.
     return false;
 }
 

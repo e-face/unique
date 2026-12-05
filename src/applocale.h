@@ -44,6 +44,12 @@ public:
     QString languageDisplayName(QString code) const;
     bool setLanguage(QString code);
     QString text(const QString &key, const QString &fallback = QString()) const;
+    /**
+     * @brief Translates a data string (a theme name, a server label) through the
+     * same gui_by_source map that tr() uses. Returns the source unchanged when
+     * no pair exists.
+     */
+    QString sourceText(const QString &source) const;
     QString model(const QString &key, const QString &fallback = QString()) const;
     /**
      * @brief Localized text of a tool or of one of its parameters.

@@ -2630,9 +2630,11 @@ QString FinishTaskTool::name() const
 QString FinishTaskTool::description() const
 {
     return QString::fromUtf8(
-        "Top executor only: declares the task finished. Write the report to the user "
-        "as a normal message first, then call finish_task as the last call. Without it "
-        "the manager treats the work as unfinished.");
+        "Top executor only: finishes the task. The call MUST carry the full report for "
+        "the user in the report argument; write the report text of the same reply as "
+        "that report. The report and this call belong to ONE reply, and all text of "
+        "that reply counts as the report. A call without a report is rejected and the "
+        "task stays unfinished.");
 }
 
 //----------------------------------------------
@@ -2640,6 +2642,13 @@ QString FinishTaskTool::description() const
 QJsonObject FinishTaskTool::parametersSchema() const
 {
     QJsonObject props;
+    QJsonObject report;
+    report.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    report.insert(QString::fromUtf8("description"),
+                  QString::fromUtf8("The full report for the user: what was asked, "
+                                    "what was done, the outcome. Required."));
+    props.insert(QString::fromUtf8("report"), report);
+
     QJsonObject result;
     result.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
     result.insert(QString::fromUtf8("description"),
@@ -2649,6 +2658,9 @@ QJsonObject FinishTaskTool::parametersSchema() const
     QJsonObject schema;
     schema.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
     schema.insert(QString::fromUtf8("properties"), props);
+    QJsonArray required;
+    required.append(QString::fromUtf8("report"));
+    schema.insert(QString::fromUtf8("required"), required);
     return schema;
 }
 
@@ -2676,15 +2688,34 @@ QString FinishTaskTool::invoke(QString argumentsJson, bool *ok)
             *ok = false;
         return QString::fromUtf8(
             "Cannot finish yet: child workers are still running. Their results arrive "
-            "automatically, then call finish_task again.");
+            "automatically, then call finish_task again with the report.");
     }
+    const QString report = args.value(QString::fromUtf8("report")).toString().trimmed();
+    if (report.isEmpty())
+    {
+        // The task is finished only by a report, never by a silent call: an empty
+        // report used to end the task with nothing for the user to read.
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8(
+            "Rejected: finish_task needs the report. Repeat finish_task in the same "
+            "reply as the report text and pass the full report for the user in the "
+            "report argument: what was asked, what was done, the outcome. The text of "
+            "this reply and the report argument count as the report.");
+    }
+    _owner->setTaskReport(report);
     _owner->markTaskFinished();
     if (_owner->session() && _owner->session()->agent())
+    {
+        // The report is delivered once, by this call: the text of the same reply
+        // must not stay in the chat as a second, separate report.
+        _owner->session()->agent()->deliverTaskReport(report);
         _owner->session()->agent()->requestStopAfterTools();
+    }
     if (ok)
         *ok = true;
     return QString::fromUtf8(
-        "Task finished. The report you wrote is delivered to the user.");
+        "Task finished. The report delivered to the user is the text of this reply.");
 }
 
 //----------------------------------------------
