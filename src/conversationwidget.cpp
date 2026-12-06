@@ -427,6 +427,8 @@ ChatMessageFrame::ChatMessageFrame(QString title, QString html, QString preview,
     , _preview(firstPhrase(preview))
     , _view(new ChatTextView(this))
     , _toggle(new QPushButton(this))
+    , _bubble(0)
+    , _rail(0)
     , _collapsed(collapsed)
     , _fitting(false)
     , _fitScheduled(false)
@@ -469,6 +471,14 @@ ChatMessageFrame::ChatMessageFrame(QString title, QString html, QString preview,
     QFrame *bubble = new QFrame(this);
     bubble->setObjectName(QString::fromUtf8("bubble"));
     bubble->setLayout(inner);
+    // The strip sits inside the bubble over the existing left padding, so the
+    // text keeps its place: the layout is not changed.
+    _bubble = bubble;
+    _rail = new QFrame(bubble);
+    _rail->setCursor(Qt::PointingHandCursor);
+    _rail->setToolTip(tr("Свернуть / развернуть"));
+    _rail->installEventFilter(this);
+    bubble->installEventFilter(this);
     bubble->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
 
     QHBoxLayout *row = new QHBoxLayout(this);
@@ -497,6 +507,16 @@ void ChatMessageFrame::applyTheme()
             "QPushButton { background:transparent; border:none; color:%1; padding:0; }")
                                    .arg(muted));
     }
+    if (_rail)
+    {
+        const QString hover = QColor(accent).lighter(135).name();
+        _rail->setStyleSheet(QString::fromUtf8(
+            "QFrame { background: transparent; border-left: 3px solid %1;"
+            "         border-radius: 2px; }"
+            "QFrame:hover { border-left: 3px solid %2; }")
+                                 .arg(accent, hover));
+    }
+    refreshRail();
     if (_view)
     {
         _view->setStyleSheet(QString::fromUtf8(
@@ -677,6 +697,48 @@ void ChatMessageFrame::sltToggle()
 {
     _collapsed = !_collapsed;
     applyCollapsed();
+    refreshRail();
+}
+
+//----------------------------------------------
+
+bool ChatMessageFrame::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == _bubble && event->type() == QEvent::Resize)
+    {
+        layoutRail();
+        return false;
+    }
+    if (watched == _rail && event->type() == QEvent::MouseButtonRelease)
+    {
+        sltToggle();
+        return true;
+    }
+    return QFrame::eventFilter(watched, event);
+}
+
+//----------------------------------------------
+
+void ChatMessageFrame::layoutRail()
+{
+    if (!_rail || !_bubble)
+        return;
+    const int height = qMax(24, _bubble->height() - 12);
+    _rail->setGeometry(1, 6, 12, height);
+    _rail->raise();
+}
+
+//----------------------------------------------
+
+void ChatMessageFrame::refreshRail()
+{
+    if (!_rail)
+        return;
+    // Every card that can be folded carries the strip, and only while it is
+    // unfolded: a collapsed row is not folded again by the strip.
+    _rail->setVisible(!_collapsed);
+    if (_rail->isVisible())
+        layoutRail();
 }
 
 //----------------------------------------------
@@ -722,6 +784,7 @@ void ChatMessageFrame::resizeEvent(QResizeEvent *event)
 ConversationWidget::ConversationWidget(QWidget *parent)
     : QWidget(parent)
     , _agent(0)
+    , _reportShown(false)
     , _liveActionLine(0)
     , _activityTimer(0)
     , _scroll(0)
@@ -751,20 +814,6 @@ ConversationWidget::ConversationWidget(QWidget *parent)
     _activityTimer = new QTimer(this);
     _activityTimer->setInterval(1000);
     connect(_activityTimer, SIGNAL(timeout()), this, SLOT(sltActivityTick()));
-
-    _reportHost = new QWidget(this);
-    _reportButton = new QPushButton(tr("Отчёт родителю"), _reportHost);
-    _reportButton->setToolTip(tr("Прервать работу и сразу отправить родителю "
-                                 "текущий отчёт."));
-    _reportButton->hide();
-    connect(_reportButton, SIGNAL(clicked()),
-            this, SIGNAL(reportToParentRequested()));
-    QHBoxLayout *reportRow = new QHBoxLayout(_reportHost);
-    reportRow->setContentsMargins(12, 4, 12, 4);
-    reportRow->setSpacing(0);
-    reportRow->addStretch(1);
-    reportRow->addWidget(_reportButton);
-    _reportHost->hide();
 
     _messagesHost = new QWidget(this);
     _messagesHost->setObjectName(QString::fromUtf8("messagesHost"));
@@ -888,7 +937,6 @@ ConversationWidget::ConversationWidget(QWidget *parent)
     // from it so the scrollbar and the composer buttons stay reachable.
     root->setContentsMargins(0, 0, 4, 4);
     root->addWidget(_scroll, 1);
-    root->addWidget(_reportHost);
     root->addWidget(_permissionHost);
     root->addWidget(_inputHost);
 
@@ -962,6 +1010,8 @@ void ConversationWidget::setAgent(Agent *agent)
             this, SLOT(sltUserMessage(QString)));
     connect(_agent, SIGNAL(assistantMessage(QString)),
             this, SLOT(sltAssistantMessage(QString)));
+    connect(_agent, SIGNAL(reportMessage(QString)),
+            this, SLOT(sltReportMessage(QString)));
     connect(_agent, SIGNAL(assistantRetracted(QString)),
             this, SLOT(sltAssistantRetracted(QString)));
     connect(_agent, SIGNAL(toolCallStarted(QString,QString,QString)),
@@ -972,7 +1022,8 @@ void ConversationWidget::setAgent(Agent *agent)
             this, SLOT(sltNotice(QString)));
     connect(_agent, SIGNAL(serviceNotice(QString)),
             this, SLOT(sltNotice(QString)));
-    connect(_agent, SIGNAL(forwardedContext(QString)),
+    connect(_agent, SIGNAL(interruptionQuestion(QString)),
+            this, SLOT(sltInterruptionQuestion(QString)));    connect(_agent, SIGNAL(forwardedContext(QString)),
             this, SLOT(sltForwardedContext(QString)));
     connect(_agent, SIGNAL(failed(QString)),
             this, SLOT(sltFailed(QString)));
@@ -1507,6 +1558,32 @@ void ConversationWidget::showSubtreeBudgetRequest(QString text)
 
 //----------------------------------------------
 
+void ConversationWidget::showInterruptionQuestion(QString reason)
+{
+    _promptMode = 7;
+    if (_permissionLabel)
+        _permissionLabel->setText(reason);
+    if (_approveButton)
+        _approveButton->setText(tr("Продолжить"));
+    if (_alwaysButton)
+        _alwaysButton->setVisible(false);
+    if (_rejectButton)
+        _rejectButton->setText(tr("Завершить"));
+    if (_consoleEdit)
+        _consoleEdit->hide();
+    if (_permissionHost)
+        _permissionHost->show();
+}
+
+//----------------------------------------------
+
+void ConversationWidget::sltInterruptionQuestion(const QString &reason)
+{
+    showInterruptionQuestion(reason);
+}
+
+//----------------------------------------------
+
 void ConversationWidget::sltToolBudgetExhausted(int chunk)
 {
     showToolBudgetRequest(chunk);
@@ -1535,6 +1612,11 @@ void ConversationWidget::sltPermissionApprove()
     {
         if (_agent)
             _agent->resolveToolBudget(true);
+        return;
+    }
+    if (mode == 7)
+    {
+        emit interruptionAnswered(true);
         return;
     }
     if (mode == 2)
@@ -1568,6 +1650,11 @@ void ConversationWidget::sltPermissionAlways()
             _agent->resolveToolBudget(true);
         return;
     }
+    if (mode == 7)
+    {
+        emit interruptionAnswered(true);
+        return;
+    }
     if (mode == 2)
         emit continuationAnswered(true);
     else
@@ -1594,6 +1681,11 @@ void ConversationWidget::sltPermissionReject()
     {
         if (_agent)
             _agent->resolveToolBudget(false);
+        return;
+    }
+    if (mode == 7)
+    {
+        emit interruptionAnswered(false);
         return;
     }
     if (mode == 2)
@@ -1780,10 +1872,8 @@ void ConversationWidget::setStopEnabled(bool enabled)
 
 void ConversationWidget::setReportToParentVisible(bool visible)
 {
-    if (_reportButton)
-        _reportButton->setVisible(visible);
-    if (_reportHost)
-        _reportHost->setVisible(visible);
+    // The action moved to the Worker menu; the chat has no such button.
+    Q_UNUSED(visible);
 }
 
 //----------------------------------------------
@@ -2069,6 +2159,20 @@ void ConversationWidget::sltUserMessage(const QString &text)
     const int ingress = _agent ? _agent->lastUserIngress() : AgentUserIngressHuman;
     if (ingress == AgentUserIngressSystem)
         return;
+    // Reports gathered from child workers are model context, not a human message:
+    // showing them as "You" in the parent chat was wrong.
+    if (text.startsWith(QString::fromUtf8("All child workers have answered")))
+    {
+        // Show what the child delivered, but never as the user's own message.
+        const QString contextKind = QString::fromUtf8("forwarded");
+        const QString contextTitle = titleForKind(contextKind);
+        recordDisplay(contextKind, contextTitle, text, contextKind);
+        _pinBottom = true;
+        addPlainBubble(contextTitle, text, QString::fromUtf8("noticeMsg"),
+                       false, false, false, contextKind);
+        return;
+    }
+    _reportShown = false;
 
     QString kind = QString::fromUtf8("user");
     QString body = text;
@@ -2111,8 +2215,54 @@ void ConversationWidget::sltUserMessage(const QString &text)
 
 void ConversationWidget::sltAssistantMessage(const QString &text)
 {
+    // The report of this turn may arrive before the reply text (queued signals).
+    // The reply is then the same content the report already shows: skip it.
+    // The report itself must pass: it is the one bubble the user needs.
+    if (_reportShown && !_inReportDelivery)
+        return;
     const QString kind = QString::fromUtf8("assistant");
     const QString title = titleForKind(kind);
+    // One bubble per turn: the reply text and the report of the same turn arrive
+    // as two messages, in either order. When the new text repeats what the last
+    // assistant bubble already says, that bubble is replaced, not doubled.
+    if (!_displayLog.isEmpty())
+    {
+        const ChatDisplayItem &last = _displayLog.last();
+        const QString prev = last.text.trimmed();
+        const QString next = text.trimmed();
+        const bool longEnough = prev.length() >= 40 && next.length() >= 40;
+        const bool same = last.kind == kind && longEnough
+                          && (prev == next
+                              || prev.left(40) == next.left(40)
+                              || (prev.length() >= 80 && next.length() >= 80
+                                  && (prev.contains(next) || next.contains(prev))));
+        if (same)
+        {
+            // Keep the fuller variant: the reply text carries headings and lists,
+            // the report argument is often plainer. The richer one stays visible.
+            if (prev.length() >= next.length())
+            {
+                _displayLog.last().text = last.text;
+                return;
+            }
+            _displayLog.removeLast();
+            if (_messagesLayout)
+            {
+                for (int i = _messagesLayout->count() - 1; i >= 0; --i)
+                {
+                    QLayoutItem *layoutItem = _messagesLayout->itemAt(i);
+                    ChatMessageFrame *frame = layoutItem
+                                              ? qobject_cast<ChatMessageFrame *>(layoutItem->widget())
+                                              : 0;
+                    if (frame)
+                    {
+                        removeBubble(frame);
+                        break;
+                    }
+                }
+            }
+        }
+    }
     recordDisplay(kind, title, text, title);
     QElapsedTimer t;
     t.start();
@@ -2122,6 +2272,40 @@ void ConversationWidget::sltAssistantMessage(const QString &text)
     const qint64 bubbleMs = t.elapsed();
     if (mdMs > 100 || bubbleMs > 100)
         logUiFreeze(QString::fromUtf8("assist md=%1 bubble=%2\n").arg(mdMs).arg(bubbleMs));
+}
+
+//----------------------------------------------
+
+void ConversationWidget::sltReportMessage(const QString &text)
+{
+    _reportShown = true;
+    const bool wasDelivering = _inReportDelivery;
+    _inReportDelivery = true;
+    // The reply of this turn may already be visible: it is streamed before the
+    // finish_task tool runs. The report replaces every trailing assistant bubble
+    // of the current turn, so the chat never shows reply + report together.
+    const QString kind = QString::fromUtf8("assistant");
+    while (!_displayLog.isEmpty() && _displayLog.last().kind == kind)
+    {
+        _displayLog.removeLast();
+        if (_messagesLayout)
+        {
+            for (int i = _messagesLayout->count() - 1; i >= 0; --i)
+            {
+                QLayoutItem *layoutItem = _messagesLayout->itemAt(i);
+                ChatMessageFrame *frame = layoutItem
+                                          ? qobject_cast<ChatMessageFrame *>(layoutItem->widget())
+                                          : 0;
+                if (frame)
+                {
+                    removeBubble(frame);
+                    break;
+                }
+            }
+        }
+    }
+    sltAssistantMessage(text);
+    _inReportDelivery = wasDelivering;
 }
 
 //----------------------------------------------
@@ -2139,6 +2323,20 @@ void ConversationWidget::sltAssistantRetracted(const QString &text)
         {
             found = i;
             break;
+        }
+    }
+    if (found < 0)
+    {
+        // The retraction always belongs to the reply of the current turn. When
+        // the stored text and the live bubble differ, drop the last assistant
+        // bubble rather than leaving the reply next to the report.
+        for (int i = _displayLog.size() - 1; i >= 0; --i)
+        {
+            if (_displayLog.at(i).kind == QString::fromUtf8("assistant"))
+            {
+                found = i;
+                break;
+            }
         }
     }
     if (found < 0)
@@ -2497,9 +2695,9 @@ QWidget *ConversationWidget::addPlainBubble(QString title, QString text, QString
         collapsed = true;
     if (forceExpanded)
         collapsed = false;
-    QString html = QString::fromUtf8("<p style=\"white-space:pre-wrap;\">");
-    html += PathLinker::linkifyRun(MarkdownFormatter::escapeHtml(text), imageBaseFor(_agent));
-    html += QString::fromUtf8("</p>");
+    // One formatting path for every bubble: the markdown renderer. The plain
+    // escape + pre-wrap variant is gone, so a text looks the same in any card.
+    const QString html = MarkdownFormatter::toHtml(text, imageBaseFor(_agent));
     return addBubble(title, html, text, objectName, alignRight, collapsed, authorKey);
 }
 

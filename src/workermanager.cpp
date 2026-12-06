@@ -3073,6 +3073,7 @@ static void addLlmRoleTools(WorkerManager *manager, Agent *agent, Worker *worker
             agent->addTool(new DismissChildWorkerTool(manager, worker, agent));
             agent->addTool(new AddGroupMemberTool(manager, worker, agent));
             agent->addTool(new CreateToolTool(manager, worker, agent));
+            agent->addTool(new DeleteToolTool(manager, worker, agent));
             agent->addTool(new PlanWorkTool(worker, agent));
         }
         agent->addTool(new RunToolTool(manager, worker, agent));
@@ -3417,6 +3418,7 @@ void WorkerManager::installTools(Worker *worker)
             agent->addTool(new DelegateTaskTool(this, worker, agent));
             agent->addTool(new DismissChildWorkerTool(this, worker, agent));
             agent->addTool(new CreateToolTool(this, worker, agent));
+            agent->addTool(new DeleteToolTool(this, worker, agent));
             agent->addTool(new PlanWorkTool(worker, agent));
             agent->addTool(new RunToolTool(this, worker, agent));
         }

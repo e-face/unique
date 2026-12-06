@@ -270,6 +270,7 @@ static void dropFileContexts(QList<LlmMessage> *history, const QStringList &ids)
 Agent::Agent(QObject *parent)
     : QObject(parent)
     , _client(0)
+    , _replyTextSuppressed(false)
     , _pendingUserIngress(AgentUserIngressHuman)
     , _lastUserIngress(AgentUserIngressHuman)
     , _summaryChunkTotal(0)
@@ -444,7 +445,8 @@ QString Agent::invokeTool(QString name, QString argumentsJson, bool *ok)
     const QString forUser = takeForUser(&arguments);
     // finish_task is the report itself: its call is not a step the user has to
     // see, so it leaves no "Функция — finish_task" card behind the report.
-    const bool silentCall = (name == QString::fromUtf8("finish_task"));
+    const bool silentCall = (name == QString::fromUtf8("finish_task")
+                             || name == QString::fromUtf8("complete_task"));
     if (!silentCall)
         emit toolCallStarted(name, arguments, forUser);
     bool localOk = false;
@@ -534,10 +536,18 @@ void Agent::deliverTaskReport(const QString &report)
     const QString trimmed = report.trimmed();
     if (trimmed.isEmpty())
         return;
-    // The reply text of this turn is the same report: hide it, then publish the
-    // report once, as the assistant message the user reads.
+    // From now on the reply text of this turn is not published: the report
+    // below is what the user reads, so the chat cannot get two reports.
+    _replyTextSuppressed = true;
+    // The report argument is the text the user reads: hide the reply of this
+    // turn and publish the report once, as an assistant message. Both go through
+    // the same renderer, so the card looks exactly like every other one.
     hideTextOfFinishTaskReply();
-    emit assistantMessage(trimmed);
+    LlmMessage message;
+    message.role = LlmRoleAssistant;
+    message.content = trimmed;
+    _history.append(message);
+    emit reportMessage(trimmed);
     emit historyChanged();
 }
 
@@ -553,7 +563,8 @@ void Agent::hideTextOfFinishTaskReply()
         bool hasFinish = false;
         for (int k = 0; k < message.toolCalls.size(); ++k)
         {
-            if (message.toolCalls.at(k).name == QString::fromUtf8("finish_task"))
+            if (message.toolCalls.at(k).name == QString::fromUtf8("finish_task")
+                || message.toolCalls.at(k).name == QString::fromUtf8("complete_task"))
             {
                 hasFinish = true;
                 break;
@@ -922,6 +933,18 @@ void Agent::resolveToolBudget(bool continueWork)
             "argument, in one and the same reply with the report text. "
             "Do not tell the user or a parent to finish the work for you."));
         _history.append(nudge);
+
+        // The user chose to finish: end the run here. Waiting for the model to
+        // call complete_task left the worker hanging without a report.
+        emit notice(tr("Диалог с моделью прерван принудительно: исчерпан лимит вызовов "
+                       "функций (%1), пользователь выбрал завершить. "
+                       "Задача не завершена моделью.")
+                    .arg(_maxToolIterations));
+        _finalAnswerRound = false;
+        setPhase(PhaseIdle);
+        setBusy(false);
+        emit toolBudgetStopRequested();
+        return;
     }
 
     // Otherwise context compression on this turn would finish the agent without
@@ -1243,6 +1266,10 @@ void Agent::beginUserTurn(QString text, int ingress, QJsonArray contentParts)
     user.contentParts = contentParts;
     // A service ping is visible only to the model. It does not enter the chat or the saved feed.
     user.hideInUi = (ingress == AgentUserIngressSystem);
+    // Only a human turn publishes its reply text again: tool results also arrive
+    // as a system ingress, and they must not re-enable the text of a finished turn.
+    if (ingress == AgentUserIngressHuman)
+        _replyTextSuppressed = false;
     _history.append(user);
     if (!user.hideInUi)
         emit userMessage(text);
@@ -1342,8 +1369,32 @@ void Agent::compactContext()
 
 //----------------------------------------------
 
-void Agent::abort()
+void Agent::askContinueOrFinish(const QString &reason)
 {
+    const QString text = reason.trimmed();
+    if (text.isEmpty())
+        return;
+    postNotice(text);
+    emit interruptionQuestion(text);
+}
+
+//----------------------------------------------
+
+void Agent::abort(const QString &reason)
+{
+    const QString why = reason.trimmed().isEmpty()
+            ? tr("остановлено пользователем")
+            : reason.trimmed();
+    // Only a run that is actually in progress is "interrupted". A finished agent is
+    // torn down silently, otherwise every normal end gets a bogus stop notice.
+    const bool runInProgress = _busy || _phase != PhaseIdle || !_client;
+    if (runInProgress && _client)
+    {
+        postNotice(tr("Диалог с моделью прерван принудительно: %1. "
+                      "Задача не завершена моделью.").arg(why));
+        emit interruptionQuestion(tr("Диалог с моделью прерван: %1.\n"
+                                     "Продолжить работу или завершить задачу?").arg(why));
+    }
     _heldForExternal = false;
     _waitingToolBudget = false;
     _stopAfterTools = true;
@@ -1459,7 +1510,8 @@ void Agent::sltResponseReceived(const LlmResponse &response)
     {
         QElapsedTimer t;
         t.start();
-        emit assistantMessage(stored.content);
+        if (!_replyTextSuppressed)
+            emit assistantMessage(stored.content);
         const qint64 ms = t.elapsed();
         if (ms > 100)
             logFreeze(_projectDirectory,
@@ -2249,7 +2301,8 @@ void Agent::handleToolCalls(LlmMessage message)
     {
         setPhase(PhaseIdle);
         setBusy(false);
-        emit assistantMessage(message.content);
+        if (!_replyTextSuppressed)
+            emit assistantMessage(message.content);
         return;
     }
 
@@ -2264,7 +2317,8 @@ void Agent::handleToolCalls(LlmMessage message)
         const QString forUser = takeForUser(&arguments);
         // The finish_task call carries the report and is not a work step: it
         // leaves no separate "Функция — finish_task" card in the chat.
-        const bool silentCall = (call.name == QString::fromUtf8("finish_task"));
+        const bool silentCall = (call.name == QString::fromUtf8("finish_task")
+                                 || call.name == QString::fromUtf8("complete_task"));
         {
             QElapsedTimer t;
             t.start();
@@ -2349,6 +2403,11 @@ void Agent::handleToolCalls(LlmMessage message)
         toolMessage.toolCallId = call.id;
         toolMessage.name = call.name;
         toolMessage.content = result;
+        // The finish_task call is not a step the user reads: its report is the
+        // visible result, so the tool record stays out of the restored feed.
+        if (call.name == QString::fromUtf8("finish_task")
+            || call.name == QString::fromUtf8("complete_task"))
+            toolMessage.hideInUi = true;
         if (tool)
         {
             const QJsonArray parts = tool->takeResultParts();

@@ -103,7 +103,7 @@ AppSettings::AppSettings(QObject *parent)
     , _textColor(QString::fromUtf8("#1a1a1a"))
     , _windowColor(QString::fromUtf8("#f7f7f8"))
     , _panelColor(QString::fromUtf8("#ffffff"))
-    , _accentColor(QString::fromUtf8("#262626"))
+    , _accentColor(QString::fromUtf8("#1565c0"))
     , _chatUserColor(QString::fromUtf8("#ffffff"))
     , _chatAssistantColor(QString::fromUtf8("#ffffff"))
     , _chatOtherColor(QString::fromUtf8("#f3f4f6"))
@@ -757,7 +757,7 @@ void AppSettings::load()
         _panelColor = QColor(settings.value(QString::fromUtf8("ui/panelColor"),
                                             QString::fromUtf8("#ffffff")).toString());
         _accentColor = QColor(settings.value(QString::fromUtf8("ui/accentColor"),
-                                             QString::fromUtf8("#262626")).toString());
+                                             QString::fromUtf8("#1565c0")).toString());
         _chatUserColor = QColor(settings.value(QString::fromUtf8("ui/chatUserColor"),
                                                QString::fromUtf8("#ffffff")).toString());
         _chatAssistantColor = QColor(settings.value(QString::fromUtf8("ui/chatAssistantColor"),
@@ -771,7 +771,7 @@ void AppSettings::load()
         if (!_panelColor.isValid())
             _panelColor = QColor(QString::fromUtf8("#ffffff"));
         if (!_accentColor.isValid())
-            _accentColor = QColor(QString::fromUtf8("#262626"));
+            _accentColor = QColor(QString::fromUtf8("#1565c0"));
         if (!_chatUserColor.isValid())
             _chatUserColor = QColor(QString::fromUtf8("#ffffff"));
         if (!_chatAssistantColor.isValid())
@@ -1579,7 +1579,7 @@ void AppSettings::applyLightDefaults()
     _textColor = QColor(QString::fromUtf8("#1a1a1a"));
     _windowColor = QColor(QString::fromUtf8("#f7f7f8"));
     _panelColor = QColor(QString::fromUtf8("#ffffff"));
-    _accentColor = QColor(QString::fromUtf8("#262626"));
+    _accentColor = QColor(QString::fromUtf8("#1565c0"));
     _chatUserColor = QColor(QString::fromUtf8("#ffffff"));
     _chatAssistantColor = QColor(QString::fromUtf8("#ffffff"));
     _chatOtherColor = QColor(QString::fromUtf8("#f3f4f6"));

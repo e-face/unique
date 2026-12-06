@@ -113,9 +113,12 @@ public:
 
     Worker *worker() const;
     void setWorker(Worker *worker);
+    /** Finish the worker with its last assistant text as the report. */
+    void finishWithLastText();
 
 private slots:
     void sltMarkDirty();
+    void sltToolBudgetStop();
 
 private:
     void applyContent(const ChatSnapshot &shot);

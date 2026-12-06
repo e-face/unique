@@ -38,6 +38,7 @@ ChatSession::ChatSession(QObject *parent)
     connect(_agent, SIGNAL(historyChanged()), this, SLOT(sltMarkDirty()));
     connect(_agent, SIGNAL(notice(QString)), this, SLOT(sltMarkDirty()));
     connect(_agent, SIGNAL(serviceNotice(QString)), this, SLOT(sltMarkDirty()));
+    connect(_agent, SIGNAL(toolBudgetStopRequested()), this, SLOT(sltToolBudgetStop()));
 }
 
 //----------------------------------------------
@@ -66,6 +67,41 @@ void ChatSession::clearContentDirty()
 void ChatSession::sltMarkDirty()
 {
     _contentDirty = true;
+}
+
+//----------------------------------------------
+
+void ChatSession::sltToolBudgetStop()
+{
+    finishWithLastText();
+}
+
+//----------------------------------------------
+
+void ChatSession::finishWithLastText()
+{
+    if (!_worker)
+        return;
+    QString text;
+    if (_agent)
+    {
+        const QList<LlmMessage> history = _agent->history();
+        for (int i = history.size() - 1; i >= 0; --i)
+        {
+            const LlmMessage &message = history.at(i);
+            if (message.role != LlmRoleAssistant)
+                continue;
+            const QString content = message.content.trimmed();
+            if (!content.isEmpty())
+            {
+                text = content;
+                break;
+            }
+        }
+    }
+    if (text.isEmpty())
+        text = tr("Работа остановлена: лимит вызовов функций исчерпан.");
+    _worker->complete(text, true);
 }
 
 //----------------------------------------------

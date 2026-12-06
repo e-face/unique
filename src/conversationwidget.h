@@ -59,6 +59,7 @@ signals:
 
 protected:
     virtual void resizeEvent(QResizeEvent *event);
+    virtual bool eventFilter(QObject *watched, QEvent *event);
 
 private slots:
     void sltToggle();
@@ -68,6 +69,8 @@ private slots:
 
 private:
     void applyCollapsed();
+    void layoutRail();
+    void refreshRail();
     void fitDocumentHeight();
     QString collapsedHtml() const;
     QString expandedHtml() const;
@@ -76,6 +79,8 @@ private:
     QString      _title;
     QString      _authorKey;
     QString      _titleLink;
+    QFrame      *_bubble;
+    QFrame      *_rail;
     QString      _bodyHtml;
     QString      _preview;
     QTextBrowser *_view;
@@ -144,6 +149,7 @@ public:
     void showUserQuestion(QString question);
     void showContinuationRequest(QString error);
     void showToolBudgetRequest(int chunk);
+    void showInterruptionQuestion(QString reason);
     void showSubtreeBudgetRequest(QString text);
     void setStopEnabled(bool enabled);
     void setReportToParentVisible(bool visible);
@@ -172,6 +178,7 @@ signals:
     void permissionAnswered(bool approved, bool always, const QString &comment);
     void consoleInputAnswered(const QString &line, bool sent);
     void continuationAnswered(bool retry);
+    void interruptionAnswered(bool continueWork);
     void subtreeBudgetAnswered(bool granted);
     void messageLinkActivated(const QUrl &url);
 
@@ -187,6 +194,7 @@ private slots:
     void sltSend();
     void sltUserMessage(const QString &text);
     void sltAssistantMessage(const QString &text);
+    void sltReportMessage(const QString &text);
     void sltAssistantRetracted(const QString &text);
     void sltToolCallStarted(const QString &name, const QString &arguments,
                             const QString &forUser);
@@ -203,6 +211,7 @@ private slots:
     void sltAutoApproveToggled(bool checked);
     void sltDisplayOptionsChanged();
     void sltToolBudgetExhausted(int chunk);
+    void sltInterruptionQuestion(const QString &reason);
     void sltActivityTick();
 
 protected:
@@ -271,6 +280,8 @@ private:
     QPushButton    *_rejectButton;
     int             _promptMode;
     bool            _pinBottom;
+    bool            _reportShown;
+    bool            _inReportDelivery = false;
     QString         _pendingToolName;
     QString         _pendingToolArgs;
     QString         _pendingForUser;

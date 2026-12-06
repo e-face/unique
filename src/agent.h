@@ -126,6 +126,7 @@ public:
     void hideTextOfFinishTaskReply();
     /** Publishes the finish_task report in the chat exactly once. */
     void deliverTaskReport(const QString &report);
+    bool                _replyTextSuppressed;
     void holdForExternal();
     void sealIncompleteToolCalls(QString reason);
     /**
@@ -169,13 +170,20 @@ public slots:
     void sendUserMessageAfterCompact(QString text, int ingress = 0);
     void continueChat();
     void compactContext();
-    void abort();
+    /**
+     * @brief Stop the model dialogue from outside. The reason is written into the
+     *        worker chat, because the task is not finished by the model itself.
+     */
+    void abort(const QString &reason = QString());
+    /** Show the reason in the chat and ask the user: continue the run or finish. */
+    void askContinueOrFinish(const QString &reason);
     void clearHistory();
     void refreshContextUsage();
 
 signals:
     void userMessage(const QString &text);
     void assistantMessage(const QString &text);
+    void reportMessage(const QString &text);
     void assistantRetracted(const QString &text);
     void toolCallStarted(const QString &name, const QString &arguments,
                          const QString &forUser);
@@ -202,6 +210,16 @@ signals:
      */
     void historyChanged();
 
+    /**
+     * @brief The user refused to reset the tool budget: the worker must stop now,
+     *        with its last text as the report, instead of waiting for the model.
+     */
+    void toolBudgetStopRequested();
+
+    /**
+     * @brief The run was cut from outside: ask the user whether to continue or finish.
+     */
+    void interruptionQuestion(const QString &reason);
 private slots:
     void sltResponseReceived(const LlmResponse &response);
     void sltClientFailed(const QString &error);

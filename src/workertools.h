@@ -183,6 +183,26 @@ private:
 //----------------------------------------------
 
 /**
+ * @brief Delete a shared tool. An executor calls it by tool id or name.
+ */
+class DeleteToolTool : public AgentTool
+{
+public:
+    DeleteToolTool(WorkerManager *manager, Worker *owner, QObject *parent = 0);
+
+    virtual QString     name() const;
+    virtual QString     description() const;
+    virtual QJsonObject parametersSchema() const;
+    virtual QString     invoke(QString argumentsJson, bool *ok);
+
+private:
+    WorkerManager *_manager;
+    Worker        *_owner;
+};
+
+//----------------------------------------------
+
+/**
  * @brief Run a tool and wait for its reply. The queue runs one at a time.
  */
 class RunToolTool : public AgentTool

@@ -228,7 +228,11 @@ const BuiltinRow kBuiltins[] = {
     { "create_tool", "Создать инструмент",
       "Создаёт общий инструмент для узкой работы, которая будет повторяться: скачать, разобрать, "
       "собрать, проверить, преобразовать, массово поправить. Одноразовый шаг так не оформляется. "
-      "Удалить созданный инструмент может только пользователь.",
+      "Удалить созданный инструмент можно функцией delete_tool.",
+      false },
+    { "delete_tool", "Удаление инструмента",
+      "Удаляет общий инструмент по tool_id или точному имени. Занятый инструмент удалить нельзя — "
+      "сначала должен завершиться его текущий запуск. Удаляет только инструменты, не воркеров.",
       false },
     { "run_tool", "Запуск инструмента",
       "Запускает общий инструмент и ждёт его отчёт. Одновременно его вызывает один воркер, "
@@ -241,7 +245,7 @@ const BuiltinRow kBuiltins[] = {
       "пользователю он отвечает сообщением в чате. Для независимой проверки в отчёт входят команда, "
       "вывод и признак, что проект не менялся.",
       false },
-    { "finish_task", "Завершение задачи",
+    { "finish_task", "Завершить задачу с отчётом",
       "Задача считается завершённой только этим вызовом, и отчёт обязателен: полный текст "
       "отчёта для пользователя передаётся в аргументе report. Отчёт доставляется один раз — "
       "этим вызовом; не дублируй его отдельным текстом ответа. Вызов без отчёта отклоняется, "
@@ -480,7 +484,20 @@ QList<ToolOffer> ToolCatalog::offers()
     ensureLoaded();
     QList<ToolOffer> all = _offers;
     all.append(McpHub::instance()->toolOffers());
-    return all;
+    // A plugin or an MCP server may expose a function that a builtin already
+    // provides (e.g. complete_task). Keep the first offer per id, so a preset
+    // list never shows the same function twice.
+    QList<ToolOffer> unique;
+    QSet<QString> seen;
+    foreach (const ToolOffer &offer, all)
+    {
+        const QString id = offer.id.trimmed();
+        if (id.isEmpty() || seen.contains(id))
+            continue;
+        seen.insert(id);
+        unique.append(offer);
+    }
+    return unique;
 }
 
 //----------------------------------------------

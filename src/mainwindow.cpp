@@ -314,7 +314,12 @@ protected:
         {
             if (index < 0 || index >= count())
                 continue;
-            const QRect r = tabRect(index).adjusted(2, 3, -2, 1);
+            // The ring must stay inside the visible tab: intersect with the bar
+            // rect so a short bar cannot clip the glow at its top edge.
+            QRect r = tabRect(index).adjusted(3, 3, -3, -1);
+            r = r.intersected(rect().adjusted(1, 1, -1, -1));
+            if (r.width() < 6 || r.height() < 6)
+                continue;
             painter.drawRoundedRect(r, 8, 8);
         }
     }
@@ -692,6 +697,7 @@ MainWindow::MainWindow(QWidget *parent)
     , _inspectCheck(0)
     , _composerBar(0)
     , _graphThumb(0)
+    , _thumbRefreshPending(false)
     , _composer(0)
     , _composerLiveAlpha(255)
     , _liveStatusLabel(0)
@@ -2240,6 +2246,8 @@ void MainWindow::sltWorkerCreated(Worker *worker)
     {
         connect(worker->session()->agent(), SIGNAL(toolBudgetExhausted(int)),
                 this, SLOT(sltToolBudgetExhausted(int)));
+        connect(worker->session()->agent(), SIGNAL(interruptionQuestion(QString)),
+                this, SLOT(sltInterruptionRaised(QString)));
     }
     if (_journal && worker->session() && worker->session()->agent())
     {
@@ -2350,7 +2358,26 @@ void MainWindow::updateGraphThumb()
     QSize thumbSize(240, 180);
     if (_graphThumb->width() > 40 && _graphThumb->height() > 40)
         thumbSize = QSize(_graphThumb->width() * 2, _graphThumb->height() * 2);
+    // A dock that is still being laid out reports a tiny size: keep the render
+    // big enough and asked for again after the layout settles.
+    thumbSize.setWidth(qBound(240, thumbSize.width(), 1600));
+    thumbSize.setHeight(qBound(180, thumbSize.height(), 1200));
     _graphThumb->setOverview(_graph->overviewPixmap(thumbSize));
+    if (!_thumbRefreshPending)
+    {
+        _thumbRefreshPending = true;
+        QTimer::singleShot(250, this, SLOT(sltRefreshGraphThumb()));
+    }
+}
+
+//----------------------------------------------
+
+void MainWindow::sltRefreshGraphThumb()
+{
+    // The scene and the dock size are final now: render the thumbnail again so a
+    // partially laid out dock cannot leave a clipped or upscaled picture.
+    _thumbRefreshPending = false;
+    updateGraphThumb();
 }
 
 //----------------------------------------------
@@ -2637,7 +2664,6 @@ void MainWindow::sltSubtreeBudgetAnswered(bool granted)
 
 void MainWindow::sltToolBudgetExhausted(int chunk)
 {
-    Q_UNUSED(chunk);
     Agent *agent = qobject_cast<Agent *>(sender());
     if (!agent)
         return;
@@ -2646,6 +2672,10 @@ void MainWindow::sltToolBudgetExhausted(int chunk)
         if (!session || session->agent() != agent || !session->worker())
             continue;
         focusWorkerSession(session->worker());
+        // The question must reach the chat of that worker even when its widget was
+        // bound later than the signal: "reset the limits and continue, or finish".
+        if (session->widget())
+            session->widget()->showToolBudgetRequest(chunk);
         if (_journal)
             _journal->addTransient(workerWindowTitle(session->worker()),
                                    tr("Бюджет функций"),
@@ -2677,6 +2707,44 @@ void MainWindow::sltContinuationAnswered(bool retry)
     if (!session || !session->worker())
         return;
     session->worker()->resolveContinuation(retry);
+    updatePermissionHighlights();
+    QTimer::singleShot(0, this, SLOT(sltAdvanceConfirmation()));
+}
+
+//----------------------------------------------
+
+void MainWindow::sltInterruptionRaised(const QString &reason)
+{
+    Agent *agent = qobject_cast<Agent *>(sender());
+    if (!agent)
+        return;
+    foreach (ChatSession *session, _sessions)
+    {
+        if (!session || session->agent() != agent || !session->worker())
+            continue;
+        // The interruption must be visible at once, in the chat of that worker.
+        focusWorkerSession(session->worker());
+        if (session->widget())
+            session->widget()->showInterruptionQuestion(reason);
+        break;
+    }
+}
+
+//----------------------------------------------
+
+void MainWindow::sltInterruptionAnswered(bool continueWork)
+{
+    ConversationWidget *widget = qobject_cast<ConversationWidget *>(sender());
+    ChatSession *session = sessionByWidget(widget);
+    if (!session || !session->worker())
+        return;
+    if (continueWork)
+    {
+        if (session->agent())
+            session->agent()->continueChat();
+    }
+    else
+        session->finishWithLastText();
     updatePermissionHighlights();
     QTimer::singleShot(0, this, SLOT(sltAdvanceConfirmation()));
 }
@@ -4856,6 +4924,11 @@ void MainWindow::setupMenus()
         tr("Принудительно остановить этот воркер, включая зависшую команду."));
     connect(_workerInterruptAction, SIGNAL(triggered()),
             this, SLOT(sltWorkerForceStop()));
+    _workerReportAction = _workerMenu->addAction(L("menu.worker.report"));
+    _workerReportAction->setToolTip(
+        tr("Прервать работу и сразу отправить родителю текущий отчёт."));
+    connect(_workerReportAction, SIGNAL(triggered()),
+            this, SLOT(sltWorkerForceReport()));
     updateWorkerMenu();
 
     _projectMenu = _menuBar->addMenu(L("menu.project"));
@@ -5263,6 +5336,8 @@ void MainWindow::attachSessionUi(ChatSession *session)
             this, SLOT(sltConsoleInputAnswered(QString,bool)));
     connect(chat, SIGNAL(continuationAnswered(bool)),
             this, SLOT(sltContinuationAnswered(bool)));
+    connect(chat, SIGNAL(interruptionAnswered(bool)),
+            this, SLOT(sltInterruptionAnswered(bool)));
     connect(chat, SIGNAL(subtreeBudgetAnswered(bool)),
             this, SLOT(sltSubtreeBudgetAnswered(bool)));
 

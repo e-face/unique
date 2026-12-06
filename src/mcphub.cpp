@@ -347,8 +347,22 @@ private:
         }
         _process = new QProcess(this);
         _process->setProcessChannelMode(QProcess::SeparateChannels);
-        if (!_config.workDir.trimmed().isEmpty())
-            _process->setWorkingDirectory(_config.workDir.trimmed());
+        // One program-wide MCP entry serves every project: $PROJECT in the command
+        // line or the work dir becomes the folder of the project that is open now,
+        // so the server does not have to be re-configured for every new project.
+        QString mcpWorkDir = _config.workDir.trimmed();
+        QString mcpArguments = _config.arguments;
+        AppSettings *mcpSettings = AppSettings::instance();
+        const QString mcpProjectDir = mcpSettings
+                ? QDir::toNativeSeparators(mcpSettings->projectRoot()).trimmed()
+                : QString();
+        if (!mcpProjectDir.isEmpty())
+        {
+            mcpWorkDir.replace(QString::fromUtf8("$PROJECT"), mcpProjectDir);
+            mcpArguments.replace(QString::fromUtf8("$PROJECT"), mcpProjectDir);
+        }
+        if (!mcpWorkDir.isEmpty())
+            _process->setWorkingDirectory(mcpWorkDir);
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
         const QStringList lines = _config.environment.split(QLatin1Char('\n'));
         foreach (QString line, lines)
@@ -375,7 +389,7 @@ private:
         });
         connect(_process, static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished),
                 this, [this](int, QProcess::ExitStatus) { markDead(); });
-        _process->start(program, splitArgs(_config.arguments));
+        _process->start(program, splitArgs(mcpArguments));
         if (!_process->waitForStarted(8000))
         {
             _error = _process->errorString();

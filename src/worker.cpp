@@ -14,6 +14,7 @@
 #include <QRegExp>
 #include <QtGlobal>
 #include <QStringList>
+#include <QTimer>
 #include <QUuid>
 
 //----------------------------------------------
@@ -123,6 +124,14 @@ void Worker::setState(WorkerState state)
         return;
     _state = state;
     emit stateChanged();
+    // A worker that waits for a permission, a continuation or its children can stay
+    // in that state forever when nobody looks at its chat. Say so and ask.
+    if (state == WorkerStateWaitingApproval
+        || state == WorkerStateWaitingContinuation
+        || state == WorkerStateWaitingChildren)
+        QTimer::singleShot(15000, this, SLOT(sltAskUserWhatToDo()));
+    else
+        _attentionAsked = false;
 }
 
 //----------------------------------------------
@@ -516,6 +525,10 @@ void Worker::bindAgent()
             this, SLOT(sltFailed(QString)));
     connect(_session->agent(), SIGNAL(toolBatchFinished()),
             this, SLOT(sltToolBatchFinished()));
+    // A child that ends its turn without complete_task leaves the parent without a
+    // report: that must not pass silently, ask the user instead.
+    connect(_session->agent(), SIGNAL(busyChanged(bool)),
+            this, SLOT(sltCheckIdleWithoutReport(bool)));
     pushTaskAnchor();
 }
 
@@ -1368,7 +1381,7 @@ void Worker::beginUserStop()
     _pendingAuthors.clear();
     _delegatedThisBatch.clear();
     if (_session && _session->agent())
-        _session->agent()->abort();
+        _session->agent()->abort(tr("воркер остановлен"));
     _permissionLoopActive = false;
     _consoleInputSent = false;
     _consoleInputLoopActive = false;
@@ -1414,7 +1427,7 @@ void Worker::forceReportToParent()
     if (isRoot())
         return;
     if (_session && _session->agent())
-        _session->agent()->abort();
+        _session->agent()->abort(tr("воркер остановлен, работа прекращена"));
     _userStopped = true;
     _skipIdleComplete = true;
     _pendingFollowUps.clear();
@@ -1598,6 +1611,20 @@ void Worker::complete(QString result, bool ok)
     _needsParentReport = false;
     _parentReportNudged = false;
     _result = text;
+    // The child chat must show that the report left for the parent: otherwise the
+    // worker just stops and nobody can tell whether complete_task happened.
+    if (!isRoot() && _session && _session->agent())
+    {
+        QString title = QString::fromUtf8("родителю");
+        if (_parentWorker)
+        {
+            const QString parentTitle = _parentWorker->title().trimmed();
+            if (!parentTitle.isEmpty())
+                title = QString::fromUtf8("родителю «%1»").arg(parentTitle);
+        }
+        _session->agent()->postNotice(
+            tr("Отчёт отправлен %1: %2 символов.").arg(title).arg(text.size()));
+    }
     WorkerManager *manager = qobject_cast<WorkerManager *>(parent());
     if (manager)
         manager->releaseFilePaths(this);
@@ -2668,6 +2695,62 @@ void Worker::sltIdleAfterBusy()
 void Worker::sltAssistantMessage(const QString &text)
 {
     _lastAssistant = text;
+}
+
+//----------------------------------------------
+
+void Worker::sltCheckIdleWithoutReport(bool busy)
+{
+    if (busy || _completed || _userStopped || !_needsParentReport)
+        return;
+    if (_state != WorkerStateRunning)
+        return;
+    if (!_session || !_session->agent() || _session->agent()->isBusy())
+        return;
+    // The child ended its turn without complete_task: the parent stays without a report.
+    _session->agent()->askContinueOrFinish(
+        tr("Дочерний воркер закончил ход и не отдал отчёт родителю "
+           "(complete_task не вызывался).\nПродолжить работу или завершить задачу?"));
+}
+
+//----------------------------------------------
+
+void Worker::sltAskUserWhatToDo()
+{
+    if (_attentionAsked || _completed || _userStopped)
+        return;
+    if (!_session || !_session->agent())
+        return;
+    QString reason;
+    if (_state == WorkerStateWaitingApproval)
+        reason = tr("Воркер ждёт вашего подтверждения на вызов функции.");
+    else if (_state == WorkerStateWaitingContinuation)
+        reason = tr("Воркер ждёт решения: продолжить после ошибки.");
+    else if (_state == WorkerStateWaitingChildren)
+    {
+        bool working = false;
+        foreach (Worker *child, _children)
+        {
+            if (!child || answeredState(child->state())
+                || child->state() == WorkerStateQueued)
+                continue;
+            working = true;
+            break;
+        }
+        if (working)
+        {
+            // The children really are busy: this is a normal wait, not a stall.
+            _attentionAsked = false;
+            return;
+        }
+        reason = tr("Воркер ждёт отчётов от дочерних воркеров, а они не работают.");
+    }
+    else
+        return;
+    _attentionAsked = true;
+    _session->agent()->askContinueOrFinish(
+        reason + QString::fromUtf8("\n")
+        + tr("Продолжить работу или завершить задачу?"));
 }
 
 //----------------------------------------------

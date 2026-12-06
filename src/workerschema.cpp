@@ -267,16 +267,8 @@ void SchemaNodeItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, 
     const QRectF card = boundingRect().adjusted(inset, inset, -inset, -inset);
     QColor bottom;
     QColor top;
-    if (_workerType == WorkerTypeTool)
-    {
-        top = QColor(QString::fromUtf8("#ffffff"));
-        bottom = QColor(QString::fromUtf8("#e4e4e4"));
-    }
-    else
-    {
-        bottom = settings->workerCardColor(_workerType, _root);
-        top = bottom.lighter(116);
-    }
+    bottom = settings->workerCardColor(_workerType, _root);
+    top = bottom.lighter(116);
     QLinearGradient fill(card.topLeft(), card.bottomLeft());
     fill.setColorAt(0.0, top);
     fill.setColorAt(1.0, bottom);

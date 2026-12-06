@@ -170,6 +170,12 @@ static bool isGenericFunction(const QString &name)
 {
     if (name.startsWith(QString::fromUtf8("group_")))
         return true;
+    // Inter-worker and group membership tools are part of every worker set: a
+    // preset that lists only them is not specialized, otherwise any ordinary
+    // preset would look specialized in exactly these two functions.
+    if (name == QString::fromUtf8("add_group_member")
+        || name == QString::fromUtf8("list_group_members"))
+        return true;
     const QString generic[] = {
         QString::fromUtf8("read_file"),
         QString::fromUtf8("list_directory"),
@@ -2005,8 +2011,14 @@ QString CompleteTaskTool::invoke(QString argumentsJson, bool *ok)
         manager->noteTaskCompleted();
     }
     _owner->complete(result, success);
+    _owner->setTaskReport(result);
     if (_owner->session() && _owner->session()->agent())
+    {
+        // The report of a child worker is the visible result: the complete_task
+        // call leaves no card, and the report is stored as an assistant message.
+        _owner->session()->agent()->deliverTaskReport(result);
         _owner->session()->agent()->requestStopAfterTools();
+    }
     if (ok)
         *ok = true;
     if (success)
@@ -2289,7 +2301,7 @@ QString CreateToolTool::description() const
         "answer as a tool when the task needs a function the tool does not have. "
         "Name the functions the purpose and the task must call. Do not tell it "
         "to implement that operation itself, in any language. "
-        "Only the user can delete tools.");
+        "Workers can delete a tool with delete_tool.");
 }
 
 //----------------------------------------------
@@ -2427,6 +2439,117 @@ QString CreateToolTool::invoke(QString argumentsJson, bool *ok)
         "Tool created: tool_id=%1 name=\"%2\"%3. Idle until run_tool. "
         "Every worker can use it.\n%4")
         .arg(tool->id(), tool->toolName(), modalityNote, _manager->toolsSummary());
+}
+
+//----------------------------------------------
+
+DeleteToolTool::DeleteToolTool(WorkerManager *manager, Worker *owner, QObject *parent)
+    : AgentTool(parent)
+    , _manager(manager)
+    , _owner(owner)
+{
+}
+
+//----------------------------------------------
+
+QString DeleteToolTool::name() const
+{
+    return QString::fromUtf8("delete_tool");
+}
+
+//----------------------------------------------
+
+QString DeleteToolTool::description() const
+{
+    return QString::fromUtf8(
+        "Delete a shared tool that is no longer needed, by its tool_id or by its "
+        "exact name. Deletion removes the tool from the schema and frees its "
+        "resources. You cannot delete a tool while it is running a request; finish "
+        "the current run first. Only tools may be deleted this way, not workers.");
+}
+
+//----------------------------------------------
+
+QJsonObject DeleteToolTool::parametersSchema() const
+{
+    QJsonObject toolId;
+    toolId.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    toolId.insert(QString::fromUtf8("description"),
+                  QString::fromUtf8(
+                      "tool_id or the exact tool name from the tools list. "
+                      "Deletes that shared tool."));
+
+    QJsonObject properties;
+    properties.insert(QString::fromUtf8("tool_id"), toolId);
+
+    QJsonArray required;
+    required.append(QString::fromUtf8("tool_id"));
+
+    QJsonObject schema;
+    schema.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
+    schema.insert(QString::fromUtf8("properties"), properties);
+    schema.insert(QString::fromUtf8("required"), required);
+    return schema;
+}
+
+//----------------------------------------------
+
+QString DeleteToolTool::invoke(QString argumentsJson, bool *ok)
+{
+    QJsonObject args;
+    QString error;
+    if (!parseObject(argumentsJson, &args, &error))
+    {
+        if (ok)
+            *ok = false;
+        return error;
+    }
+    if (!_manager || !_owner)
+    {
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8("Worker manager is missing.");
+    }
+    const QString blocked = _owner->openingBlockReason();
+    if (!blocked.isEmpty())
+    {
+        if (ok)
+            *ok = false;
+        return blocked;
+    }
+    const QString key = args.value(QString::fromUtf8("tool_id")).toString().trimmed();
+    if (key.isEmpty())
+    {
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8("tool_id is empty.");
+    }
+    Worker *tool = _manager->toolByIdOrName(key);
+    if (!tool)
+    {
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8("No tool found with id or name \"%1\".\n%2")
+            .arg(key, _manager->toolsSummary());
+    }
+    if (_manager->toolBusy(tool))
+    {
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8("Tool \"%1\" is busy; finish its current run first.").arg(key);
+    }
+    const QString removedName = tool->toolName();
+    if (!_manager->destroyTool(tool->id()))
+    {
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8("Failed to delete tool \"%1\".").arg(key);
+    }
+    _owner->noteWorkAction();
+    if (ok)
+        *ok = true;
+    return QString::fromUtf8("Tool \"%1\" deleted.\n%2")
+        .arg(removedName, _manager->toolsSummary());
 }
 
 //----------------------------------------------

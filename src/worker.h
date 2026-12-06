@@ -256,6 +256,8 @@ signals:
 
 private slots:
     void sltBusyChanged(bool busy);
+    void sltCheckIdleWithoutReport(bool busy);
+    void sltAskUserWhatToDo();
     void sltAssistantMessage(const QString &text);
     void sltFailed(const QString &error);
     void sltToolBatchFinished();
@@ -347,6 +349,7 @@ private:
     bool          _taskFinished;
     QString       _taskReport;
     int           _idleNudges;
+    bool          _attentionAsked = false;
 };
 
 #endif // WORKER_H

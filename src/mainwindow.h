@@ -93,6 +93,7 @@ private slots:
     void sltResetGlobalStatistics();
     void sltUsageChanged();
     void sltRefreshProjectMeters();
+    void sltRefreshGraphThumb();
     void sltSaveSettings();
     void sltShowChat();
     void sltNewChat();
@@ -120,6 +121,8 @@ private slots:
     void sltToolBudgetExhausted(int chunk);
     void sltContinuationRequested(const QString &error);
     void sltContinuationAnswered(bool retry);
+    void sltInterruptionAnswered(bool continueWork);
+    void sltInterruptionRaised(const QString &reason);
     void sltShowGraph();
     void sltShowJournal();
     void sltJournalWorkerChatRequested(const QString &workerId);
@@ -336,6 +339,7 @@ private:
     QAction             *_windowSettingsAction;
     QAction             *_workerCompactAction;
     QAction             *_workerInterruptAction;
+    QAction             *_workerReportAction;
     QAction             *_helpStatsAction;
     QAction             *_helpUpdateAction;
     QAction             *_helpAboutAction;
@@ -377,6 +381,7 @@ private:
     QLabel              *_addedLinesLabel;
     QLabel              *_removedLinesLabel;
     QTimer              *_projectMeterTimer;
+    bool                 _thumbRefreshPending;
     QThread             *_chatSaveThread;
     QString              _pendingActiveId;
     QString              _progressTitle;
