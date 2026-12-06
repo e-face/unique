@@ -81,6 +81,9 @@ HEADERS += \
     src/commandsession.h \
     src/commandregistry.h \
     src/terminalwindow.h \
+    src/ptyprocess.h \
+    src/terminalscreen.h \
+    src/shellwindow.h \
     src/workertypes.h
 
 SOURCES += \
@@ -143,7 +146,10 @@ SOURCES += \
     src/commandrunner.cpp \
     src/commandsession.cpp \
     src/commandregistry.cpp \
-    src/terminalwindow.cpp
+    src/terminalwindow.cpp \
+    src/ptyprocess.cpp \
+    src/terminalscreen.cpp \
+    src/shellwindow.cpp
 
 RESOURCES += icons.qrc
 

@@ -23,6 +23,7 @@
 #include "projectworkspace.h"
 #include "settingspage.h"
 #include "terminalwindow.h"
+#include "shellwindow.h"
 #include "teamschemaeditor.h"
 #include "updatechecker.h"
 #include "vcsrepo.h"
@@ -4857,6 +4858,18 @@ bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, long *r
 
 //----------------------------------------------
 
+void MainWindow::sltOpenShell()
+{
+    QString root = AppSettings::instance()->projectRoot();
+    if (root.isEmpty())
+        root = QDir::currentPath();
+    ShellWindow *window = new ShellWindow(root);
+    window->show();
+    window->activateWindow();
+}
+
+//----------------------------------------------
+
 void MainWindow::setupMenus()
 {
     _fileMenu = _menuBar->addMenu(L("menu.file"));
@@ -4911,6 +4924,9 @@ void MainWindow::setupMenus()
 
     _windowJournalAction = _windowMenu->addAction(L("menu.window.journal"));
     connect(_windowJournalAction, SIGNAL(triggered()), this, SLOT(sltShowJournal()));
+
+    _windowShellAction = _windowMenu->addAction(L("menu.window.terminal"));
+    connect(_windowShellAction, SIGNAL(triggered()), this, SLOT(sltOpenShell()));
 
     _workerMenu = _menuBar->addMenu(L("menu.worker"));
     _workerCompactAction = _workerMenu->addAction(L("menu.worker.compact"));

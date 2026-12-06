@@ -125,6 +125,7 @@ private slots:
     void sltInterruptionRaised(const QString &reason);
     void sltShowGraph();
     void sltShowJournal();
+    void sltOpenShell();
     void sltJournalWorkerChatRequested(const QString &workerId);
     void sltComposerLiveStatus(const QString &text);
     void sltComposerLiveFade(int alpha);
@@ -334,6 +335,7 @@ private:
     QAction             *_balanceAction;
     QAction             *_quitAction;
     QAction             *_windowChatAction;
+    QAction             *_windowShellAction;
     QAction             *_windowGraphAction;
     QAction             *_windowJournalAction;
     QAction             *_windowSettingsAction;
