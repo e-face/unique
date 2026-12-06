@@ -1,0 +1,1 @@
+Project directory is not selected yet. File operations are unavailable until the user picks a folder in the UI.

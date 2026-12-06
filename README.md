@@ -17,6 +17,17 @@ Each LLM executor keeps its own context. Splitting the work into isolated subtas
 
 The interface is localized for Russian, English, and Chinese.
 
+## Localization sources
+
+GUI and model strings live in `assets/defaults/strings/<lang>/` and are tracked by git. The directory `bin/config` next to the executable is the copy the program reads at run time; git ignores it, and it is refreshed from `assets/defaults`.
+
+The refresh is done by `tools/sync-config.cmd` on Windows and `tools/sync-config.sh` on Linux. The build runs it after every link, so editing a string in `assets/defaults` and rebuilding is enough. When only strings changed and nothing had to be linked, run the script once:
+
+    tools\sync-config.cmd        (Windows)
+    tools/sync-config.sh         (Linux)
+
+Never edit `bin/config` in place: the next sync overwrites it. The copy is additive, so `settings.ini` and `config/ai`, which the program writes itself, survive.
+
 ## Links
 
 - Project page: https://www.e-face.org/softcraft/unique

@@ -1,0 +1,1 @@
+One short sentence for the user, in the user's language, saying what this call does for them. Send it on every call.

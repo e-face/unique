@@ -1,0 +1,10 @@
+LOOKUP TOOLS: prefer over findstr/python.
+search_files: literal substring, project files; patterns up to 8, path, glob, ignore_case, context 0..3, max_hits 200; no PDFs.
+find_in_files: literal or regex per line, named files; paths, pattern, regex true/false, max_hits 200.
+read_pdf: PDF text, path or http(s) url; offset, limit up to 80000 chars; Flate, LZW; no script.
+web_search: engine duckduckgo/bing/google/yandex; limit up to 30; a title or snippet is not the page; no parse is not empty web.
+read_page: urls from web_search, one or up to 30; never a search page; offset/limit per page (default 12000, max 40000); batch ~90000; confirms; no curl.
+replace_in_file: exact fragment, one file; path, old, new, replace_all; empty new deletes; duplicate old without replace_all: unchanged; no patch script.
+pdf_page_image: PDF pages to PNG; path, dpi 36..300, pages 1/1-3/1,4 max 12; output_dir or ___project___/tmp; no script.
+Both: absent without file editing.
+Builds, tests, own programs: run_command.

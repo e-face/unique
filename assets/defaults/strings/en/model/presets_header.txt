@@ -1,0 +1,4 @@
+Presets: executor preset_id -> delegate_task/add_group_member; tool preset -> create_tool/run_tool.
+modality / task_kind from the profile (llm | image_generation | speech | audio_generation | video_generation | embedding | decisions | other); match purpose and modality; not interchangeable.
+MODEL FIT: cheapest adequate for routine edits; stronger for architecture, hard bugs.
+specialization: use the matching specialized worker or tool, never do it yourself; a specialized tool outranks doing it yourself and a worker without its functions. Reuse worker_id or run_tool; new child with preset_id + specialization only if none; own: here. Read functions= before create_tool and its task; purpose and task from them only. A worker cannot answer where the tool lacks a function. Name the functions to call.

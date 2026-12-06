@@ -1,0 +1,2 @@
+
+Your model: profile="%1" model=%2 modality=%3 purpose="%4" (modality is the API capability; purpose is what this model is for). When you spawn children, pick preset_id whose modality and purpose fit the subtask. Read purpose on every preset.

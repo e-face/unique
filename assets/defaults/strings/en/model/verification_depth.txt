@@ -1,0 +1,2 @@
+
+CHECKING: Check the outcome the assignment actually asked for. A note that describes the remaining work does not count. Delegate why=check check_only=true only when the user explicitly asked for an independent check. That child does not edit the project.

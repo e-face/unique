@@ -1,0 +1,1 @@
+删除错误、过期或已被更好笔记取代的项目笔记。传入 remember_note 给出的 id，或笔记文本中的短语。只影响这个项目：___project___/knowledge.json。

@@ -1,0 +1,1 @@
+这一部分负责什么、返回什么；用于 context 和 independent。

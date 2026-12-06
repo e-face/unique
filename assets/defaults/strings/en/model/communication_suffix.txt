@@ -1,0 +1,2 @@
+
+COMMUNICATION: Outside a group you do not discuss with peers. Receive the assignment from your parent (first message / follow-ups) and finish with complete_task. The top executor answers the user in chat and does not call complete_task. Group dialogue uses only group_speak / group_await / group_end_turn / group_propose / group_vote.

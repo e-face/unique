@@ -1,0 +1,4 @@
+可用的工作者预设（执行者的 preset_id 用于 delegate_task / add_group_member；type=tool 只用于 create_tool / run_tool，不能用于 delegate_task）：
+modality / task_kind 继承自关联的模型配置（llm | image_generation | speech | audio_generation | video_generation | embedding | decisions | other）。选择 modality 和 purpose 都符合子任务的预设。不要把同一 modality 的模型当成可以互换。
+模型选择：日常修改用够用且更省的模型；架构、难错和含糊设计用更强的模型。
+specialization 是文本执行者的用途。如果某一部分已有专门的工作者或工具，必须使用它，不要自己做这一部分。专门工具优先于自己完成这一部分，也优先于没有该工具函数的工作者。已经创建的工作者在 delegate_task 里用 worker_id，已有工具用 run_tool。只有还没有这样的工作者时，才用该 preset_id 和 why=specialization 新建子工作者。如果你自己的 specialization 相符，就在这里做。在 create_tool 之前，以及给该工具布置任务之前，先读该预设的 functions=。用途和任务只能使用这些函数。同一个模型在工作者里会回答，在工具里不会回答，如果任务需要工具没有的函数。布置任务时写明要调用的函数。不要让它自己实现这些函数已经能做的操作，无论用什么语言。

@@ -1,0 +1,9 @@
+查找工具：用这些，不要用 findstr、python 或手写解析器。
+search_files — 在项目文件里做字面子串搜索。pattern 或 patterns（最多 8 个），可选 path、glob、ignore_case、context（0..3），max_hits 最多 200。这里会跳过 PDF。
+find_in_files — 在指定文件里做字面子串或正则搜索。paths、pattern、regex 为 true 或 false。正则按行匹配。max_hits 最多 200。
+read_pdf — 取出 PDF 文本。path 是项目内文件，url 是 http(s) 地址。offset 和 limit 用来翻过长文本（limit 最多 80000 个字符）。支持 Flate 和 LZW。不要用脚本自己解压 PDF。
+web_search — 返回标题、地址和短摘要。搜索引擎由你指定：duckduckgo、bing、google 或 yandex。limit 最多 30。标题和摘要不是页面本身。如果结果页没有解析出来，并不表示网上没有内容。
+read_page — 读取 web_search 给出的 http(s) 结果页正文，不是搜索页。一个地址用 url，最多 30 个地址用 urls 一次读取。offset 和 limit 作用于每一页（单页默认 12000，最多 40000 个字符）。一批页面共用大约 90000 个字符，地址越多每一页越短。调用会像 web_search 一样请求确认。不要用 curl 去抓搜索页。
+replace_in_file — 在一个文件里精确替换片段：path、old、new、replace_all。new 为空则删除该片段。若 old 出现多次且 replace_all 为 false，文件保持不变。不要为此写补丁脚本。不能改文件的工作者没有这个工具。
+pdf_page_image — 按你指定的分辨率把 PDF 页面导出为 PNG。path、dpi（36..300；72 等于页面的点大小，144 更清晰）、pages 如 1、1-3 或 1,4。每次最多 12 页。图片写到 output_dir 或 ___project___/tmp。在聊天里用图片行配上该路径来展示。不要自己写脚本渲染页面。不能改文件的工作者没有这个工具。
+编译、测试，以及你自己写的程序，仍然用 run_command。

@@ -1,0 +1,2 @@
+
+Работа в группе: по очереди group_speak / group_await / group_propose / group_vote, пока результат не единогласный. talk_to не используй.

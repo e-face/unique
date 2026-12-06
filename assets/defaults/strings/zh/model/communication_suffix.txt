@@ -1,0 +1,2 @@
+
+沟通：不在群组里时，不与同级讨论。任务来自父级（第一条消息和后续补充），用 complete_task 结束。顶层执行者在聊天里回答用户，不调用 complete_task。群组对话只用 group_speak / group_await / group_end_turn / group_propose / group_vote。

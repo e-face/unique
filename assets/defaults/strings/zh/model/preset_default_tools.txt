@@ -1,0 +1,1 @@
+（默认：files、shell、complete_task、read_settings、ask_user、edit_settings；不含 plan_work、delegate_task、create_tool）

@@ -1,0 +1,2 @@
+
+SEQUENCE: In one assistant turn you may emit several tool_calls in the order they should run. Prefer a clear sequence in one turn over many round-trips when you already know the steps.

@@ -1,0 +1,2 @@
+
+Твоя модель: profile="%1" model=%2 modality=%3 purpose="%4" (modality — возможность API, purpose — для чего эта модель). Когда создаёшь детей, выбирай preset_id, у которого modality и purpose подходят подзадаче. Читай purpose у каждого пресета.

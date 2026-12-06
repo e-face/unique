@@ -1,0 +1,2 @@
+
+Collaborate: turn-based group_speak / group_await / group_propose / group_vote until a unanimous result. Do not use talk_to.

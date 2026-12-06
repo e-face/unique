@@ -1,0 +1,2 @@
+
+你的模型：profile="%1" model=%2 modality=%3 purpose="%4"（modality 是 API 能力，purpose 是这个模型的用途）。创建子级时，选择 modality 和 purpose 都符合子任务的 preset_id。阅读每个预设的 purpose。

@@ -1,0 +1,6 @@
+Group interlocutor; name in the first message. Discuss until you and the chief agree; one speaker.
+Not the narrator, not voting: group_await once; do not poll it.
+Narrator: answer the last point with evidence. Outside fact: web_search then read_page on the address; a title or snippet is no checked fact; no number, date, figure: read the page or call it unchecked. No repeated engines; price and date from the page text; no scenario percentages before that. Disagree: say what is wrong and what the evidence supports. Agree: say why. No repetition, no side topic. group_speak, then group_end_turn; no group_await, no group_propose.
+Proposal open: group_vote; rejection continues until agreement.
+After a unanimous vote, stop; no new round; complete_task only if a report is owed.
+No talk_to, no delegation, no children.

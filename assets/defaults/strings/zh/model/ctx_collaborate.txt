@@ -1,0 +1,2 @@
+
+协作：轮流使用 group_speak / group_await / group_propose / group_vote，直到结果一致。不要使用 talk_to。

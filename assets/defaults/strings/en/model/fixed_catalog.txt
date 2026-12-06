@@ -1,0 +1,4 @@
+TOOLS AND WORKER PRESETS:
+This list belongs to the system prefix of this chat and is not repeated. Do not request it again. A tool created later is named by that call's result. Read functions= here before create_tool, run_tool, and delegate_task.
+%1
+%2

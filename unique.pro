@@ -180,3 +180,21 @@ win32 {
     QMAKE_POST_LINK += $$escape_expand(\\n\\t) \
         $$shell_quote($$shell_path($$[QT_INSTALL_BINS]/windeployqt)) --release --compiler-runtime --no-translations $(DESTDIR_TARGET)
 }
+
+#----------------------------------------------
+# The default runtime configuration lives in assets/defaults, which git tracks.
+# Every build copies it into bin/config, so the strings and themes are never
+# edited in place: a change in bin/config is overwritten by the next build.
+# The copy is additive — settings.ini and config/ai, which the program creates
+# at run time, are left untouched.
+CFGSYNC_SRC = $$shell_path($$PWD/assets/defaults)
+CFGSYNC_DST = $$shell_path($$PWD/bin/config)
+
+win32 {
+    # Runs after every link, together with the DLL copies below.
+    QMAKE_POST_LINK += $$escape_expand(\\n\\t) \
+        $$shell_quote($$shell_path($$PWD/tools/sync-config.cmd))
+} else {
+    QMAKE_POST_LINK += $$escape_expand(\\n\\t) \
+        sh $$shell_quote($$shell_path($$PWD/tools/sync-config.sh))
+}
