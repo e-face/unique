@@ -44,3 +44,4 @@ ___project___/
 Thumbs.db
 # Local Vosk library and speech models (downloaded, not part of the source tree).
 3rdparty/vosk/
+build64/
