@@ -45,3 +45,8 @@ Thumbs.db
 # Local Vosk library and speech models (downloaded, not part of the source tree).
 3rdparty/vosk/
 build64/
+ 
+# User configuration written by the program: never tracked 
+assets/defaults/settings.ini 
+assets/defaults/mcp.ini 
+assets/defaults/ai/ 

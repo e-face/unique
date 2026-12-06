@@ -1,0 +1,5 @@
+# Shell scripts must reach Linux with LF, otherwise "sh script.sh" fails on \r.
+*.sh text eol=lf
+# Windows command scripts are safer with CRLF but cmd.exe accepts LF too.
+*.cmd text eol=crlf
+*.bat text eol=crlf

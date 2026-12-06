@@ -49,6 +49,13 @@ function Sync-Config([string] $stage)
         throw "Нет каталога настроек: $source"
     }
     $target = Join-Path $stage 'config'
+    # The stage config is generated, never hand-made: mirror it exactly so a
+    # file removed from assets/defaults (mcp.ini, settings.ini, ai/) cannot
+    # survive in a package.
+    if (Test-Path -LiteralPath $target)
+    {
+        Remove-Item -LiteralPath $target -Recurse -Force
+    }
     New-Item -ItemType Directory -Force -Path $target | Out-Null
     Copy-Item -Path (Join-Path $source '*') -Destination $target -Recurse -Force
 }

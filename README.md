@@ -26,7 +26,11 @@ The refresh is done by `tools/sync-config.cmd` on Windows and `tools/sync-config
     tools\sync-config.cmd        (Windows)
     tools/sync-config.sh         (Linux)
 
-Never edit `bin/config` in place: the next sync overwrites it. The copy is additive, so `settings.ini` and `config/ai`, which the program writes itself, survive.
+Never edit `bin/config` in place: the next sync overwrites it.
+
+## User settings
+
+`settings.ini`, the `ai/` profiles and `mcp.ini` are written while the program runs, so they are neither tracked by git nor shipped in any package. They live in the user profile: `%APPDATA%\Unique\Unique\config` on Windows, `~/.config/Unique/Unique/config` on Linux. The installation directory stays read-only and holds only what the package delivers: strings, themes, `update.ini` and `activity_sheet.png`.
 
 ## Links
 

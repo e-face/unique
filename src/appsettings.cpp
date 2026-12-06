@@ -273,6 +273,9 @@ static void migrateWritableConfig(const QString &dest)
 
 QString AppSettings::configDir()
 {
+    // Writable configuration never lives next to the executable: the program
+    // directory belongs to the installation and a package must not carry
+    // anything the program writes while it runs (settings.ini, ai/, mcp.ini).
 #if defined(Q_OS_WIN)
     QString base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     if (base.isEmpty())
@@ -280,15 +283,18 @@ QString AppSettings::configDir()
         base = QDir::cleanPath(QDir::homePath()
                                + QString::fromUtf8("/AppData/Roaming/Unique/Unique"));
     }
+#else
+    QString base = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+    if (base.isEmpty())
+    {
+        base = QDir::cleanPath(QDir::homePath()
+                               + QString::fromUtf8("/.config/Unique/Unique"));
+    }
+#endif
     const QString dir = QDir::cleanPath(base + QString::fromUtf8("/config"));
     migrateWritableConfig(dir);
     QDir().mkpath(dir);
     return dir;
-#else
-    const QString dir = bundledConfigDir();
-    QDir().mkpath(dir);
-    return dir;
-#endif
 }
 
 //----------------------------------------------
