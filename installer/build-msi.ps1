@@ -215,6 +215,11 @@ $builds = @(
 foreach ($build in $builds)
 {
     Sync-Config $build.Stage
+    # The update channel differs per architecture: assets/defaults carries the
+    # 32-bit file, the x64 package must not point at the x86 download page.
+    $updName = if ($build.ArchId -eq 'x64') { 'win64.ini' } else { 'win32.ini' }
+    Copy-Item -LiteralPath (Join-Path $repo ('installer\update\' + $updName)) `
+        -Destination (Join-Path $build.Stage 'config\update.ini') -Force
     $wxi = Join-Path $outDir ("files-" + $build.ArchId + '.wxi')
     Write-FileList $build.Stage $build.ArchId $wxi
     & $wix build -arch $build.Arch -pdbtype none `

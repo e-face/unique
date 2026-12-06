@@ -32,6 +32,8 @@ Never edit `bin/config` in place: the next sync overwrites it.
 
 `settings.ini`, the `ai/` profiles and `mcp.ini` are written while the program runs, so they are neither tracked by git nor shipped in any package. They live in the user profile: `%APPDATA%\Unique\Unique\config` on Windows, `~/.config/Unique/Unique/config` on Linux. The installation directory stays read-only and holds only what the package delivers: strings, themes, `update.ini` and `activity_sheet.png`.
 
+`update.ini` is the one delivered file that differs per package: the build replaces the generic copy from `assets/defaults` with `installer/update/<target>.ini` (`win32`, `win64`, `ubuntu`, `debian`, `redhat`), so every package checks its own update channel instead of the 32-bit Windows one.
+
 ## Links
 
 - Project page: https://www.e-face.org/softcraft/unique
