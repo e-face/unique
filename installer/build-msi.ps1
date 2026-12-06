@@ -38,6 +38,21 @@ function Escape-Xml([string] $value)
     return $value.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;').Replace('"', '&quot;')
 }
 
+function Sync-Config([string] $stage)
+{
+    # The stage directories live in dist/ and are not tracked; assets/defaults is.
+    # Copy it in every time so strings, themes, mcp.ini and activity_sheet.png
+    # cannot be left behind by a hand-made stage.
+    $source = Join-Path $repo 'assets\defaults'
+    if (-not (Test-Path -LiteralPath $source))
+    {
+        throw "Нет каталога настроек: $source"
+    }
+    $target = Join-Path $stage 'config'
+    New-Item -ItemType Directory -Force -Path $target | Out-Null
+    Copy-Item -Path (Join-Path $source '*') -Destination $target -Recurse -Force
+}
+
 function Write-FileList([string] $stage, [string] $archId, [string] $outFile)
 {
     if (Test-Path -LiteralPath (Join-Path $stage 'config\settings.ini'))
@@ -192,6 +207,7 @@ $builds = @(
 
 foreach ($build in $builds)
 {
+    Sync-Config $build.Stage
     $wxi = Join-Path $outDir ("files-" + $build.ArchId + '.wxi')
     Write-FileList $build.Stage $build.ArchId $wxi
     & $wix build -arch $build.Arch -pdbtype none `
