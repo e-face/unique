@@ -200,7 +200,8 @@ Continue working or finish the task?</source>
     <message>
       <location filename="../src/balancedialog.cpp" line="353" />
       <source>(no profiles)</source>
-      <translation>Добавьте профиль в настройках</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/balancedialog.cpp" line="354" />
@@ -318,7 +319,8 @@ Continue working or finish the task?</source>
     <message>
       <location filename="../src/composerinput.cpp" line="475" />
       <source>Create schema</source>
-      <translation>Собрать обязательную схему команды и вставить её в начало запроса</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/composerinput.cpp" line="476" />
@@ -370,7 +372,7 @@ Continue working or finish the task?</source>
     <message>
       <location filename="../src/composerinput.cpp" line="496" />
       <source>Auto-approve</source>
-      <translation>Одобрять запросы подтверждения от моделей без вопроса</translation>
+      <translation>Автоподтверждение</translation>
     </message>
     <message>
       <location filename="../src/composerinput.cpp" line="497" />
@@ -380,7 +382,8 @@ Continue working or finish the task?</source>
     <message>
       <location filename="../src/composerinput.cpp" line="501" />
       <source>Reasoning</source>
-      <translation>Модель сначала рассуждает, потом отвечает. У Grok 4.5 и новее рассуждение нельзя выключить: снятая галочка ставит наименьшую глубину.</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/composerinput.cpp" line="502" />
@@ -391,7 +394,7 @@ Continue working or finish the task?</source>
     <message>
       <location filename="../src/composerinput.cpp" line="506" />
       <source>Stop</source>
-      <translation>Остановить работу во всех чатах</translation>
+      <translation>Стоп</translation>
     </message>
     <message>
       <location filename="../src/composerinput.cpp" line="507" />
@@ -432,7 +435,8 @@ Continue working or finish the task?</source>
     <message>
       <location filename="../src/composerinput.cpp" line="1181" />
       <source>Stop voice input</source>
-      <translation>Голосовой ввод</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/composerinput.cpp" line="1181" />
@@ -463,7 +467,7 @@ Continue working or finish the task?</source>
       <location filename="../src/conversationwidget.cpp" line="867" />
       <location filename="../src/conversationwidget.cpp" line="960" />
       <source>Auto-approve</source>
-      <translation>Одобрять запросы подтверждения от моделей без вопроса</translation>
+      <translation>Автоподтверждение</translation>
     </message>
     <message>
       <location filename="../src/conversationwidget.cpp" line="869" />
@@ -475,7 +479,7 @@ Continue working or finish the task?</source>
       <location filename="../src/conversationwidget.cpp" line="871" />
       <location filename="../src/conversationwidget.cpp" line="966" />
       <source>Stop</source>
-      <translation>Остановить работу во всех чатах</translation>
+      <translation>Стоп</translation>
     </message>
     <message>
       <location filename="../src/conversationwidget.cpp" line="873" />
@@ -495,7 +499,7 @@ Continue working or finish the task?</source>
       <location filename="../src/conversationwidget.cpp" line="973" />
       <location filename="../src/conversationwidget.cpp" line="1417" />
       <source>Allow</source>
-      <translation>Отклонить</translation>
+      <translation>Разрешить</translation>
     </message>
     <message>
       <location filename="../src/conversationwidget.cpp" line="909" />
@@ -986,7 +990,7 @@ Reset the limits and continue or finish?</source>
       <location filename="../src/mainwindow.cpp" line="5010" />
       <location filename="../src/mainwindow.cpp" line="5072" />
       <source>Clear all</source>
-      <translation>Сбросить проект до состояния только что созданного: чаты, воркеры, журнал, знания и настройки ___project___.</translation>
+      <translation>Очистить всё</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="902" />
@@ -1074,7 +1078,8 @@ Close programs that are holding the project files and try again.</source>
       <location filename="../src/mainwindow.cpp" line="1242" />
       <location filename="../src/mainwindow.cpp" line="1289" />
       <source>Open project</source>
-      <translation>Выберите папку ___project___ или каталог, в котором она уже есть.</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1243" />
@@ -1097,7 +1102,7 @@ The folder was deleted or has no ___project___.</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="1333" />
       <source>New directory — where to create</source>
-      <translation>Новый каталог — где создать</translation>
+      <translation>Новая директория — где создать</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1339" />
@@ -1106,7 +1111,7 @@ The folder was deleted or has no ___project___.</source>
       <location filename="../src/mainwindow.cpp" line="4879" />
       <location filename="../src/mainwindow.cpp" line="5002" />
       <source>New directory</source>
-      <translation>Имя папки:</translation>
+      <translation>Новая директория</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1340" />
@@ -1160,7 +1165,7 @@ Delete it and start over? Chats and project settings will be lost.</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="1457" />
       <source>Stopping workers before switching projects…</source>
-      <translation>Останавливаю исполнителей перед сменой проекта…</translation>
+      <translation>Остановка воркеров перед сменой проекта…</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1512" />
@@ -1181,7 +1186,7 @@ Close programs that hold the project files, then try again.</source>
       <location filename="../src/mainwindow.cpp" line="1763" />
       <location filename="../src/mainwindow.cpp" line="1764" />
       <source>Request to the model...</source>
-      <translation>Запрос к модели...</translation>
+      <translation>Готово</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1790" />
@@ -1200,7 +1205,7 @@ Close programs that hold the project files, then try again.</source>
       <location filename="../src/mainwindow.cpp" line="4981" />
       <location filename="../src/mainwindow.cpp" line="5065" />
       <source>Statistics</source>
-      <translation>Обнулить</translation>
+      <translation>Статистика</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1806" />
@@ -1255,12 +1260,13 @@ The counters of the open project will not change.</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="2121" />
       <source>Tool: %1</source>
-      <translation>Инструмент</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2122" />
-      <source>tool</source>
-      <translation>сам</translation>
+      <source>Tool</source>
+      <translation>Инструмент</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2125" />
@@ -1289,7 +1295,7 @@ The counters of the open project will not change.</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="2133" />
       <source> · group leader</source>
-      <translation> · руководитель группы</translation>
+      <translation> · главный группы</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2175" />
@@ -1320,7 +1326,8 @@ The counters of the open project will not change.</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="2263" />
       <source>Created</source>
-      <translation>Новый воркер</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2264" />
@@ -1370,7 +1377,8 @@ The tool is currently busy or has a queue: waiting workers will be rejected.</so
       <location filename="../src/mainwindow.cpp" line="2533" />
       <location filename="../src/mainwindow.cpp" line="2564" />
       <source>Deleted</source>
-      <translation>Инструмент удалён пользователем</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2534" />
@@ -1387,7 +1395,7 @@ Child workers will be removed and the chat will close.</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="2552" />
       <source>Delete worker</source>
-      <translation>Удалить</translation>
+      <translation>Удалить воркера</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2565" />
@@ -1540,12 +1548,12 @@ Child workers will be removed and the chat will close.</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="3300" />
       <source>Image too large for inline: %1 — path only.</source>
-      <translation>Изображение слишком велико для показа в чате: %1 — только путь.</translation>
+      <translation>Картинка слишком большая для inline: %1 — только путь.</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3333" />
       <source>Audio too large for inline: %1 — path only.</source>
-      <translation>Аудио слишком велико для показа в чате: %1 — только путь.</translation>
+      <translation>Аудио слишком большое для inline: %1 — только путь.</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3466" />
@@ -1758,7 +1766,7 @@ Child workers will be removed and the chat will close.</source>
       <location filename="../src/mainwindow.cpp" line="4882" />
       <location filename="../src/mainwindow.cpp" line="5004" />
       <source>Existing directory</source>
-      <translation>Существующий каталог</translation>
+      <translation>Существующая директория</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4886" />
@@ -1829,7 +1837,7 @@ Child workers will be removed and the chat will close.</source>
       <location filename="../src/mainwindow.cpp" line="4941" />
       <location filename="../src/mainwindow.cpp" line="5036" />
       <source>Force-stop this worker, including a stuck command.</source>
-      <translation>Принудительно остановить этого исполнителя, включая зависшую команду.</translation>
+      <translation>Принудительно остановить этот воркер, включая зависшую команду.</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4944" />
@@ -1839,7 +1847,7 @@ Child workers will be removed and the chat will close.</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="4946" />
       <source>Abort the work and immediately send the current report to the parent.</source>
-      <translation>Прервать работу и сразу отправить текущий отчёт родителю.</translation>
+      <translation>Прервать работу и сразу отправить родителю текущий отчёт.</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4951" />
@@ -1872,7 +1880,7 @@ Child workers will be removed and the chat will close.</source>
       <location filename="../src/mainwindow.cpp" line="7220" />
       <location filename="../src/mainwindow.cpp" line="7415" />
       <source>Version control</source>
-      <translation>Зафиксировать…</translation>
+      <translation>Контроль версий</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4966" />
@@ -1932,7 +1940,7 @@ Child workers will be removed and the chat will close.</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="5283" />
       <source>Project work time: model requests and function calls</source>
-      <translation>Рабочее время проекта: запросы к модели и вызовы функций</translation>
+      <translation>Время работы проекта: запросы к модели и вызовы функций</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="5288" />
@@ -1982,7 +1990,7 @@ Delete these presets from the project settings?</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="6351" />
       <source>Missing model profiles</source>
-      <translation>Отсутствующие профили моделей</translation>
+      <translation>Удалить</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6352" />
@@ -2009,7 +2017,7 @@ Inputs: %2</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="6888" />
       <source>(not set)</source>
-      <translation>(не задано)</translation>
+      <translation>(не задана)</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6900" />
@@ -2036,7 +2044,7 @@ References: %1</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="6916" />
       <source>No chief manager — sending will create a chat</source>
-      <translation>Нет главного менеджера — при отправке будет создан чат</translation>
+      <translation>Нет главного менеджера — отправка создаст чат</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6918" />
@@ -2063,7 +2071,8 @@ References: %1</source>
       <location filename="../src/mainwindow.cpp" line="7357" />
       <location filename="../src/mainwindow.cpp" line="7387" />
       <source>Commit</source>
-      <translation>Зафиксировать</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="7355" />
@@ -2132,7 +2141,8 @@ References: %1</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="7546" />
       <source>Add repository</source>
-      <translation>В каталоге проекта нет репозитория. Создать репозиторий Git в этой папке?</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="7547" />
@@ -2166,7 +2176,8 @@ References: %1</source>
     <message>
       <location filename="../src/mcphub.cpp" line="1003" />
       <source>no tools</source>
-      <translation>%1 функций</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/mcphub.cpp" line="1004" />
@@ -2217,7 +2228,8 @@ References: %1</source>
     <message>
       <location filename="../src/openaicompatibleclient.cpp" line="565" />
       <source>HTTP %1: the server is temporarily unavailable. %2</source>
-      <translation>HTTP %1: сервер временно недоступен, повторите позже.</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/openaicompatibleclient.cpp" line="566" />
@@ -2299,7 +2311,7 @@ References: %1</source>
       <location filename="../src/projecttreedock.cpp" line="1349" />
       <location filename="../src/projecttreedock.cpp" line="1364" />
       <source>Copying</source>
-      <translation>Отмена</translation>
+      <translation>Копирование</translation>
     </message>
     <message>
       <location filename="../src/projecttreedock.cpp" line="1210" />
@@ -2377,7 +2389,7 @@ References: %1</source>
       <location filename="../src/projecttreedock.cpp" line="1471" />
       <location filename="../src/projecttreedock.cpp" line="1490" />
       <source>Deleting</source>
-      <translation>Нельзя удалить корень проекта.</translation>
+      <translation>Удаление</translation>
     </message>
     <message>
       <location filename="../src/projecttreedock.cpp" line="1453" />
@@ -2417,8 +2429,8 @@ References: %1</source>
     <message>
       <location filename="../src/conversationwidget.cpp" line="2398" />
       <location filename="../src/settingstools.cpp" line="846" />
-      <source>tool</source>
-      <translation>сам</translation>
+      <source>Tool</source>
+      <translation>Инструмент</translation>
     </message>
     <message>
       <location filename="../src/conversationwidget.cpp" line="2399" />
@@ -2685,8 +2697,8 @@ Why: %1</source>
     </message>
     <message>
       <location filename="../src/settingstools.cpp" line="516" />
-      <source>Extra request fields</source>
-      <translation>Лимит вызовов функций</translation>
+      <source>extra request fields</source>
+      <translation>доп. поля запроса</translation>
     </message>
     <message>
       <location filename="../src/settingstools.cpp" line="518" />
@@ -2750,8 +2762,9 @@ Why: %1</source>
     <message>
       <location filename="../src/settingstools.cpp" line="1003" />
       <location filename="../src/settingstools.cpp" line="1004" />
-      <source>Yes</source>
-      <translation>Нет</translation>
+      <source>yes</source>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/settingstools.cpp" line="1003" />
@@ -2826,7 +2839,8 @@ Why: %1</source>
     <message>
       <location filename="../src/vcsrepo.cpp" line="153" />
       <source>Running Git…</source>
-      <translation>Контроль версий</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/vcsrepo.cpp" line="154" />
@@ -2836,7 +2850,7 @@ Why: %1</source>
     <message>
       <location filename="../src/vcsrepo.cpp" line="155" />
       <source>Version control</source>
-      <translation>Зафиксировать…</translation>
+      <translation>Контроль версий</translation>
     </message>
     <message>
       <location filename="../src/vcsrepo.cpp" line="202" />
@@ -3043,7 +3057,8 @@ Why: %1</source>
       <location filename="../src/settingspage.cpp" line="473" />
       <location filename="../src/settingspage.cpp" line="2157" />
       <source>Profile name:</source>
-      <translation>JSON путь баланса:</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="474" />
@@ -3188,8 +3203,8 @@ Why: %1</source>
       <location filename="../src/settingspage.cpp" line="1060" />
       <location filename="../src/settingspage.cpp" line="1618" />
       <location filename="../src/settingspage.cpp" line="2244" />
-      <source>tool</source>
-      <translation>сам</translation>
+      <source>Tool</source>
+      <translation>Инструмент</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="555" />
@@ -3250,7 +3265,8 @@ Why: %1</source>
       <location filename="../src/settingspage.cpp" line="588" />
       <location filename="../src/settingspage.cpp" line="1037" />
       <source>Workers running at once:</source>
-      <translation>Таймаут ответа модели:</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="589" />
@@ -3263,7 +3279,8 @@ Why: %1</source>
       <location filename="../src/settingspage.cpp" line="595" />
       <location filename="../src/settingspage.cpp" line="2169" />
       <source>Function call limit:</source>
-      <translation>Потолок контекста:</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="596" />
@@ -3366,7 +3383,8 @@ Why: %1</source>
       <location filename="../src/settingspage.cpp" line="646" />
       <location filename="../src/settingspage.cpp" line="2731" />
       <source>Font size:</source>
-      <translation>Цвет акцента:</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="647" />
@@ -3435,7 +3453,8 @@ Why: %1</source>
     <message>
       <location filename="../src/settingspage.cpp" line="846" />
       <source>Model keys</source>
-      <translation>Этот компьютер не смог расшифровать ключей: %1. Они сохранены на другой машине или другой сборкой программы. Введите ключи заново в профилях моделей.</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="847" />
@@ -3542,7 +3561,8 @@ Why: %1</source>
       <location filename="../src/settingspage.cpp" line="1293" />
       <location filename="../src/settingspage.cpp" line="1558" />
       <source>Yes</source>
-      <translation>Нет</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1294" />
@@ -3685,7 +3705,8 @@ The last profile cannot be deleted.</source>
     <message>
       <location filename="../src/settingspage.cpp" line="1689" />
       <source>%1 tokens (from API /models)</source>
-      <translation>%1 ток. (оценка: API не отдаёт размер окна)</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1690" />
@@ -3755,8 +3776,8 @@ The last profile cannot be deleted.</source>
     <message>
       <location filename="../src/settingspage.cpp" line="1709" />
       <location filename="../src/settingspage.cpp" line="2192" />
-      <source>Extra request fields</source>
-      <translation>Лимит вызовов функций</translation>
+      <source>extra request fields</source>
+      <translation>доп. поля запроса</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1710" />
@@ -3789,7 +3810,7 @@ The last profile cannot be deleted.</source>
       <location filename="../src/settingspage.cpp" line="1745" />
       <location filename="../src/settingspage.cpp" line="2260" />
       <source>Specialization</source>
-      <translation>не задана</translation>
+      <translation>Специализация</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1746" />
@@ -3800,7 +3821,8 @@ The last profile cannot be deleted.</source>
     <message>
       <location filename="../src/settingspage.cpp" line="1748" />
       <source>%1 from the list</source>
-      <translation>Инструменты</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1749" />
@@ -3899,7 +3921,7 @@ The last profile cannot be deleted.</source>
       <location filename="../src/settingspage.cpp" line="2155" />
       <location filename="../src/settingspage.cpp" line="2446" />
       <source>Based on:</source>
-      <translation>Лимит вызовов функций:</translation>
+      <translation>На основе:</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="2165" />
@@ -4156,8 +4178,8 @@ The last profile cannot be deleted.</source>
     <message>
       <location filename="../src/teamschemaeditor.cpp" line="483" />
       <location filename="../src/teamschemaeditor.cpp" line="697" />
-      <source>tool</source>
-      <translation>сам</translation>
+      <source>Tool</source>
+      <translation>Инструмент</translation>
     </message>
     <message>
       <location filename="../src/teamschemaeditor.cpp" line="490" />
@@ -4384,7 +4406,8 @@ The last profile cannot be deleted.</source>
     <message>
       <location filename="../src/updatechecker.cpp" line="869" />
       <source>Failed to download the update: %1</source>
-      <translation>Не удалось проверить обновления: %1</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/updatechecker.cpp" line="870" />
@@ -4395,7 +4418,8 @@ The last profile cannot be deleted.</source>
     <message>
       <location filename="../src/updatechecker.cpp" line="885" />
       <source>Failed to download the update: timed out.</source>
-      <translation>Не удалось проверить обновления: превышено время ожидания.</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/updatechecker.cpp" line="886" />
@@ -4436,7 +4460,8 @@ The last profile cannot be deleted.</source>
     <message>
       <location filename="../src/updatechecker.cpp" line="929" />
       <source>Failed to download the update (%1).</source>
-      <translation>Проверка обновления не удалась (%1).</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/updatechecker.cpp" line="930" />
@@ -4458,7 +4483,8 @@ The last profile cannot be deleted.</source>
     <message>
       <location filename="../src/updatechecker.cpp" line="1122" />
       <source>Yes</source>
-      <translation>Нет</translation>
+      <translation>
+      </translation>
     </message>
     <message>
       <location filename="../src/updatechecker.cpp" line="1123" />
@@ -4544,8 +4570,8 @@ The last profile cannot be deleted.</source>
     <name>Worker</name>
     <message>
       <location filename="../src/worker.cpp" line="613" />
-      <source>tool</source>
-      <translation>сам</translation>
+      <source>Tool</source>
+      <translation>Инструмент</translation>
     </message>
     <message>
       <location filename="../src/worker.cpp" line="616" />
@@ -4623,8 +4649,8 @@ Continue working or finish the task?</source>
     <message>
       <location filename="../src/workergraphwidget.cpp" line="64" />
       <location filename="../src/workergraphwidget.cpp" line="364" />
-      <source>tool</source>
-      <translation>сам</translation>
+      <source>Tool</source>
+      <translation>Инструмент</translation>
     </message>
     <message>
       <location filename="../src/workergraphwidget.cpp" line="66" />
@@ -4770,7 +4796,7 @@ Continue working or finish the task?</source>
     <message>
       <location filename="../src/workergraphwidget.cpp" line="595" />
       <source>Delete worker</source>
-      <translation>Удалить</translation>
+      <translation>Удалить воркера</translation>
     </message>
   </context>
   <context>
