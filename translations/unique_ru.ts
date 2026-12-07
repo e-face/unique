@@ -1033,6 +1033,11 @@ Close programs that are holding the project files and try again.</source>
       <translation>Открытие проекта</translation>
     </message>
     <message>
+      <location filename="../src/mainwindow.cpp" line="4876" />
+      <source>File</source>
+      <translation>Файл</translation>
+    </message>
+    <message>
       <location filename="../src/mainwindow.cpp" line="1194" />
       <source>File tree</source>
       <translation>Дерево файлов</translation>

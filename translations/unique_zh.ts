@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS[]>
 <TS version="2.1" language="zh_CN">
   <context>
@@ -1031,6 +1031,11 @@ Close programs that are holding the project files and try again.</source>
       <location filename="../src/mainwindow.cpp" line="1159" />
       <source>Opening project</source>
       <translation>正在打开项目</translation>
+    </message>
+    <message>
+      <location filename="../src/mainwindow.cpp" line="4876" />
+      <source>File</source>
+      <translation>文件</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1194" />
