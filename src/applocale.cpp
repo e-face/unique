@@ -144,11 +144,11 @@ void AppLocale::loadQtTranslator(const QString &dir)
     QCoreApplication *app = QCoreApplication::instance();
     if (!app)
         return;
-    if (_qtInstalled)
-    {
-        app->removeTranslator(&_qtTranslator);
-        _qtInstalled = false;
-    }
+    // Always detach the previous file: a language switch must not keep the
+    // earlier translator alive, otherwise two files answer the same lookup and
+    // the older one wins for the strings it still has.
+    app->removeTranslator(&_qtTranslator);
+    _qtInstalled = false;
     // English is the source language: its literals need no .qm file.
     if (normalizeLanguageCode(_language) == QString::fromUtf8("en"))
         return;

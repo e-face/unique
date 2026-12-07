@@ -5053,5 +5053,9 @@ Continue working or finish the task?</source>
             <source>to parent «%1»</source>
             <translation>родителю «%1»</translation>
         </message>
+        <message>
+            <source>Worker</source>
+            <translation>Воркер</translation>
+        </message>
     </context>
 </TS>

@@ -4929,7 +4929,7 @@ void MainWindow::setupMenus()
     _windowShellAction = _windowMenu->addAction(tr("Terminal"));
     connect(_windowShellAction, SIGNAL(triggered()), this, SLOT(sltOpenShell()));
 
-    _workerMenu = _menuBar->addMenu(tr("Worker"));
+    _workerMenu = _menuBar->addMenu(QCoreApplication::translate("UserInterface", "Worker"));
     _workerCompactAction = _workerMenu->addAction(tr("Compress context"));
     _workerCompactAction->setToolTip(
         tr("Condense the old history into a short summary, "

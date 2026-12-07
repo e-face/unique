@@ -5200,5 +5200,9 @@ Continue working or finish the task?</source>
             <source>to parent «%1»</source>
             <translation>发给父级「%1」</translation>
         </message>
+        <message>
+            <source>Worker</source>
+            <translation>工作器</translation>
+        </message>
     </context>
 </TS>
