@@ -87,9 +87,36 @@ static QByteArray machineMaterial()
         }
     }
 
-    QSettings registry(QString::fromUtf8("HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Cryptography"),
-                       QSettings::NativeFormat);
-    const QString guid = registry.value(QString::fromUtf8("MachineGuid")).toString().trimmed();
+    // Read the 64-bit registry view explicitly: a 32-bit process is redirected
+    // to WOW6432Node, where MachineGuid can be missing. Without this the 32-bit
+    // and the 64-bit build derive different keys, so a key sealed by one is
+    // unreadable by the other even on the same machine.
+    QString guid;
+    {
+        const wchar_t *keyPath = L"SOFTWARE\\Microsoft\\Cryptography";
+        HKEY key = 0;
+        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, keyPath, 0, KEY_READ | KEY_WOW64_64KEY, &key)
+            != ERROR_SUCCESS)
+        {
+            RegOpenKeyExW(HKEY_LOCAL_MACHINE, keyPath, 0, KEY_READ, &key);
+        }
+        if (key)
+        {
+            wchar_t buffer[128];
+            DWORD size = DWORD(sizeof(buffer));
+            DWORD type = 0;
+            if (RegQueryValueExW(key, L"MachineGuid", 0, &type,
+                                 reinterpret_cast<LPBYTE>(buffer), &size) == ERROR_SUCCESS
+                && (type == REG_SZ || type == REG_EXPAND_SZ))
+            {
+                size_t chars = size / sizeof(wchar_t);
+                while (chars > 0 && buffer[chars - 1] == 0)
+                    --chars;
+                guid = QString::fromWCharArray(buffer, int(chars)).trimmed();
+            }
+            RegCloseKey(key);
+        }
+    }
     if (!guid.isEmpty())
         parts.append(QString::fromUtf8("guid:") + guid);
 
@@ -133,13 +160,35 @@ static QByteArray machineMaterial()
 
 //----------------------------------------------
 
-static void deriveKeys(QByteArray *encKey, QByteArray *macKey)
+static void deriveKeysFor(const QByteArray &material, QByteArray *encKey, QByteArray *macKey)
 {
-    const QByteArray material = machineMaterial();
     *encKey = QCryptographicHash::hash(QByteArray("unique.secret.enc.v1\n") + material,
                                       QCryptographicHash::Sha256);
     *macKey = QCryptographicHash::hash(QByteArray("unique.secret.mac.v1\n") + material,
                                       QCryptographicHash::Sha256);
+}
+
+static void deriveKeys(QByteArray *encKey, QByteArray *macKey)
+{
+    deriveKeysFor(machineMaterial(), encKey, macKey);
+}
+
+// A build that could not read MachineGuid sealed keys with the same material
+// minus the guid part. Keeping that variant reachable means a switch between
+// the 32-bit and the 64-bit build does not lose the stored tokens.
+static QByteArray materialWithoutGuid()
+{
+    const QStringList all = QString::fromUtf8(machineMaterial())
+                                .split(QChar('|'), QString::SkipEmptyParts);
+    QStringList kept;
+    for (int i = 0; i < all.size(); ++i)
+    {
+        if (!all.at(i).startsWith(QString::fromUtf8("guid:")))
+            kept.append(all.at(i));
+    }
+    if (kept.isEmpty())
+        return QByteArray();
+    return kept.join(QString::fromUtf8("|")).toUtf8();
 }
 
 //----------------------------------------------
@@ -393,14 +442,25 @@ static QByteArray openBytes(const QByteArray &blob)
     const QByteArray iv = blob.left(16);
     const QByteArray mac = blob.right(32);
     const QByteArray cipher = blob.mid(16, blob.size() - 16 - 32);
-    QByteArray encKey;
-    QByteArray macKey;
-    deriveKeys(&encKey, &macKey);
-    const QByteArray expect = QMessageAuthenticationCode::hash(iv + cipher, macKey,
-                                                              QCryptographicHash::Sha256);
-    if (expect != mac)
-        return QByteArray();
-    return cryptBytes(encKey, iv, cipher, true);
+    QByteArray materials[2];
+    materials[0] = machineMaterial();
+    materials[1] = materialWithoutGuid();
+    for (int attempt = 0; attempt < 2; ++attempt)
+    {
+        if (materials[attempt].isEmpty())
+            continue;
+        QByteArray encKey;
+        QByteArray macKey;
+        deriveKeysFor(materials[attempt], &encKey, &macKey);
+        const QByteArray expect = QMessageAuthenticationCode::hash(iv + cipher, macKey,
+                                                                  QCryptographicHash::Sha256);
+        if (expect != mac)
+            continue;
+        const QByteArray plain = cryptBytes(encKey, iv, cipher, true);
+        if (!plain.isEmpty())
+            return plain;
+    }
+    return QByteArray();
 }
 
 //----------------------------------------------

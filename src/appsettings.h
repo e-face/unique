@@ -402,6 +402,8 @@ public:
     void setLlmTimeoutSec(SettingsKind kind, int seconds);
     /** Full profiles always come from the program settings (config/ai). */
     QList<LlmProfile> profiles() const;
+    /** Profile keys whose sealed value this computer could not open. */
+    int unreadableSealedKeyCount() const;
     LlmProfile profileById(QString id) const;
     LlmProfile profileForWorkerType(WorkerType type) const;
     LlmProfile profileForWorkerType(SettingsKind kind, WorkerType type) const;

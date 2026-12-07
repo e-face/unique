@@ -834,6 +834,23 @@ void SettingsPage::loadCurrentProfileFields()
 void SettingsPage::loadProfiles()
 {
     _updatingProfiles = true;
+    // A sealed key this computer cannot open looks like an empty field: say it
+    // out loud instead of leaving the user guessing where the token went.
+    static bool warnedUnreadableKeys = false;
+    if (!warnedUnreadableKeys)
+    {
+        const int unreadable = AppSettings::instance()->unreadableSealedKeyCount();
+        if (unreadable > 0)
+        {
+            warnedUnreadableKeys = true;
+            QMessageBox::warning(
+                this, tr("Ключи моделей"),
+                tr("Этот компьютер не смог расшифровать ключей: %1.\n"
+                   "Они сохранены на другой машине или другой сборкой программы. "
+                   "Введите ключи заново в профилях моделей.")
+                    .arg(unreadable));
+        }
+    }
     const QStringList keepIds = selectedProfileIds();
     if (_profileList)
     {

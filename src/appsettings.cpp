@@ -2721,6 +2721,11 @@ void AppSettings::loadProfiles()
 
 //----------------------------------------------
 
+int AppSettings::unreadableSealedKeyCount() const
+{
+    return _keptSealedApiKeys.size();
+}
+
 void AppSettings::saveProfiles() const
 {
     const QString dirPath = aiProfilesDir();
