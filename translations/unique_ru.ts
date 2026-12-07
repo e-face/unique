@@ -3901,7 +3901,7 @@ The last profile cannot be deleted.</source>
     <message>
       <location filename="../src/settingspage.cpp" line="2730" />
       <source>Theme:</source>
-      <translation>Размер шрифта:</translation>
+      <translation>Тема:</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="2741" />
