@@ -23,9 +23,7 @@
     </message>
     <message>
       <location filename="../src/agent.cpp" line="939" />
-      <source>The dialog with the model was forcibly interrupted: the function call limit was exhausted (%1), the user chose to finish. The task was not completed by the model.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>The dialog with the model was forcibly interrupted: the function call limit was exhausted (%1), the user chose to finish. The task was not completed by the model.</source><translation>与模型的对话被强制中断：函数调用次数上限已用尽（%1），用户选择了结束。模型未能完成任务。</translation>
     </message>
     <message>
       <location filename="../src/agent.cpp" line="1210" />
@@ -40,15 +38,11 @@
     </message>
     <message>
       <location filename="../src/agent.cpp" line="1386" />
-      <source>stopped by the user</source>
-      <translation type="unfinished">
-      </translation>
+      <source>stopped by the user</source><translation>已被用户停止</translation>
     </message>
     <message>
       <location filename="../src/agent.cpp" line="1393" />
-      <source>The dialog with the model was forcibly interrupted: %1. The task was not completed by the model.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>The dialog with the model was forcibly interrupted: %1. The task was not completed by the model.</source><translation>与模型的对话被强制中断：%1。模型未能完成任务。</translation>
     </message>
     <message>
       <location filename="../src/agent.cpp" line="1395" />
@@ -173,9 +167,7 @@ Continue working or finish the task?</source>
     </message>
     <message>
       <location filename="../src/balancedialog.cpp" line="365" />
-      <source>—</source>
-      <translation type="unfinished">
-      </translation>
+      <source>—</source><translation>—</translation>
     </message>
     <message>
       <location filename="../src/balancedialog.cpp" line="419" />
@@ -203,15 +195,11 @@ Continue working or finish the task?</source>
     </message>
     <message>
       <location filename="../src/balancedialog.cpp" line="482" />
-      <source>HTTP %1</source>
-      <translation type="unfinished">
-      </translation>
+      <source>HTTP %1</source><translation>HTTP %1</translation>
     </message>
     <message>
       <location filename="../src/balancedialog.cpp" line="486" />
-      <source>HTTP %1: %2</source>
-      <translation type="unfinished">
-      </translation>
+      <source>HTTP %1: %2</source><translation>HTTP %1：%2</translation>
     </message>
     <message>
       <location filename="../src/balancedialog.cpp" line="497" />
@@ -230,9 +218,7 @@ Continue working or finish the task?</source>
     <name>ChatSession</name>
     <message>
       <location filename="../src/chatsession.cpp" line="103" />
-      <source>Work stopped: the function call limit is exhausted.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Work stopped: the function call limit is exhausted.</source><translation>工作已停止：函数调用次数上限已用尽。</translation>
     </message>
   </context>
   <context>
@@ -244,9 +230,7 @@ Continue working or finish the task?</source>
     <message>
       <location filename="../src/conversationwidget.cpp" line="232" />
       <location filename="../src/conversationwidget.cpp" line="329" />
-      <source>Location</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Location</source><translation>位置</translation>
     </message>
     <message>
       <location filename="../src/conversationwidget.cpp" line="235" />
@@ -259,9 +243,7 @@ Continue working or finish the task?</source>
     </message>
     <message>
       <location filename="../src/conversationwidget.cpp" line="327" />
-      <source>Open file</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Open file</source><translation>打开文件</translation>
     </message>
   </context>
   <context>
@@ -293,9 +275,7 @@ Continue working or finish the task?</source>
     </message>
     <message>
       <location filename="../src/composerinput.cpp" line="486" />
-      <source>Push</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Push</source><translation>推送</translation>
     </message>
     <message>
       <location filename="../src/composerinput.cpp" line="487" />
@@ -344,9 +324,7 @@ Continue working or finish the task?</source>
     </message>
     <message>
       <location filename="../src/composerinput.cpp" line="523" />
-      <source>Auto</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Auto</source><translation>自动</translation>
     </message>
     <message>
       <location filename="../src/composerinput.cpp" line="930" />
@@ -804,30 +782,22 @@ Reset the limits and continue or finish?</source>
       <location filename="../src/mainwindow.cpp" line="956" />
       <location filename="../src/mainwindow.cpp" line="6321" />
       <location filename="../src/mainwindow.cpp" line="6914" />
-      <source>Open or create a project</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Open or create a project</source><translation>打开或创建项目</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="801" />
       <location filename="../src/mainwindow.cpp" line="5633" />
       <location filename="../src/mainwindow.cpp" line="5650" />
-      <source>Saving…</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Saving…</source><translation>正在保存…</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="834" />
-      <source>Loading project</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Loading project</source><translation>正在加载项目</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="839" />
       <location filename="../src/mainwindow.cpp" line="1765" />
-      <source>Done</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Done</source><translation>完成</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="901" />
@@ -836,9 +806,7 @@ Reset the limits and continue or finish?</source>
       <location filename="../src/mainwindow.cpp" line="4899" />
       <location filename="../src/mainwindow.cpp" line="5010" />
       <location filename="../src/mainwindow.cpp" line="5072" />
-      <source>Clear all</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Clear all</source><translation>全部清除</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="902" />
@@ -852,9 +820,7 @@ API keys will not change.</source>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="910" />
-      <source>Clear</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Clear</source><translation>清除</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="911" />
@@ -888,27 +854,19 @@ Close programs that are holding the project files and try again.</source>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1021" />
-      <source>Project cleared — just like a freshly created one.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Project cleared — just like a freshly created one.</source><translation>项目已清空 —— 就像刚创建的一样。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1159" />
-      <source>Opening project</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Opening project</source><translation>正在打开项目</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1194" />
-      <source>File tree</source>
-      <translation type="unfinished">
-      </translation>
+      <source>File tree</source><translation>文件树</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1202" />
-      <source>Restoring workers</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Restoring workers</source><translation>正在恢复执行器</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1211" />
@@ -922,16 +880,12 @@ Close programs that are holding the project files and try again.</source>
       <location filename="../src/mainwindow.cpp" line="6022" />
       <location filename="../src/mainwindow.cpp" line="6024" />
       <location filename="../src/mainwindow.cpp" line="6220" />
-      <source>Journal</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Journal</source><translation>日志</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1242" />
       <location filename="../src/mainwindow.cpp" line="1289" />
-      <source>Open project</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Open project</source><translation>打开项目</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1243" />
@@ -943,21 +897,15 @@ The folder was deleted or has no ___project___.</source>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1279" />
-      <source>Open project — ___project___ folder</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Open project — ___project___ folder</source><translation>打开项目 —— ___project___ 文件夹</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1290" />
-      <source>Choose the ___project___ folder or a directory that already contains it.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Choose the ___project___ folder or a directory that already contains it.</source><translation>选择 ___project___ 文件夹，或已包含它的目录。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1333" />
-      <source>New directory — where to create</source>
-      <translation type="unfinished">
-      </translation>
+      <source>New directory — where to create</source><translation>新目录 —— 创建位置</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1339" />
@@ -965,49 +913,35 @@ The folder was deleted or has no ___project___.</source>
       <location filename="../src/mainwindow.cpp" line="1380" />
       <location filename="../src/mainwindow.cpp" line="4879" />
       <location filename="../src/mainwindow.cpp" line="5002" />
-      <source>New directory</source>
-      <translation type="unfinished">
-      </translation>
+      <source>New directory</source><translation>新目录</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1340" />
-      <source>Folder name:</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Folder name:</source><translation>文件夹名称：</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1342" />
       <location filename="../src/mainwindow.cpp" line="7467" />
-      <source>Create</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Create</source><translation>创建</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1365" />
-      <source>Invalid folder name.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Invalid folder name.</source><translation>文件夹名称无效。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1381" />
-      <source>Failed to create the folder.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Failed to create the folder.</source><translation>创建文件夹失败。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1399" />
-      <source>New project — working folder</source>
-      <translation type="unfinished">
-      </translation>
+      <source>New project — working folder</source><translation>新项目 —— 工作区</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1421" />
       <location filename="../src/mainwindow.cpp" line="1511" />
       <location filename="../src/mainwindow.cpp" line="4878" />
       <location filename="../src/mainwindow.cpp" line="5000" />
-      <source>New project</source>
-      <translation type="unfinished">
-      </translation>
+      <source>New project</source><translation>新项目</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1422" />
@@ -1025,9 +959,7 @@ Delete it and start over? Chats and project settings will be lost.</source>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1457" />
-      <source>Stopping workers before switching projects…</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Stopping workers before switching projects…</source><translation>切换项目前正在停止执行器…</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1512" />
@@ -1046,21 +978,15 @@ Close programs that hold the project files, then try again.</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="1763" />
       <location filename="../src/mainwindow.cpp" line="1764" />
-      <source>Request to the model...</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Request to the model...</source><translation>正在请求模型...</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1790" />
-      <source>Response tokens: prompt %1, completion %2, total %3</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Response tokens: prompt %1, completion %2, total %3</source><translation>响应 token：提示 %1，补全 %2，合计 %3</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1795" />
-      <source> (from cache %1)</source>
-      <translation type="unfinished">
-      </translation>
+      <source> (from cache %1)</source><translation> （来自缓存 %1）</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1805" />
@@ -1068,9 +994,7 @@ Close programs that hold the project files, then try again.</source>
       <location filename="../src/mainwindow.cpp" line="2989" />
       <location filename="../src/mainwindow.cpp" line="4981" />
       <location filename="../src/mainwindow.cpp" line="5065" />
-      <source>Statistics</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Statistics</source><translation>统计</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1806" />
@@ -1082,9 +1006,7 @@ The overall app statistics will not change.</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="1808" />
       <location filename="../src/mainwindow.cpp" line="1821" />
-      <source>Reset</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Reset</source><translation>重置</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1819" />
@@ -1095,27 +1017,19 @@ The counters of the open project will not change.</source>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1838" />
-      <source>Project statistics reset</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Project statistics reset</source><translation>项目统计已重置</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1841" />
-      <source>Project: %1 requests, prompt %2, completion %3, total %4</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Project: %1 requests, prompt %2, completion %3, total %4</source><translation>项目：%1 次请求，提示 %2，补全 %3，合计 %4</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1851" />
-      <source>Overall statistics reset</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Overall statistics reset</source><translation>总体统计已重置</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1854" />
-      <source>Total: %1 requests, prompt %2, completion %3, total %4</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Total: %1 requests, prompt %2, completion %3, total %4</source><translation>总计：%1 次请求，提示 %2，补全 %3，合计 %4</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2020" />
@@ -1127,9 +1041,7 @@ The counters of the open project will not change.</source>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2121" />
-      <source>Tool: %1</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Tool: %1</source><translation>工具：%1</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2122" />
@@ -1145,9 +1057,7 @@ The counters of the open project will not change.</source>
       <location filename="../src/mainwindow.cpp" line="4920" />
       <location filename="../src/mainwindow.cpp" line="5018" />
       <location filename="../src/mainwindow.cpp" line="5077" />
-      <source>Main chat</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Main chat</source><translation>主聊天</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2129" />
@@ -1159,33 +1069,23 @@ The counters of the open project will not change.</source>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2133" />
-      <source> · group leader</source>
-      <translation type="unfinished">
-      </translation>
+      <source> · group leader</source><translation> · 组长</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2175" />
-      <source>Waiting for child workers</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Waiting for child workers</source><translation>等待子执行器</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2178" />
-      <source>Waiting for user permission</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Waiting for user permission</source><translation>等待用户授权</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2181" />
-      <source>Waiting for user decision</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Waiting for user decision</source><translation>等待用户决定</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2184" />
-      <source>Queued: all worker slots are busy</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Queued: all worker slots are busy</source><translation>排队中：所有执行器槽位已占满</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2193" />
@@ -1194,9 +1094,7 @@ The counters of the open project will not change.</source>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2263" />
-      <source>Created</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Created</source><translation>已创建</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2264" />
@@ -1204,33 +1102,23 @@ The counters of the open project will not change.</source>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2454" />
-      <source>Worker stopped: %1</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Worker stopped: %1</source><translation>执行器已停止：%1</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2466" />
-      <source>Report sent to parent: %1</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Report sent to parent: %1</source><translation>报告已发送给上级：%1</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2482" />
-      <source>Model profile not found</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Model profile not found</source><translation>未找到模型配置</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2512" />
-      <source>Model profile: %1 → %2 (%3)</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Model profile: %1 → %2 (%3)</source><translation>模型配置：%1 → %2（%3）</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2524" />
-      <source>Delete tool "%1"?</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Delete tool "%1"?</source><translation>删除工具“%1”？</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2526" />
@@ -1247,15 +1135,11 @@ The tool is currently busy or has a queue: waiting workers will be rejected.</so
     <message>
       <location filename="../src/mainwindow.cpp" line="2533" />
       <location filename="../src/mainwindow.cpp" line="2564" />
-      <source>Deleted</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Deleted</source><translation>已删除</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2534" />
-      <source>Tool deleted by the user</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Tool deleted by the user</source><translation>工具已被用户删除</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2549" />
@@ -1270,15 +1154,11 @@ Child workers will be removed and the chat will close.</source>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2565" />
-      <source>Worker removed from the graph by the user</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Worker removed from the graph by the user</source><translation>执行器已被用户从图中移除</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2583" />
-      <source>Confirmation request</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Confirmation request</source><translation>确认请求</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2621" />
@@ -1286,27 +1166,19 @@ Child workers will be removed and the chat will close.</source>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2621" />
-      <source>Command waiting for input</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Command waiting for input</source><translation>命令正在等待输入</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2648" />
-      <source>Subtree budget</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Subtree budget</source><translation>子树预算</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2683" />
-      <source>Function budget</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Function budget</source><translation>函数预算</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2684" />
-      <source>Function call limit exhausted. A decision is needed.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Function call limit exhausted. A decision is needed.</source><translation>函数调用次数上限已用尽。需要做出决定。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2759" />
@@ -1321,9 +1193,7 @@ Child workers will be removed and the chat will close.</source>
       <location filename="../src/mainwindow.cpp" line="5163" />
       <location filename="../src/mainwindow.cpp" line="6030" />
       <location filename="../src/mainwindow.cpp" line="6032" />
-      <source>Team</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Team</source><translation>团队</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2775" />
@@ -1332,9 +1202,7 @@ Child workers will be removed and the chat will close.</source>
       <location filename="../src/mainwindow.cpp" line="5121" />
       <location filename="../src/mainwindow.cpp" line="6038" />
       <location filename="../src/mainwindow.cpp" line="6040" />
-      <source>Settings</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Settings</source><translation>设置</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2786" />
@@ -1349,39 +1217,27 @@ Child workers will be removed and the chat will close.</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="3003" />
       <location filename="../src/mainwindow.cpp" line="3020" />
-      <source>Work time</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Work time</source><translation>工时</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3009" />
-      <source>Current project</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Current project</source><translation>当前项目</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3021" />
-      <source>Files changed</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Files changed</source><translation>已更改文件</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3022" />
-      <source>Lines added</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Lines added</source><translation>新增行</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3023" />
-      <source>Lines removed</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Lines removed</source><translation>删除行</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3024" />
-      <source>Open chats</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Open chats</source><translation>打开的聊天</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3025" />
@@ -1389,9 +1245,7 @@ Child workers will be removed and the chat will close.</source>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3026" />
-      <source>Programs in "always"</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Programs in "always"</source><translation>“始终”规则中的程序</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3040" />
@@ -1411,91 +1265,63 @@ Child workers will be removed and the chat will close.</source>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3066" />
-      <source>Reset project</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Reset project</source><translation>重置项目</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3068" />
-      <source>Reset overall</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Reset overall</source><translation>重置总体</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3232" />
-      <source>File is not suitable as a reference for this model: %1</source>
-      <translation type="unfinished">
-      </translation>
+      <source>File is not suitable as a reference for this model: %1</source><translation>该文件不适合作为此模型的参考文件：%1</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3300" />
-      <source>Image too large for inline: %1 — path only.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Image too large for inline: %1 — path only.</source><translation>图片过大，无法内嵌：%1 —— 仅显示路径。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3333" />
-      <source>Audio too large for inline: %1 — path only.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Audio too large for inline: %1 — path only.</source><translation>音频过大，无法内嵌：%1 —— 仅显示路径。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3466" />
-      <source>Analyze the attached audio and complete the task.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Analyze the attached audio and complete the task.</source><translation>分析附加的音频并完成任务。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3469" />
-      <source>Analyze the attached image and complete the task.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Analyze the attached image and complete the task.</source><translation>分析附加的图片并完成任务。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3471" />
-      <source>Consider the contents of the attached files and complete the task.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Consider the contents of the attached files and complete the task.</source><translation>参考附加文件的内容并完成任务。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3519" />
-      <source>This model does not accept reference files.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>This model does not accept reference files.</source><translation>该模型不接受参考文件。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3523" />
       <location filename="../src/mainwindow.cpp" line="3534" />
-      <source>Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp)</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp)</source><translation>图片 (*.png *.jpg *.jpeg *.webp *.gif *.bmp)</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3525" />
       <location filename="../src/mainwindow.cpp" line="3537" />
-      <source>Audio (*.wav *.mp3 *.m4a *.ogg *.flac *.aac *.webm)</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Audio (*.wav *.mp3 *.m4a *.ogg *.flac *.aac *.webm)</source><translation>音频 (*.wav *.mp3 *.m4a *.ogg *.flac *.aac *.webm)</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3527" />
       <location filename="../src/mainwindow.cpp" line="3539" />
-      <source>Video (*.mp4 *.webm *.mov *.mkv *.avi)</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Video (*.mp4 *.webm *.mov *.mkv *.avi)</source><translation>视频 (*.mp4 *.webm *.mov *.mkv *.avi)</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3540" />
       <location filename="../src/mainwindow.cpp" line="3543" />
-      <source>All files (*.*)</source>
-      <translation type="unfinished">
-      </translation>
+      <source>All files (*.*)</source><translation>所有文件 (*.*)</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3547" />
-      <source>Attach files</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Attach files</source><translation>附加文件</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3609" />
@@ -1505,9 +1331,7 @@ Child workers will be removed and the chat will close.</source>
       <location filename="../src/mainwindow.cpp" line="3887" />
       <location filename="../src/mainwindow.cpp" line="3957" />
       <location filename="../src/mainwindow.cpp" line="4067" />
-      <source>No project is open.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>No project is open.</source><translation>没有打开的项目。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3619" />
@@ -1516,161 +1340,115 @@ Child workers will be removed and the chat will close.</source>
       <location filename="../src/mainwindow.cpp" line="3844" />
       <location filename="../src/mainwindow.cpp" line="3897" />
       <location filename="../src/mainwindow.cpp" line="3967" />
-      <source>File not found: %1</source>
-      <translation type="unfinished">
-      </translation>
+      <source>File not found: %1</source><translation>未找到文件：%1</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3633" />
-      <source>Failed to open file: %1</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Failed to open file: %1</source><translation>打开文件失败：%1</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3778" />
       <location filename="../src/mainwindow.cpp" line="3852" />
       <location filename="../src/mainwindow.cpp" line="3905" />
       <location filename="../src/mainwindow.cpp" line="3975" />
-      <source>Failed to read %1: %2</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Failed to read %1: %2</source><translation>读取 %1 失败：%2</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3787" />
-      <source>Empty audio file: %1</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Empty audio file: %1</source><translation>音频文件为空：%1</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3861" />
       <location filename="../src/mainwindow.cpp" line="3914" />
-      <source>Empty file: %1</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Empty file: %1</source><translation>文件为空：%1</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3871" />
-      <source>Binary file, cannot be embedded as text: %1</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Binary file, cannot be embedded as text: %1</source><translation>二进制文件，无法作为文本内嵌：%1</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="3984" />
-      <source>Empty image: %1</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Empty image: %1</source><translation>图片为空：%1</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4028" />
-      <source>Image format is not supported: %1</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Image format is not supported: %1</source><translation>不支持该图片格式：%1</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4077" />
-      <source>Failed to create the project tmp.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Failed to create the project tmp.</source><translation>无法创建项目的临时文件夹。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4093" />
-      <source>Failed to copy the file into the project.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Failed to copy the file into the project.</source><translation>无法将文件复制到项目中。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4191" />
       <location filename="../src/mainwindow.cpp" line="5104" />
-      <source>Panel</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Panel</source><translation>面板</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4198" />
       <location filename="../src/mainwindow.cpp" line="5073" />
-      <source>Reset the project to a freshly created state: chats, workers, journal, knowledge, and ___project___ settings.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Reset the project to a freshly created state: chats, workers, journal, knowledge, and ___project___ settings.</source><translation>将项目重置为刚创建的状态：聊天、执行器、日志、知识和 ___project___ 设置。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4202" />
       <location filename="../src/mainwindow.cpp" line="5078" />
-      <source>Open main chat</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Open main chat</source><translation>打开主聊天</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4206" />
       <location filename="../src/mainwindow.cpp" line="5083" />
-      <source>Open command diagram</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Open command diagram</source><translation>打开命令图</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4210" />
       <location filename="../src/mainwindow.cpp" line="5088" />
-      <source>Open the journal: a summary feed of the project's chats (the last 100 entries are kept)</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Open the journal: a summary feed of the project's chats (the last 100 entries are kept)</source><translation>打开日志：项目聊天的汇总流（仅保留最后 100 条）</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4216" />
       <location filename="../src/mainwindow.cpp" line="5092" />
-      <source>Previous confirmation</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Previous confirmation</source><translation>上一个确认</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4217" />
       <location filename="../src/mainwindow.cpp" line="5093" />
-      <source>Go to the previous confirmation request</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Go to the previous confirmation request</source><translation>转到上一个确认请求</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4222" />
       <location filename="../src/mainwindow.cpp" line="5097" />
-      <source>Next confirmation</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Next confirmation</source><translation>下一个确认</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4223" />
       <location filename="../src/mainwindow.cpp" line="5098" />
-      <source>Go to the next confirmation request</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Go to the next confirmation request</source><translation>转到下一个确认请求</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4251" />
-      <source>Message to the main chat…  Enter — send, Shift+Enter — new line</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Message to the main chat…  Enter — send, Shift+Enter — new line</source><translation>向主聊天发送消息…  Enter —— 发送，Shift+Enter —— 换行</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4374" />
       <location filename="../src/mainwindow.cpp" line="4473" />
       <location filename="../src/windowchrome.cpp" line="404" />
       <location filename="../src/windowchrome.cpp" line="980" />
-      <source>Minimize window</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Minimize window</source><translation>最小化窗口</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4375" />
       <location filename="../src/mainwindow.cpp" line="4404" />
       <location filename="../src/mainwindow.cpp" line="4474" />
       <location filename="../src/windowchrome.cpp" line="405" />
-      <source>Maximize window</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Maximize window</source><translation>最大化窗口</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4404" />
       <location filename="../src/mainwindow.cpp" line="4474" />
-      <source>Restore window</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Restore window</source><translation>还原窗口</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4876" />
@@ -1680,57 +1458,41 @@ Child workers will be removed and the chat will close.</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="4882" />
       <location filename="../src/mainwindow.cpp" line="5004" />
-      <source>Existing directory</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Existing directory</source><translation>已存在的目录</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4886" />
       <location filename="../src/mainwindow.cpp" line="4998" />
-      <source>Open…</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Open…</source><translation>打开…</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4890" />
       <location filename="../src/mainwindow.cpp" line="5006" />
-      <source>Open last project</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Open last project</source><translation>打开上一个项目</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4893" />
       <location filename="../src/mainwindow.cpp" line="5008" />
-      <source>Recent projects</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Recent projects</source><translation>最近的项目</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4904" />
       <location filename="../src/mainwindow.cpp" line="5012" />
-      <source>Balance…</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Balance…</source><translation>余额…</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4914" />
       <location filename="../src/mainwindow.cpp" line="5014" />
-      <source>Exit</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Exit</source><translation>退出</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4918" />
       <location filename="../src/mainwindow.cpp" line="5016" />
-      <source>Window</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Window</source><translation>窗口</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4929" />
-      <source>Terminal</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Terminal</source><translation>终端</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4932" />
@@ -1740,30 +1502,22 @@ Child workers will be removed and the chat will close.</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="4933" />
       <location filename="../src/mainwindow.cpp" line="5027" />
-      <source>Compress context</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Compress context</source><translation>压缩上下文</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4935" />
       <location filename="../src/mainwindow.cpp" line="5029" />
-      <source>Condense the old history into a short summary, so the conversation can continue within the model window.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Condense the old history into a short summary, so the conversation can continue within the model window.</source><translation>将旧历史压缩为简短摘要，使对话能在模型窗口内继续。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4939" />
       <location filename="../src/mainwindow.cpp" line="5034" />
-      <source>Abort</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Abort</source><translation>中止</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4941" />
       <location filename="../src/mainwindow.cpp" line="5036" />
-      <source>Force-stop this worker, including a stuck command.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Force-stop this worker, including a stuck command.</source><translation>强制停止该执行器，包括卡死的命令。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4944" />
@@ -1771,9 +1525,7 @@ Child workers will be removed and the chat will close.</source>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4946" />
-      <source>Abort the work and immediately send the current report to the parent.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Abort the work and immediately send the current report to the parent.</source><translation>中止工作并立即把当前报告发送给上级。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4951" />
@@ -1783,24 +1535,18 @@ Child workers will be removed and the chat will close.</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="4953" />
       <location filename="../src/mainwindow.cpp" line="5043" />
-      <source>Create diagram</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Create diagram</source><translation>创建图</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4957" />
       <location filename="../src/mainwindow.cpp" line="5045" />
-      <source>My diagram</source>
-      <translation type="unfinished">
-      </translation>
+      <source>My diagram</source><translation>我的图</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4961" />
       <location filename="../src/mainwindow.cpp" line="5047" />
       <location filename="../src/mainwindow.cpp" line="5127" />
-      <source>Project settings…</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Project settings…</source><translation>项目设置…</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4965" />
@@ -1817,9 +1563,7 @@ Child workers will be removed and the chat will close.</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="4968" />
       <location filename="../src/mainwindow.cpp" line="5053" />
-      <source>Push</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Push</source><translation>推送</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4970" />
@@ -1845,71 +1589,49 @@ Child workers will be removed and the chat will close.</source>
     <message>
       <location filename="../src/mainwindow.cpp" line="4980" />
       <location filename="../src/mainwindow.cpp" line="5063" />
-      <source>Help</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Help</source><translation>帮助</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4984" />
       <location filename="../src/mainwindow.cpp" line="5067" />
-      <source>Check for updates</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Check for updates</source><translation>检查更新</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="4986" />
       <location filename="../src/mainwindow.cpp" line="5069" />
-      <source>About…</source>
-      <translation type="unfinished">
-      </translation>
+      <source>About…</source><translation>关于…</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="5283" />
-      <source>Project work time: model requests and function calls</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Project work time: model requests and function calls</source><translation>项目工时：模型请求和函数调用</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="5288" />
-      <source>Files changed: %1</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Files changed: %1</source><translation>已更改文件：%1</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="5290" />
-      <source>Lines added: %1</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Lines added: %1</source><translation>新增行：%1</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="5292" />
-      <source>Lines removed: %1</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Lines removed: %1</source><translation>删除行：%1</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="5524" />
-      <source>Loading chats</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Loading chats</source><translation>正在加载聊天</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="5876" />
-      <source>Loading</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Loading</source><translation>正在加载</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="5926" />
-      <source>Counting file changes</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Counting file changes</source><translation>正在统计文件更改</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6256" />
-      <source>Chat %1</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Chat %1</source><translation>聊天 %1</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6345" />
@@ -1923,27 +1645,19 @@ Delete these presets from the project settings?</source>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6351" />
-      <source>Missing model profiles</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Missing model profiles</source><translation>缺失的模型配置</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6352" />
-      <source>Keep</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Keep</source><translation>保留</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6449" />
-      <source>No recent projects</source>
-      <translation type="unfinished">
-      </translation>
+      <source>No recent projects</source><translation>没有最近的项目</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6883" />
-      <source>Auto</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Auto</source><translation>自动</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6886" />
@@ -1954,15 +1668,11 @@ Inputs: %2</source>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6888" />
-      <source>(not set)</source>
-      <translation type="unfinished">
-      </translation>
+      <source>(not set)</source><translation>（未设置）</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6900" />
-      <source>image</source>
-      <translation type="unfinished">
-      </translation>
+      <source>image</source><translation>图片</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6902" />
@@ -1981,27 +1691,19 @@ References: %1</source>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6916" />
-      <source>No chief manager — sending will create a chat</source>
-      <translation type="unfinished">
-      </translation>
+      <source>No chief manager — sending will create a chat</source><translation>没有总负责人 —— 发送后将创建聊天</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6918" />
-      <source>Message to the chief manager… Enter — send, Shift+Enter — line, drop files here</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Message to the chief manager… Enter — send, Shift+Enter — line, drop files here</source><translation>向总负责人发送消息… Enter —— 发送，Shift+Enter —— 换行，可把文件拖到这里</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6937" />
-      <source>Stopped in all chats</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Stopped in all chats</source><translation>已在所有聊天中停止</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="7217" />
-      <source>Done.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Done.</source><translation>完成。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="7217" />
@@ -2011,95 +1713,65 @@ References: %1</source>
       <location filename="../src/mainwindow.cpp" line="7354" />
       <location filename="../src/mainwindow.cpp" line="7357" />
       <location filename="../src/mainwindow.cpp" line="7387" />
-      <source>Commit</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Commit</source><translation>提交</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="7355" />
-      <source>Changes to files that Git already tracks will be recorded. New untracked files are not included in this commit.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Changes to files that Git already tracks will be recorded. New untracked files are not included in this commit.</source><translation>Git 已跟踪文件中的更改会被记录。新的未跟踪文件不会包含在此次提交中。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="7372" />
-      <source>Failed to write the commit message.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Failed to write the commit message.</source><translation>写入提交信息失败。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="7388" />
-      <source>Nothing to commit.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Nothing to commit.</source><translation>没有可提交的内容。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="7416" />
-      <source>The branch has no remote copy. Push it to origin and remember the link?</source>
-      <translation type="unfinished">
-      </translation>
+      <source>The branch has no remote copy. Push it to origin and remember the link?</source><translation>该分支没有远程副本。要推送到 origin 并记住链接吗？</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="7419" />
-      <source>Push to origin</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Push to origin</source><translation>推送到 origin</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="7467" />
       <location filename="../src/mainwindow.cpp" line="7471" />
-      <source>Create branch</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Create branch</source><translation>创建分支</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="7467" />
-      <source>Branch name:</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Branch name:</source><translation>分支名称：</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="7472" />
-      <source>Invalid branch name.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Invalid branch name.</source><translation>分支名称无效。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="7518" />
       <location filename="../src/mainwindow.cpp" line="7526" />
-      <source>Switch branch</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Switch branch</source><translation>切换分支</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="7519" />
-      <source>No other branches.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>No other branches.</source><translation>没有其他分支。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="7526" />
-      <source>Branch:</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Branch:</source><translation>分支：</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="7526" />
-      <source>Switch</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Switch</source><translation>切换</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="7546" />
-      <source>Add repository</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Add repository</source><translation>添加仓库</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="7547" />
-      <source>There is no repository in the project directory. Create a Git repository in this folder?</source>
-      <translation type="unfinished">
-      </translation>
+      <source>There is no repository in the project directory. Create a Git repository in this folder?</source><translation>项目目录中没有仓库。要在此文件夹中创建 Git 仓库吗？</translation>
     </message>
   </context>
   <context>
@@ -2114,9 +1786,7 @@ References: %1</source>
     </message>
     <message>
       <location filename="../src/mcphub.cpp" line="996" />
-      <source>off</source>
-      <translation type="unfinished">
-      </translation>
+      <source>off</source><translation>关闭</translation>
     </message>
     <message>
       <location filename="../src/mcphub.cpp" line="998" />
@@ -2172,15 +1842,11 @@ References: %1</source>
     </message>
     <message>
       <location filename="../src/openaicompatibleclient.cpp" line="569" />
-      <source>HTTP %1: %2</source>
-      <translation type="unfinished">
-      </translation>
+      <source>HTTP %1: %2</source><translation>HTTP %1：%2</translation>
     </message>
     <message>
       <location filename="../src/openaicompatibleclient.cpp" line="570" />
-      <source>HTTP %1</source>
-      <translation type="unfinished">
-      </translation>
+      <source>HTTP %1</source><translation>HTTP %1</translation>
     </message>
     <message>
       <location filename="../src/openaicompatibleclient.cpp" line="658" />
@@ -2347,9 +2013,7 @@ References: %1</source>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2977" />
-      <source>%1 h %2 min %3 s</source>
-      <translation type="unfinished">
-      </translation>
+      <source>%1 h %2 min %3 s</source><translation>%1 小时 %2 分钟 %3 秒</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2979" />
@@ -2566,9 +2230,7 @@ Why: %1</source>
       <location filename="../src/settingstools.cpp" line="579" />
       <location filename="../src/settingstools.cpp" line="962" />
       <location filename="../src/settingstools.cpp" line="1001" />
-      <source>%1: %2 → %3</source>
-      <translation type="unfinished">
-      </translation>
+      <source>%1: %2 → %3</source><translation>%1：%2 → %3</translation>
     </message>
     <message>
       <location filename="../src/settingstools.cpp" line="749" />
@@ -3168,9 +2830,7 @@ Why: %1</source>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1077" />
-      <source>Image</source>
-      <translation type="unfinished">
-      </translation>
+      <source>image</source><translation>图片</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1080" />
@@ -3189,16 +2849,12 @@ Why: %1</source>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1089" />
-      <source>Embedding</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Embedding</source><translation>嵌入</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1099" />
       <location filename="../src/settingspage.cpp" line="1382" />
-      <source>LLM</source>
-      <translation type="unfinished">
-      </translation>
+      <source>LLM</source><translation>LLM</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1106" />
@@ -3498,9 +3154,7 @@ The last profile cannot be deleted.</source>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="2015" />
-      <source>JSON object added to every generation request: {"key": value}</source>
-      <translation type="unfinished">
-      </translation>
+      <source>JSON object added to every generation request: {"key": value}</source><translation>加入每个生成请求的 JSON 对象：{"key": value}</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="2017" />
@@ -4011,15 +3665,11 @@ The last profile cannot be deleted.</source>
     </message>
     <message>
       <location filename="../src/usagestatswidget.cpp" line="163" />
-      <source>Prompt</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Prompt</source><translation>提示</translation>
     </message>
     <message>
       <location filename="../src/usagestatswidget.cpp" line="164" />
-      <source>Completion</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Completion</source><translation>补全</translation>
     </message>
     <message>
       <location filename="../src/usagestatswidget.cpp" line="165" />
@@ -4070,21 +3720,15 @@ Reset the limits (+%5 batches, +%6 min) and continue creating children?</source>
     </message>
     <message>
       <location filename="../src/worker.cpp" line="1384" />
-      <source>worker stopped</source>
-      <translation type="unfinished">
-      </translation>
+      <source>worker stopped</source><translation>执行器已停止</translation>
     </message>
     <message>
       <location filename="../src/worker.cpp" line="1430" />
-      <source>worker stopped, work ended</source>
-      <translation type="unfinished">
-      </translation>
+      <source>worker stopped, work ended</source><translation>执行器已停止，工作已结束</translation>
     </message>
     <message>
       <location filename="../src/worker.cpp" line="1626" />
-      <source>Report sent to %1: %2 characters.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Report sent to %1: %2 characters.</source><translation>报告已发送给 %1：%2 个字符。</translation>
     </message>
     <message>
       <location filename="../src/worker.cpp" line="2712" />
@@ -4095,27 +3739,19 @@ Continue working or finish the task?</source>
     </message>
     <message>
       <location filename="../src/worker.cpp" line="2726" />
-      <source>The worker is waiting for your approval to call a function.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>The worker is waiting for your approval to call a function.</source><translation>执行器正在等待你批准调用函数。</translation>
     </message>
     <message>
       <location filename="../src/worker.cpp" line="2728" />
-      <source>The worker is waiting for a decision: continue after the error.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>The worker is waiting for a decision: continue after the error.</source><translation>执行器正在等待决定：出错之后是否继续。</translation>
     </message>
     <message>
       <location filename="../src/worker.cpp" line="2746" />
-      <source>The worker is waiting for reports from child workers, but they are not working.</source>
-      <translation type="unfinished">
-      </translation>
+      <source>The worker is waiting for reports from child workers, but they are not working.</source><translation>执行器正在等待子执行器的报告，但它们没有在工作。</translation>
     </message>
     <message>
       <location filename="../src/worker.cpp" line="2753" />
-      <source>Continue working or finish the task?</source>
-      <translation type="unfinished">
-      </translation>
+      <source>Continue working or finish the task?</source><translation>继续工作还是结束任务？</translation>
     </message>
   </context>
   <context>
@@ -4151,9 +3787,7 @@ Continue working or finish the task?</source>
     </message>
     <message>
       <location filename="../src/workergraphwidget.cpp" line="74" />
-      <source> · </source>
-      <translation type="unfinished">
-      </translation>
+      <source> · </source><translation> · </translation>
     </message>
     <message>
       <location filename="../src/workergraphwidget.cpp" line="85" />
@@ -4222,9 +3856,7 @@ Continue working or finish the task?</source>
     </message>
     <message>
       <location filename="../src/workergraphwidget.cpp" line="424" />
-      <source>, </source>
-      <translation type="unfinished">
-      </translation>
+      <source>, </source><translation>, </translation>
     </message>
     <message>
       <location filename="../src/workergraphwidget.cpp" line="544" />
