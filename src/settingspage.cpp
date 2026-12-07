@@ -643,6 +643,7 @@ void SettingsPage::retranslateUi()
         _applyAppearanceButton->setText(tr("Apply appearance"));
     if (_appearanceForm)
     {
+        setFormLabelText(_appearanceForm, _themeCombo, tr("Theme:"));
         setFormLabelText(_appearanceForm, _fontSpin, tr("Font size:"));
         setFormLabelText(_appearanceForm, _textColorButton, tr("Text color:"));
         setFormLabelText(_appearanceForm, _windowColorButton, tr("Background color:"));
@@ -654,6 +655,22 @@ void SettingsPage::retranslateUi()
                          tr("Chat: assistant messages:"));
         setFormLabelText(_appearanceForm, _chatOtherColorButton,
                          tr("Chat: other messages:"));
+    }
+
+    if (_themeCombo)
+    {
+        const QString current = _themeCombo->currentData().toString().isEmpty()
+                                ? _themeCombo->currentText()
+                                : _themeCombo->currentData().toString();
+        const QSignalBlocker blocker(_themeCombo);
+        _themeCombo->clear();
+        foreach (const QString &themeName, AppSettings::instance()->themeNames())
+            _themeCombo->addItem(AppLocale::instance()->sourceText(themeName), themeName);
+        int idx = _themeCombo->findData(current);
+        if (idx < 0)
+            idx = _themeCombo->findText(current, Qt::MatchFixedString);
+        if (idx >= 0)
+            _themeCombo->setCurrentIndex(idx);
     }
 
     reloadAll();

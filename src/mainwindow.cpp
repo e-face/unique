@@ -5172,6 +5172,14 @@ void MainWindow::sltLocaleChanged(const QString &code)
 {
     Q_UNUSED(code);
     retranslateUi();
+    if (_workerMenu)
+        _workerMenu->setTitle(QCoreApplication::translate("UserInterface", "Worker"));
+    if (_workerReportAction)
+    {
+        _workerReportAction->setText(tr("Report to parent"));
+        _workerReportAction->setToolTip(
+            tr("Abort the work and immediately send the current report to the parent."));
+    }
     // The hidden part of the model context is built from the same language
     // files, so the prompts of the living workers are rebuilt here.
     _workers->refreshPrompts();
