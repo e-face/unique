@@ -448,7 +448,7 @@ TeamSchemaDialog::TeamSchemaDialog(QWidget *parent)
     , _buttonBox(0)
     , _reviewMode(false)
 {
-    setWindowTitle(tr("Схема команды"));
+    setWindowTitle(tr("Team schema"));
     setMinimumSize(640, 480);
     resize(1600, 1120);
     setSizeGripEnabled(true);
@@ -462,10 +462,10 @@ TeamSchemaDialog::TeamSchemaDialog(QWidget *parent)
 
     SchemaNodeItem *root = new SchemaNodeItem(true);
     root->setLinkingEnabled(true);
-    root->setWorkerType(WorkerTypeExecutor, tr("Исполнитель"));
-    root->setRole(tr("Исполнитель"));
-    root->setPurpose(tr("Получает запрос и делает работу сам. "
-                        "Детей вызывает, только когда нужен другой контекст или другая модальность."));
+    root->setWorkerType(WorkerTypeExecutor, tr("Executor"));
+    root->setRole(tr("Executor"));
+    root->setPurpose(tr("Receives the request and does the work itself. "
+                        "Spawns children only when a different context or modality is needed."));
     root->setPos(1200, 80);
     _scene->addItem(root);
     _nodes.append(root);
@@ -479,20 +479,20 @@ TeamSchemaDialog::TeamSchemaDialog(QWidget *parent)
                                : AppSettings::instance()->panelColor();
     _canvas->setBackgroundBrush(canvasColor);
 
-    QPushButton *addExecutor = new QPushButton(tr("Исполнитель"), this);
-    QPushButton *addTool = new QPushButton(tr("Инструмент"), this);
+    QPushButton *addExecutor = new QPushButton(tr("Executor"), this);
+    QPushButton *addTool = new QPushButton(tr("Tool"), this);
     connect(addExecutor, SIGNAL(clicked()), this, SLOT(sltAddExecutor()));
     connect(addTool, SIGNAL(clicked()), this, SLOT(sltAddTool()));
 
     QVBoxLayout *palette = new QVBoxLayout();
     palette->setContentsMargins(0, 0, 0, 0);
     palette->setSpacing(8);
-    QLabel *addLabel = new QLabel(tr("Добавить"), this);
+    QLabel *addLabel = new QLabel(tr("Add"), this);
     palette->addWidget(addLabel);
     palette->addWidget(addExecutor);
     palette->addWidget(addTool);
     palette->addSpacing(12);
-    _loadButton = new QPushButton(tr("Из файла…"), this);
+    _loadButton = new QPushButton(tr("From file…"), this);
     connect(_loadButton, SIGNAL(clicked()), this, SLOT(sltLoadFromFile()));
     palette->addWidget(_loadButton);
     palette->addStretch(1);
@@ -505,7 +505,7 @@ TeamSchemaDialog::TeamSchemaDialog(QWidget *parent)
     connect(_presetCombo, SIGNAL(currentIndexChanged(int)), this, SLOT(sltPresetChanged(int)));
 
     _purposeEdit = new QPlainTextEdit(this);
-    _purposeEdit->setPlaceholderText(tr("Что должен делать этот воркер"));
+    _purposeEdit->setPlaceholderText(tr("What this worker should do"));
     {
         const QFontMetrics metrics(_purposeEdit->font());
         const int row = qMax(metrics.lineSpacing(), metrics.height() + 4);
@@ -519,8 +519,8 @@ TeamSchemaDialog::TeamSchemaDialog(QWidget *parent)
     form->setContentsMargins(0, 0, 0, 0);
     form->setVerticalSpacing(4);
     form->setHorizontalSpacing(8);
-    form->addRow(tr("Воркер:"), _presetCombo);
-    form->addRow(tr("Назначение:"), _purposeEdit);
+    form->addRow(tr("Worker:"), _presetCombo);
+    form->addRow(tr("Purpose:"), _purposeEdit);
 
     QVBoxLayout *field = new QVBoxLayout();
     field->setContentsMargins(0, 0, 0, 0);
@@ -540,11 +540,11 @@ TeamSchemaDialog::TeamSchemaDialog(QWidget *parent)
     _insertButton = buttons->button(QDialogButtonBox::Ok);
     if (_insertButton)
     {
-        _insertButton->setText(tr("Вставить в запрос"));
+        _insertButton->setText(tr("Insert into request"));
         _insertButton->setEnabled(false);
     }
     if (QPushButton *cancel = buttons->button(QDialogButtonBox::Cancel))
-        cancel->setText(tr("Отмена"));
+        cancel->setText(tr("Cancel"));
     connect(buttons, SIGNAL(accepted()), this, SLOT(accept()));
     connect(buttons, SIGNAL(rejected()), this, SLOT(reject()));
 
@@ -659,18 +659,18 @@ void TeamSchemaDialog::sltLoadFromFile()
         return;
     const QString path = QFileDialog::getOpenFileName(
         this,
-        tr("Загрузить схему"),
+        tr("Load schema"),
         QString(),
-        tr("Схема команды (*.json);;Все файлы (*.*)"));
+        tr("Team schema (*.json);;All files (*.*)"));
     if (path.isEmpty())
         return;
     if (!loadFromFile(path))
     {
         QMessageBox box(QMessageBox::Warning,
-                        tr("Схема команды"),
-                        tr("Не удалось прочитать схему из файла."),
+                        tr("Team schema"),
+                        tr("Could not read the schema from the file."),
                         QMessageBox::Ok, this);
-        box.setButtonText(QMessageBox::Ok, tr("ОК"));
+        box.setButtonText(QMessageBox::Ok, tr("OK"));
         box.exec();
     }
 }
@@ -694,8 +694,8 @@ void TeamSchemaDialog::sltAddTool()
 QString TeamSchemaDialog::typeCaption(WorkerType type) const
 {
     if (type == WorkerTypeTool)
-        return tr("Инструмент");
-    return tr("Исполнитель");
+        return tr("Tool");
+    return tr("Executor");
 }
 
 //----------------------------------------------
@@ -795,7 +795,7 @@ void TeamSchemaDialog::setReviewMode(bool on)
         _buttonBox->setVisible(!on);
     if (_insertButton)
     {
-        _insertButton->setText(on ? tr("Сохранить") : tr("Вставить в запрос"));
+        _insertButton->setText(on ? tr("Save") : tr("Insert into request"));
         if (on)
         {
             _insertButton->setDefault(false);
@@ -1014,18 +1014,18 @@ void TeamSchemaDialog::fillPresetCombo(SchemaNodeItem *node)
     }
     if (_presetCombo->count() == 0)
     {
-        _presetCombo->addItem(tr("В настройках проекта нет воркеров"), QString());
+        _presetCombo->addItem(tr("No workers in the project settings"), QString());
         _presetCombo->setEnabled(false);
         return;
     }
     if (!current.isEmpty() && select < 0)
     {
-        _presetCombo->addItem(tr("нет в настройках проекта"), current);
+        _presetCombo->addItem(tr("not in the project settings"), current);
         select = _presetCombo->count() - 1;
     }
     if (select < 0)
     {
-        _presetCombo->insertItem(0, tr("Выберите воркера"), QString());
+        _presetCombo->insertItem(0, tr("Choose a worker"), QString());
         select = 0;
     }
     _presetCombo->setEnabled(true);
@@ -1045,7 +1045,7 @@ void TeamSchemaDialog::applyPreset(SchemaNodeItem *node, const WorkerPreset &pre
     const WorkerType previousType = node->workerType();
     node->setPresetId(preset.id);
     if (node->isRoot())
-        node->setWorkerType(WorkerTypeExecutor, tr("Исполнитель"));
+        node->setWorkerType(WorkerTypeExecutor, tr("Executor"));
     else
         node->setWorkerType(preset.type, typeCaption(preset.type));
     const QString name = presetDisplayName(preset);
@@ -1321,18 +1321,18 @@ QString TeamSchemaDialog::instructionText() const
             ordered.append(node);
     }
 
-    const QString chief = tr("корневой исполнитель");
+    const QString chief = tr("root executor");
     QString text;
-    text += tr("Схема команды.");
+    text += tr("Team schema.");
     text += QChar('\n');
     text += tr(
-        "Инструменты создавать через create_tool. "
-        "Остальных — через delegate_task, родитель указан ниже. "
-        "В каждый вызов передавай указанный preset_id.");
+        "Create tools via create_tool. "
+        "The rest — via delegate_task, the parent is listed below. "
+        "Pass the specified preset_id to every call.");
     text += QString::fromUtf8("\n\n");
     if (root && !root->purpose().simplified().isEmpty())
     {
-        text += tr("Комментарий корневому исполнителю: %1").arg(root->purpose().simplified());
+        text += tr("Comment to the root executor: %1").arg(root->purpose().simplified());
         text += QString::fromUtf8("\n\n");
     }
 
@@ -1344,7 +1344,7 @@ QString TeamSchemaDialog::instructionText() const
             parentName = titles.value(parentEdge->from(), parentEdge->from()->role().trimmed());
         QString purpose = node->purpose().simplified();
         if (purpose.isEmpty())
-            purpose = tr("не указано");
+            purpose = tr("not specified");
         const QString title = titles.value(node);
         const QString preset = node->presetId().trimmed();
         QString line;
@@ -1352,23 +1352,23 @@ QString TeamSchemaDialog::instructionText() const
         {
             if (preset.isEmpty())
             {
-                line = tr("Инструмент «%1». Общий, вне дерева связей. Назначение: %2.")
+                line = tr("Tool «%1». Shared, outside the relation tree. Purpose: %2.")
                            .arg(title, purpose);
             }
             else
             {
-                line = tr("Инструмент «%1» (preset_id=%2). Общий, вне дерева связей. Назначение: %3.")
+                line = tr("Tool «%1» (preset_id=%2). Shared, outside the relation tree. Purpose: %3.")
                            .arg(title, preset, purpose);
             }
         }
         else if (preset.isEmpty())
         {
-            line = tr("%1 «%2». Родитель: %3. Назначение: %4.")
+            line = tr("%1 «%2». Parent: %3. Purpose: %4.")
                        .arg(node->typeCaption(), title, parentName, purpose);
         }
         else
         {
-            line = tr("%1 «%2» (preset_id=%3). Родитель: %4. Назначение: %5.")
+            line = tr("%1 «%2» (preset_id=%3). Parent: %4. Purpose: %5.")
                        .arg(node->typeCaption(), title, preset, parentName, purpose);
         }
         text += line;
@@ -1376,11 +1376,11 @@ QString TeamSchemaDialog::instructionText() const
     }
     text += QChar('\n');
     text += tr(
-        "Схема обязательна для каждого воркера, не только для корневого. "
-        "Каждый соблюдает свой узел и не берёт чужую роль. "
-        "Детям схема уже передаётся: не вставляй её текстом в delegate_task.");
+        "The schema is mandatory for every worker, not only the root. "
+        "Each one follows its own node and does not take another's role. "
+        "Children already receive the schema: do not paste it as text into delegate_task.");
     text += QString::fromUtf8("\n\n");
-    text += tr("Конец схемы команды.");
+    text += tr("End of team schema.");
     return text;
 }
 
@@ -1409,11 +1409,11 @@ QString TeamSchemaDialog::mergeIntoQuery(QString query, QString block)
 {
     QString rest = query;
     removeMarkedBlock(&rest,
-                      tr("Обязательная схема команды (не менять)."),
-                      tr("Конец обязательной схемы."));
+                      tr("Mandatory team schema (do not change)."),
+                      tr("End of mandatory schema."));
     removeMarkedBlock(&rest,
-                      tr("Схема команды."),
-                      tr("Конец схемы команды."));
+                      tr("Team schema."),
+                      tr("End of team schema."));
     while (rest.startsWith(QChar('\n')) || rest.startsWith(QChar('\r')))
         rest.remove(0, 1);
     if (rest.trimmed().isEmpty())
@@ -1427,11 +1427,11 @@ QString TeamSchemaDialog::stripFromQuery(QString query)
 {
     QString rest = query;
     removeMarkedBlock(&rest,
-                      tr("Обязательная схема команды (не менять)."),
-                      tr("Конец обязательной схемы."));
+                      tr("Mandatory team schema (do not change)."),
+                      tr("End of mandatory schema."));
     removeMarkedBlock(&rest,
-                      tr("Схема команды."),
-                      tr("Конец схемы команды."));
+                      tr("Team schema."),
+                      tr("End of team schema."));
     while (rest.startsWith(QChar('\n')) || rest.startsWith(QChar('\r')))
         rest.remove(0, 1);
     return rest;

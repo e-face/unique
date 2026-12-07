@@ -610,11 +610,11 @@ QString Worker::shortName() const
         const QString tool = toolName().trimmed();
         if (!tool.isEmpty())
             return tool;
-        return tr("Инструмент");
+        return tr("Tool");
     }
     if (_checkOnly)
-        return tr("Проверка");
-    return tr("Исполнитель");
+        return tr("Check");
+    return tr("Executor");
 }
 
 //----------------------------------------------
@@ -635,7 +635,7 @@ void Worker::stampTurnAuthor()
     if (author.isEmpty() && _parentWorker)
         author = _parentWorker->shortName();
     if (author.isEmpty())
-        author = tr("Пользователь");
+        author = tr("User");
     _session->agent()->setTurnAuthor(author);
 }
 
@@ -1182,9 +1182,9 @@ bool Worker::requestSubtreeBudgetGrant(int grantBatches, qint64 grantMs)
     const int usedMin = int(subtreeElapsedMs() / 60000);
     const int limitMin = int(subtreeMsLimit() / 60000);
     const QString text = tr(
-        "Бюджет поддерева исчерпан.\n"
-        "Tool-пакеты: %1 / %2. Время: ≈%3 / %4 мин.\n"
-        "Сбросить лимиты (+%5 пакетов, +%6 мин) и продолжить создание детей?")
+        "Subtree budget exhausted.\n"
+        "Tool batches: %1 / %2. Time: ≈%3 / %4 min.\n"
+        "Reset the limits (+%5 batches, +%6 min) and continue creating children?")
                              .arg(usedBatches)
                              .arg(limitBatches)
                              .arg(usedMin)
@@ -1381,7 +1381,7 @@ void Worker::beginUserStop()
     _pendingAuthors.clear();
     _delegatedThisBatch.clear();
     if (_session && _session->agent())
-        _session->agent()->abort(tr("воркер остановлен"));
+        _session->agent()->abort(tr("worker stopped"));
     _permissionLoopActive = false;
     _consoleInputSent = false;
     _consoleInputLoopActive = false;
@@ -1427,7 +1427,7 @@ void Worker::forceReportToParent()
     if (isRoot())
         return;
     if (_session && _session->agent())
-        _session->agent()->abort(tr("воркер остановлен, работа прекращена"));
+        _session->agent()->abort(tr("worker stopped, work ended"));
     _userStopped = true;
     _skipIdleComplete = true;
     _pendingFollowUps.clear();
@@ -1623,7 +1623,7 @@ void Worker::complete(QString result, bool ok)
                 title = QString::fromUtf8("родителю «%1»").arg(parentTitle);
         }
         _session->agent()->postNotice(
-            tr("Отчёт отправлен %1: %2 символов.").arg(title).arg(text.size()));
+            tr("Report sent to %1: %2 characters.").arg(title).arg(text.size()));
     }
     WorkerManager *manager = qobject_cast<WorkerManager *>(parent());
     if (manager)
@@ -2709,8 +2709,8 @@ void Worker::sltCheckIdleWithoutReport(bool busy)
         return;
     // The child ended its turn without complete_task: the parent stays without a report.
     _session->agent()->askContinueOrFinish(
-        tr("Дочерний воркер закончил ход и не отдал отчёт родителю "
-           "(complete_task не вызывался).\nПродолжить работу или завершить задачу?"));
+        tr("The child worker ended its turn and did not send a report to the parent "
+           "(complete_task was not called).\nContinue working or finish the task?"));
 }
 
 //----------------------------------------------
@@ -2723,9 +2723,9 @@ void Worker::sltAskUserWhatToDo()
         return;
     QString reason;
     if (_state == WorkerStateWaitingApproval)
-        reason = tr("Воркер ждёт вашего подтверждения на вызов функции.");
+        reason = tr("The worker is waiting for your approval to call a function.");
     else if (_state == WorkerStateWaitingContinuation)
-        reason = tr("Воркер ждёт решения: продолжить после ошибки.");
+        reason = tr("The worker is waiting for a decision: continue after the error.");
     else if (_state == WorkerStateWaitingChildren)
     {
         bool working = false;
@@ -2743,14 +2743,14 @@ void Worker::sltAskUserWhatToDo()
             _attentionAsked = false;
             return;
         }
-        reason = tr("Воркер ждёт отчётов от дочерних воркеров, а они не работают.");
+        reason = tr("The worker is waiting for reports from child workers, but they are not working.");
     }
     else
         return;
     _attentionAsked = true;
     _session->agent()->askContinueOrFinish(
         reason + QString::fromUtf8("\n")
-        + tr("Продолжить работу или завершить задачу?"));
+        + tr("Continue working or finish the task?"));
 }
 
 //----------------------------------------------

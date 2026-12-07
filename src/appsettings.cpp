@@ -3161,7 +3161,7 @@ QString AppSettings::addWorkerPreset(SettingsKind kind, WorkerPreset preset, QSt
     if (preset.profileId.trimmed().isEmpty())
     {
         if (error)
-            *error = tr("Не выбран профиль модели.");
+            *error = tr("No model profile selected.");
         return QString();
     }
     syncPresetTaskKind(&preset);
@@ -3201,7 +3201,7 @@ void AppSettings::updateWorkerPreset(SettingsKind kind, const WorkerPreset &pres
     if (index < 0)
     {
         if (error)
-            *error = tr("Пресет не найден.");
+            *error = tr("Preset not found.");
         return;
     }
     WorkerPreset next = preset;

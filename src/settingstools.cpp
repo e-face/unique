@@ -67,8 +67,8 @@ static bool resolveScope(const QJsonObject &args, SettingsKind *kind, QString *e
 
 static QString scopeTitle(SettingsKind kind)
 {
-    return kind == SettingsKindProject ? QObject::tr("настройки проекта")
-                                       : QObject::tr("настройки программы");
+    return kind == SettingsKindProject ? QObject::tr("project settings")
+                                       : QObject::tr("program settings");
 }
 
 //----------------------------------------------
@@ -303,20 +303,20 @@ QString ReadSettingsTool::invoke(QString argumentsJson, bool *ok)
 
     QString sectionTitle;
     if (section == QString::fromUtf8("general"))
-        sectionTitle = QObject::tr("лимиты и контроль действий");
+        sectionTitle = QObject::tr("limits and action control");
     else if (section == QString::fromUtf8("profiles"))
-        sectionTitle = QObject::tr("профили моделей (без ключей API)");
+        sectionTitle = QObject::tr("model profiles (without API keys)");
     else if (section == QString::fromUtf8("presets"))
-        sectionTitle = QObject::tr("пресеты воркеров");
+        sectionTitle = QObject::tr("worker presets");
     else if (section == QString::fromUtf8("mcp"))
-        sectionTitle = QObject::tr("серверы MCP");
+        sectionTitle = QObject::tr("MCP servers");
     else
-        sectionTitle = QObject::tr("все разделы (ключи API не раскрываются)");
+        sectionTitle = QObject::tr("all sections (API keys are not revealed)");
 
-    QString action = QObject::tr("Прочитать %1: %2").arg(scopeTitle(kind), sectionTitle);
+    QString action = QObject::tr("Read %1: %2").arg(scopeTitle(kind), sectionTitle);
     const QString reason = args.value(QString::fromUtf8("reason")).toString().trimmed();
     if (!reason.isEmpty())
-        action += QObject::tr("\nЗачем: %1").arg(reason);
+        action += QObject::tr("\nWhy: %1").arg(reason);
 
     const QString decision = _owner->askPermission(action, false);
     if (!decision.startsWith(QString::fromUtf8("approved")))
@@ -459,31 +459,31 @@ static QString describeProfileFields(const LlmProfile &p, const QStringList &fie
     foreach (const QString &f, fields)
     {
         if (f == QString::fromUtf8("name"))
-            parts << QObject::tr("имя=%1").arg(p.name);
+            parts << QObject::tr("name=%1").arg(p.name);
         else if (f == QString::fromUtf8("base_url"))
-            parts << QObject::tr("адрес API=%1").arg(p.baseUrl);
+            parts << QObject::tr("API address=%1").arg(p.baseUrl);
         else if (f == QString::fromUtf8("model"))
-            parts << QObject::tr("модель=%1").arg(p.model);
+            parts << QObject::tr("model=%1").arg(p.model);
         else if (f == QString::fromUtf8("modality"))
-            parts << QObject::tr("класс задач=%1").arg(workerTaskKindToString(p.modality));
+            parts << QObject::tr("task class=%1").arg(workerTaskKindToString(p.modality));
         else if (f == QString::fromUtf8("purpose"))
-            parts << QObject::tr("назначение=%1").arg(p.purpose);
+            parts << QObject::tr("purpose=%1").arg(p.purpose);
         else if (f == QString::fromUtf8("balance_url"))
-            parts << QObject::tr("URL баланса=%1").arg(p.balanceUrl);
+            parts << QObject::tr("balance URL=%1").arg(p.balanceUrl);
         else if (f == QString::fromUtf8("balance_json_path"))
-            parts << QObject::tr("JSON путь баланса=%1").arg(p.balanceJsonPath);
+            parts << QObject::tr("balance JSON path=%1").arg(p.balanceJsonPath);
         else if (f == QString::fromUtf8("request_path"))
-            parts << QObject::tr("путь запроса=%1").arg(p.requestPath);
+            parts << QObject::tr("request path=%1").arg(p.requestPath);
         else if (f == QString::fromUtf8("task_path"))
-            parts << QObject::tr("путь статуса задачи=%1").arg(p.taskPath);
+            parts << QObject::tr("task status path=%1").arg(p.taskPath);
         else if (f == QString::fromUtf8("catalog_url"))
-            parts << QObject::tr("каталог моделей=%1").arg(p.catalogUrl);
+            parts << QObject::tr("model catalog=%1").arg(p.catalogUrl);
         else if (f == QString::fromUtf8("extra_body"))
-            parts << QObject::tr("доп. поля запроса=%1").arg(p.extraBody);
+            parts << QObject::tr("extra request fields=%1").arg(p.extraBody);
         else if (f == QString::fromUtf8("max_tool_iterations"))
-            parts << QObject::tr("лимит вызовов функций=%1").arg(p.maxToolIterations);
+            parts << QObject::tr("function call limit=%1").arg(p.maxToolIterations);
         else if (f == QString::fromUtf8("context_cap"))
-            parts << QObject::tr("потолок контекста=%1").arg(p.contextCap);
+            parts << QObject::tr("context cap=%1").arg(p.contextCap);
     }
     return parts.join(QString::fromUtf8("; "));
 }
@@ -493,31 +493,31 @@ static QString describeProfileFields(const LlmProfile &p, const QStringList &fie
 static QString profileFieldLabel(const QString &field)
 {
     if (field == QString::fromUtf8("name"))
-        return QObject::tr("имя");
+        return QObject::tr("name");
     if (field == QString::fromUtf8("base_url"))
-        return QObject::tr("адрес API");
+        return QObject::tr("API address");
     if (field == QString::fromUtf8("model"))
-        return QObject::tr("модель");
+        return QObject::tr("model");
     if (field == QString::fromUtf8("modality"))
-        return QObject::tr("класс задач");
+        return QObject::tr("task class");
     if (field == QString::fromUtf8("purpose"))
-        return QObject::tr("назначение");
+        return QObject::tr("purpose");
     if (field == QString::fromUtf8("balance_url"))
-        return QObject::tr("URL баланса");
+        return QObject::tr("balance URL");
     if (field == QString::fromUtf8("balance_json_path"))
-        return QObject::tr("JSON путь баланса");
+        return QObject::tr("balance JSON path");
     if (field == QString::fromUtf8("request_path"))
-        return QObject::tr("путь запроса");
+        return QObject::tr("request path");
     if (field == QString::fromUtf8("task_path"))
-        return QObject::tr("путь статуса задачи");
+        return QObject::tr("task status path");
     if (field == QString::fromUtf8("catalog_url"))
-        return QObject::tr("каталог моделей");
+        return QObject::tr("model catalog");
     if (field == QString::fromUtf8("extra_body"))
-        return QObject::tr("доп. поля запроса");
+        return QObject::tr("extra request fields");
     if (field == QString::fromUtf8("max_tool_iterations"))
-        return QObject::tr("лимит вызовов функций");
+        return QObject::tr("function call limit");
     if (field == QString::fromUtf8("context_cap"))
-        return QObject::tr("потолок контекста");
+        return QObject::tr("context cap");
     return field;
 }
 
@@ -559,7 +559,7 @@ static QString profileFieldText(const LlmProfile &p, const QString &field)
 static QString shownProfileValue(const QString &value)
 {
     if (value.trimmed().isEmpty())
-        return QObject::tr("(пусто)");
+        return QObject::tr("(empty)");
     return value;
 }
 
@@ -746,7 +746,7 @@ static bool collectProfileChanges(const QJsonObject &profiles, QList<SettingsCha
         SettingsChange change;
         change.kind = SettingsChange::ProfileAdd;
         change.profile = p;
-        change.text = QObject::tr("Добавить профиль модели: %1 (ключ API останется пустым)")
+        change.text = QObject::tr("Add model profile: %1 (API key stays empty)")
                           .arg(describeProfileFields(p, touched));
         out->append(change);
     }
@@ -776,7 +776,7 @@ static bool collectProfileChanges(const QJsonObject &profiles, QList<SettingsCha
         change.kind = SettingsChange::ProfileUpdate;
         change.profile = p;
         const QString profileName = before.name.isEmpty() ? before.id : before.name;
-        change.text = QObject::tr("Изменить профиль модели «%1»: %2")
+        change.text = QObject::tr("Change model profile \"%1\": %2")
                           .arg(profileName, QString::fromUtf8("\n") + diff);
         out->append(change);
     }
@@ -795,7 +795,7 @@ static bool collectProfileChanges(const QJsonObject &profiles, QList<SettingsCha
         SettingsChange change;
         change.kind = SettingsChange::ProfileRemove;
         change.id = id;
-        change.text = QObject::tr("Удалить профиль модели «%1» (%2) и пресеты на нём")
+        change.text = QObject::tr("Delete model profile \"%1\" (%2) and presets on it")
                           .arg(p.name, p.model);
         out->append(change);
     }
@@ -843,8 +843,8 @@ static QString presetTitle(const WorkerPreset &preset)
     const LlmProfile profile = AppSettings::instance()->profileById(preset.profileId);
     return QString::fromUtf8("%1 / %2")
         .arg(workerTypeToString(preset.type) == QString::fromUtf8("tool")
-                 ? QObject::tr("инструмент")
-                 : QObject::tr("исполнитель"),
+                 ? QObject::tr("tool")
+                 : QObject::tr("executor"),
              profile.name.isEmpty() ? preset.profileId : profile.name);
 }
 
@@ -871,7 +871,7 @@ static bool collectPresetChanges(SettingsKind kind, const QJsonObject &presets,
         SettingsChange change;
         change.kind = SettingsChange::PresetAdd;
         change.preset = preset;
-        change.text = QObject::tr("Добавить пресет воркера: %1").arg(presetTitle(preset));
+        change.text = QObject::tr("Add worker preset: %1").arg(presetTitle(preset));
         out->append(change);
     }
 
@@ -897,7 +897,7 @@ static bool collectPresetChanges(SettingsKind kind, const QJsonObject &presets,
         SettingsChange change;
         change.kind = SettingsChange::PresetUpdate;
         change.preset = preset;
-        change.text = QObject::tr("Изменить пресет воркера %1 → %2")
+        change.text = QObject::tr("Change worker preset %1 → %2")
                           .arg(before, presetTitle(preset));
         out->append(change);
     }
@@ -917,7 +917,7 @@ static bool collectPresetChanges(SettingsKind kind, const QJsonObject &presets,
         SettingsChange change;
         change.kind = SettingsChange::PresetRemove;
         change.id = id;
-        change.text = QObject::tr("Удалить пресет воркера %1").arg(presetTitle(preset));
+        change.text = QObject::tr("Delete worker preset %1").arg(presetTitle(preset));
         out->append(change);
     }
     return true;
@@ -938,11 +938,11 @@ static bool collectGeneralChanges(SettingsKind kind, const QJsonObject &general,
     };
     const IntField ints[] = {
         { "max_worker_depth", "maxWorkerDepth",
-          QT_TR_NOOP("глубина дерева воркеров"), s->maxWorkerDepth(kind) },
+          QT_TR_NOOP("worker tree depth"), s->maxWorkerDepth(kind) },
         { "max_concurrent_workers", "maxConcurrentWorkers",
-          QT_TR_NOOP("одновременных воркеров"), s->maxConcurrentWorkers(kind) },
+          QT_TR_NOOP("concurrent workers"), s->maxConcurrentWorkers(kind) },
         { "llm_timeout_sec", "llmTimeoutSec",
-          QT_TR_NOOP("таймаут запроса к модели, с"), s->llmTimeoutSec(kind) },
+          QT_TR_NOOP("model request timeout, s"), s->llmTimeoutSec(kind) },
     };
     for (size_t i = 0; i < sizeof(ints) / sizeof(ints[0]); ++i)
     {
@@ -975,11 +975,11 @@ static bool collectGeneralChanges(SettingsKind kind, const QJsonObject &general,
     };
     const BoolField bools[] = {
         { "shell_control", "shellControl",
-          QT_TR_NOOP("подтверждать команды shell"), s->shellControlEnabled(kind) },
+          QT_TR_NOOP("confirm shell commands"), s->shellControlEnabled(kind) },
         { "outside_files_control", "outsideFilesControl",
-          QT_TR_NOOP("подтверждать файлы вне проекта"), s->outsideFilesControlEnabled(kind) },
+          QT_TR_NOOP("confirm files outside the project"), s->outsideFilesControlEnabled(kind) },
         { "system_settings_control", "systemSettingsControl",
-          QT_TR_NOOP("подтверждать системные настройки"),
+          QT_TR_NOOP("confirm system settings"),
           s->systemSettingsControlEnabled(kind) },
     };
     for (size_t i = 0; i < sizeof(bools) / sizeof(bools[0]); ++i)
@@ -1000,8 +1000,8 @@ static bool collectGeneralChanges(SettingsKind kind, const QJsonObject &general,
         change.boolValue = v.toBool();
         change.text = QObject::tr("%1: %2 → %3")
                           .arg(QObject::tr(bools[i].title),
-                               bools[i].current ? QObject::tr("да") : QObject::tr("нет"),
-                               change.boolValue ? QObject::tr("да") : QObject::tr("нет"));
+                               bools[i].current ? QObject::tr("yes") : QObject::tr("no"),
+                               change.boolValue ? QObject::tr("yes") : QObject::tr("no"));
         out->append(change);
     }
 
@@ -1022,7 +1022,7 @@ static bool collectGeneralChanges(SettingsKind kind, const QJsonObject &general,
         change.kind = SettingsChange::General;
         change.id = QString::fromUtf8("root_worker_preset_id");
         change.listValue << id;
-        change.text = QObject::tr("Корневой пресет: %1").arg(presetTitle(preset));
+        change.text = QObject::tr("Root preset: %1").arg(presetTitle(preset));
         out->append(change);
     }
 
@@ -1045,7 +1045,7 @@ static bool collectGeneralChanges(SettingsKind kind, const QJsonObject &general,
             }
             if (!change.listValue.isEmpty())
             {
-                change.text = QObject::tr("Разрешить без подтверждения команды: %1")
+                change.text = QObject::tr("Allow without confirmation commands: %1")
                                   .arg(change.listValue.join(QString::fromUtf8(", ")));
                 out->append(change);
             }
@@ -1063,7 +1063,7 @@ static bool collectGeneralChanges(SettingsKind kind, const QJsonObject &general,
             }
             if (!change.listValue.isEmpty())
             {
-                change.text = QObject::tr("Снова требовать подтверждение для команд: %1")
+                change.text = QObject::tr("Require confirmation again for commands: %1")
                                   .arg(change.listValue.join(QString::fromUtf8(", ")));
                 out->append(change);
             }
@@ -1085,11 +1085,11 @@ static QString mcpBrief(const McpServerConfig &server)
         parts << QString::fromUtf8("stdio %1").arg(command);
     }
     if (!server.environment.trimmed().isEmpty())
-        parts << QObject::tr("среда задана");
+        parts << QObject::tr("environment set");
     if (!server.headers.trimmed().isEmpty())
-        parts << QObject::tr("заголовки заданы");
+        parts << QObject::tr("headers set");
     if (!server.enabled)
-        parts << QObject::tr("выключен");
+        parts << QObject::tr("disabled");
     return parts.join(QString::fromUtf8(", "));
 }
 
@@ -1202,7 +1202,7 @@ static bool collectMcpChanges(const QJsonObject &mcp, QList<SettingsChange> *out
         change.mcp.enabled = true;
         if (!fillMcpServer(add.at(i).toObject(), &change.mcp, error))
             return false;
-        change.text = QObject::tr("Добавить сервер MCP «%1»: %2")
+        change.text = QObject::tr("Add MCP server \"%1\": %2")
                           .arg(change.mcp.name, mcpBrief(change.mcp));
         out->append(change);
     }
@@ -1230,7 +1230,7 @@ static bool collectMcpChanges(const QJsonObject &mcp, QList<SettingsChange> *out
         SettingsChange change;
         change.kind = SettingsChange::McpUpdate;
         change.mcp = existing;
-        change.text = QObject::tr("Изменить сервер MCP «%1»: %2")
+        change.text = QObject::tr("Change MCP server \"%1\": %2")
                           .arg(change.mcp.name, mcpBrief(change.mcp));
         out->append(change);
     }
@@ -1249,7 +1249,7 @@ static bool collectMcpChanges(const QJsonObject &mcp, QList<SettingsChange> *out
         SettingsChange change;
         change.kind = SettingsChange::McpRemove;
         change.id = id;
-        change.text = QObject::tr("Удалить сервер MCP «%1»").arg(existing.name);
+        change.text = QObject::tr("Delete MCP server \"%1\"").arg(existing.name);
         out->append(change);
     }
     return true;
@@ -1536,12 +1536,12 @@ QString EditSettingsTool::invoke(QString argumentsJson, bool *ok)
         return QString::fromUtf8("No recognized changes in the request.");
     }
 
-    QString action = QObject::tr("Изменить %1:").arg(scopeTitle(kind));
+    QString action = QObject::tr("Change %1:").arg(scopeTitle(kind));
     foreach (const SettingsChange &change, planned)
         action += QString::fromUtf8("\n• ") + change.text;
     const QString reason = args.value(QString::fromUtf8("reason")).toString().trimmed();
     if (!reason.isEmpty())
-        action += QObject::tr("\nЗачем: %1").arg(reason);
+        action += QObject::tr("\nWhy: %1").arg(reason);
 
     const QString decision = _owner->askPermission(action, false, QString(), true);
     if (!decision.startsWith(QString::fromUtf8("approved")))

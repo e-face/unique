@@ -469,48 +469,48 @@ void ComposerInput::retranslateUi()
 {
     // The placeholder is set by MainWindow::updateComposerState() from the session state.
     if (_plusButton)
-        _plusButton->setToolTip(tr("Прикрепить файл"));
+        _plusButton->setToolTip(tr("Attach file"));
     if (_schemaButton)
     {
-        _schemaButton->setText(tr("Создать схему"));
-        _schemaButton->setToolTip(tr("Собрать обязательную схему команды и вставить её в начало запроса"));
+        _schemaButton->setText(tr("Create schema"));
+        _schemaButton->setToolTip(tr("Build the required command schema and insert it at the start of the request"));
     }
     if (_vcsBranch)
-        _vcsBranch->setToolTip(tr("Текущая ветка"));
+        _vcsBranch->setToolTip(tr("Current branch"));
     if (_vcsActions)
     {
         _vcsActions->blockSignals(true);
         _vcsActions->clear();
-        _vcsActions->addItem(tr("Действия"), QString());
-        _vcsActions->addItem(tr("Зафиксировать…"), QString::fromUtf8("commit"));
-        _vcsActions->addItem(tr("Отправить"), QString::fromUtf8("push"));
-        _vcsActions->addItem(tr("Получить"), QString::fromUtf8("pull"));
-        _vcsActions->addItem(tr("Создать ветку…"), QString::fromUtf8("new_branch"));
-        _vcsActions->addItem(tr("Переключить ветку…"), QString::fromUtf8("switch_branch"));
+        _vcsActions->addItem(tr("Actions"), QString());
+        _vcsActions->addItem(tr("Commit…"), QString::fromUtf8("commit"));
+        _vcsActions->addItem(tr("Push"), QString::fromUtf8("push"));
+        _vcsActions->addItem(tr("Pull"), QString::fromUtf8("pull"));
+        _vcsActions->addItem(tr("Create branch…"), QString::fromUtf8("new_branch"));
+        _vcsActions->addItem(tr("Switch branch…"), QString::fromUtf8("switch_branch"));
         _vcsActions->setCurrentIndex(0);
         _vcsActions->blockSignals(false);
-        _vcsActions->setToolTip(tr("Действия с репозиторием"));
+        _vcsActions->setToolTip(tr("Repository actions"));
     }
     if (_autoApproveBox)
     {
-        _autoApproveBox->setText(tr("Автоподтверждение"));
-        _autoApproveBox->setToolTip(tr("Одобрять запросы подтверждения от моделей без вопроса"));
+        _autoApproveBox->setText(tr("Auto-approve"));
+        _autoApproveBox->setToolTip(tr("Approve confirmation requests from models without asking"));
     }
     if (_reasoningBox)
     {
-        _reasoningBox->setText(tr("Рассуждение"));
-        _reasoningBox->setToolTip(tr("Модель сначала рассуждает, потом отвечает. У Grok 4.5 и новее рассуждение нельзя выключить: снятая галочка ставит наименьшую глубину."));
+        _reasoningBox->setText(tr("Reasoning"));
+        _reasoningBox->setToolTip(tr("The model reasons first, then answers. On Grok 4.5 and newer, reasoning cannot be turned off: unchecking sets the lowest depth."));
     }
     if (_stopButton)
     {
-        _stopButton->setText(tr("Стоп"));
-        _stopButton->setToolTip(tr("Остановить работу во всех чатах"));
+        _stopButton->setText(tr("Stop"));
+        _stopButton->setToolTip(tr("Stop work in all chats"));
     }
     if (_sendButton)
     {
         // The arrow is visual; the accessible name is the localized Send.
-        _sendButton->setToolTip(tr("Отправить"));
-        _sendButton->setAccessibleName(tr("Отправить"));
+        _sendButton->setToolTip(tr("Send"));
+        _sendButton->setAccessibleName(tr("Send"));
     }
     updateMicAppearance();
     if (_capsHint)
@@ -599,7 +599,7 @@ void ComposerInput::setVersionControl(bool visible, QString branch, bool enabled
             shown = QString::fromUtf8("HEAD");
         const QFontMetrics metrics(_vcsBranch->font());
         _vcsBranch->setText(metrics.elidedText(shown, Qt::ElideMiddle, 160));
-        _vcsBranch->setToolTip(tr("Текущая ветка") + QLatin1Char('\n') + shown);
+        _vcsBranch->setToolTip(tr("Current branch") + QLatin1Char('\n') + shown);
         _vcsBranch->setVisible(visible);
     }
     if (_vcsActions)
@@ -927,7 +927,7 @@ bool ComposerInput::handlePasteMime(const QMimeData *mime)
     {
         if (hasImage)
         {
-            emit pasteHint(tr("Не удалось сохранить вложение из буфера."), true);
+            emit pasteHint(tr("Failed to save the clipboard attachment."), true);
             return true;
         }
         return false;
@@ -940,11 +940,11 @@ bool ComposerInput::handlePasteMime(const QMimeData *mime)
         temps.append(textPath);
     emit filesDropped(temps);
     if (!imagePath.isEmpty() && !textPath.isEmpty())
-        emit pasteHint(tr("Снимок и длинный текст прикреплены файлами."), false);
+        emit pasteHint(tr("The screenshot and the long text were attached as files."), false);
     else if (!imagePath.isEmpty())
-        emit pasteHint(tr("Снимок из буфера прикреплён."), false);
+        emit pasteHint(tr("The clipboard screenshot was attached."), false);
     else
-        emit pasteHint(tr("Длинный текст прикреплён файлом."), false);
+        emit pasteHint(tr("The long text was attached as a file."), false);
     foreach (const QString &path, temps)
         QFile::remove(path);
 
@@ -1178,8 +1178,8 @@ void ComposerInput::updateMicAppearance()
     _micButton->setProperty("listening", listening);
     const QColor color(listening ? _micLiveColor : _micIdleColor);
     _micButton->setIcon(microphoneIcon(color));
-    _micButton->setToolTip(listening ? tr("Остановить голосовой ввод") : tr("Голосовой ввод"));
-    _micButton->setAccessibleName(tr("Голосовой ввод"));
+    _micButton->setToolTip(listening ? tr("Stop voice input") : tr("Voice input"));
+    _micButton->setAccessibleName(tr("Voice input"));
     _micButton->style()->unpolish(_micButton);
     _micButton->style()->polish(_micButton);
 }
@@ -1209,7 +1209,7 @@ void ComposerInput::sltMicClicked()
     {
         updateMicAppearance();
         if (!error.isEmpty())
-            QMessageBox::warning(this, tr("Голосовой ввод"), error);
+            QMessageBox::warning(this, tr("Voice input"), error);
         return;
     }
     updateMicAppearance();
@@ -1230,7 +1230,7 @@ void ComposerInput::sltSpeechFailed(QString message)
 {
     updateMicAppearance();
     if (!message.isEmpty())
-        QMessageBox::warning(this, tr("Голосовой ввод"), message);
+        QMessageBox::warning(this, tr("Voice input"), message);
 }
 
 //----------------------------------------------

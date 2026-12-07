@@ -11,15 +11,15 @@
 QString UsageStatsWidget::roleTitle(const QString &role) const
 {
     if (role == QString::fromUtf8("root"))
-        return tr("Исполнитель");
+        return tr("Executor");
     if (role == QString::fromUtf8("manager")
         || role == QString::fromUtf8("executor")
         || role == QString::fromUtf8("tester"))
-        return tr("Исполнители");
+        return tr("Executors");
     if (role == QString::fromUtf8("tool"))
-        return tr("Инструменты");
+        return tr("Tools");
     if (role == QString::fromUtf8("other"))
-        return tr("Прочее");
+        return tr("Other");
     return role;
 }
 
@@ -159,10 +159,10 @@ void UsageStatsWidget::paintEvent(QPaintEvent *event)
                                 ? (100.0 * _stats.cachedPromptTokens / _stats.promptTokens)
                                 : 0.0;
     const Kpi kpis[4] = {
-        { tr("Запросы"), formatCount(_stats.requestCount), promptC },
+        { tr("Requests"), formatCount(_stats.requestCount), promptC },
         { tr("Prompt"), formatCount(_stats.promptTokens), promptC },
         { tr("Completion"), formatCount(_stats.completionTokens), complC },
-        { tr("Всего"), formatCount(_stats.totalTokens),
+        { tr("Total"), formatCount(_stats.totalTokens),
           QColor(QString::fromUtf8(light ? "#7c3aed" : "#c586c0")) }
     };
     for (int i = 0; i < 4; ++i)
@@ -195,7 +195,7 @@ void UsageStatsWidget::paintEvent(QPaintEvent *event)
     p.setFont(font());
     p.setPen(muted);
     p.drawText(QRect(pad, y, w - pad * 2, 18), Qt::AlignLeft | Qt::AlignVCenter,
-               tr("Состав токенов"));
+               tr("Token mix"));
     y += 22;
 
     const qint64 mixTotal = qMax(qint64(1), _stats.promptTokens + _stats.completionTokens);
@@ -240,7 +240,7 @@ void UsageStatsWidget::paintEvent(QPaintEvent *event)
     p.setFont(small);
     p.setPen(muted);
     p.drawText(QRect(pad, y, barW, 16), Qt::AlignLeft | Qt::AlignVCenter,
-               tr("prompt %1  ·  completion %2  ·  кеш префикса %3%")
+               tr("prompt %1  ·  completion %2  ·  prefix cache %3%")
                    .arg(formatCount(_stats.promptTokens))
                    .arg(formatCount(_stats.completionTokens))
                    .arg(cachePct, 0, 'f', 1));
@@ -250,7 +250,7 @@ void UsageStatsWidget::paintEvent(QPaintEvent *event)
     p.setFont(font());
     p.setPen(muted);
     p.drawText(QRect(pad, y, w - pad * 2, 18), Qt::AlignLeft | Qt::AlignVCenter,
-               tr("По ролям"));
+               tr("By role"));
     y += 22;
 
     qint64 maxRoleTokens = 1;
@@ -266,7 +266,7 @@ void UsageStatsWidget::paintEvent(QPaintEvent *event)
     {
         p.setPen(muted);
         p.drawText(QRect(pad, y, w - pad * 2, 20), Qt::AlignLeft | Qt::AlignVCenter,
-                   tr("Пока нет данных"));
+                   tr("No data yet"));
         y += 24;
     }
     else

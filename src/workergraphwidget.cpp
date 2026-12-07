@@ -58,18 +58,18 @@ static QString profileLabel(Worker *worker)
 QString WorkerGraphWidget::typeLabelFor(Worker *worker)
 {
     if (!worker)
-        return WorkerGraphWidget::tr("Воркер");
+        return WorkerGraphWidget::tr("Worker");
     QString role;
     if (worker->isTool())
-        role = WorkerGraphWidget::tr("Инструмент");
+        role = WorkerGraphWidget::tr("Tool");
     else if (worker->isCheckOnly())
-        role = WorkerGraphWidget::tr("Проверка");
+        role = WorkerGraphWidget::tr("Check");
     else
-        role = WorkerGraphWidget::tr("Исполнитель");
+        role = WorkerGraphWidget::tr("Executor");
     if (worker->isGroupInterlocutor())
-        role += WorkerGraphWidget::tr(" · собеседник");
+        role += WorkerGraphWidget::tr(" · interlocutor");
     else if (worker->isGroupChief())
-        role += WorkerGraphWidget::tr(" · группа");
+        role += WorkerGraphWidget::tr(" · group");
     if (!worker->personName().isEmpty())
         return worker->personName() + WorkerGraphWidget::tr(" · ") + role;
     return role;
@@ -82,22 +82,22 @@ QString WorkerGraphWidget::stateLabelFor(WorkerState state)
     switch (state)
     {
     case WorkerStateRunning:
-        return WorkerGraphWidget::tr("выполняется");
+        return WorkerGraphWidget::tr("running");
     case WorkerStateWaitingApproval:
-        return WorkerGraphWidget::tr("ждёт разрешения");
+        return WorkerGraphWidget::tr("waiting for approval");
     case WorkerStateWaitingChildren:
-        return WorkerGraphWidget::tr("ждёт детей");
+        return WorkerGraphWidget::tr("waiting for children");
     case WorkerStateWaitingContinuation:
-        return WorkerGraphWidget::tr("ждёт продолжения");
+        return WorkerGraphWidget::tr("waiting to continue");
     case WorkerStateCompleted:
-        return WorkerGraphWidget::tr("завершён");
+        return WorkerGraphWidget::tr("completed");
     case WorkerStateFailed:
-        return WorkerGraphWidget::tr("ошибка");
+        return WorkerGraphWidget::tr("error");
     case WorkerStateQueued:
-        return WorkerGraphWidget::tr("в очереди");
+        return WorkerGraphWidget::tr("queued");
     case WorkerStateIdle:
     default:
-        return WorkerGraphWidget::tr("ожидает");
+        return WorkerGraphWidget::tr("idle");
     }
 }
 
@@ -144,7 +144,7 @@ WorkerGraphWidget::WorkerGraphWidget(QWidget *parent)
     setResizeAnchor(QGraphicsView::AnchorViewCenter);
     setMinimumSize(280, 220);
     setFocusPolicy(Qt::StrongFocus);
-    setToolTip(tr("Колёсико мыши — масштаб, перетаскивание — сдвиг, 0 — сброс"));
+    setToolTip(tr("Mouse wheel — zoom, drag — pan, 0 — reset"));
     setFrameShape(QFrame::NoFrame);
     setViewportUpdateMode(QGraphicsView::FullViewportUpdate);
     applyTheme();
@@ -282,7 +282,7 @@ qreal WorkerGraphWidget::layoutTools(qreal left, qreal top)
     QGraphicsLineItem *line = _scene->addLine(left, top - 10, left, bottom, separator);
     line->setZValue(0);
 
-    QGraphicsTextItem *header = _scene->addText(tr("Инструменты"));
+    QGraphicsTextItem *header = _scene->addText(tr("Tools"));
     QFont bold = font();
     bold.setBold(true);
     header->setFont(bold);
@@ -361,15 +361,15 @@ void WorkerGraphWidget::addNode(Worker *worker, qreal x, qreal y)
 
     QString caption;
     if (worker->isTool())
-        caption = tr("Инструмент");
+        caption = tr("Tool");
     else if (worker->isCheckOnly())
-        caption = tr("Проверка");
+        caption = tr("Check");
     else
-        caption = tr("Исполнитель");
+        caption = tr("Executor");
     if (worker->isGroupInterlocutor())
-        caption += tr(" · собеседник");
+        caption += tr(" · interlocutor");
     else if (worker->isGroupChief())
-        caption += tr(" · группа");
+        caption += tr(" · group");
 
     QString title = worker->personName().trimmed();
     if (worker->isTool())
@@ -384,17 +384,17 @@ void WorkerGraphWidget::addNode(Worker *worker, qreal x, qreal y)
     const QString profileName = profileLabel(worker);
     QStringList extra;
     if (!profileName.isEmpty())
-        extra << tr("модель: %1").arg(profileName);
+        extra << tr("model: %1").arg(profileName);
 
     QString purpose;
     QString tip;
     if (worker->isTool())
     {
         const bool busy = _manager && _manager->toolBusy(worker);
-        purpose = busy ? tr("занят") : tr("свободен");
+        purpose = busy ? tr("busy") : tr("free");
         const int queued = _manager ? _manager->toolQueueLength(worker) : 0;
         if (queued > 0)
-            purpose += tr(", в очереди: %1").arg(queued);
+            purpose += tr(", queued: %1").arg(queued);
         const QString toolPurpose = worker->toolPurpose().simplified();
         if (!toolPurpose.isEmpty())
             extra << toolPurpose;
@@ -411,7 +411,7 @@ void WorkerGraphWidget::addNode(Worker *worker, qreal x, qreal y)
         {
             if (!tip.isEmpty())
                 tip += QString::fromUtf8("\n");
-            tip += tr("Профиль: %1").arg(profileName);
+            tip += tr("Profile: %1").arg(profileName);
         }
     }
 
@@ -421,7 +421,7 @@ void WorkerGraphWidget::addNode(Worker *worker, qreal x, qreal y)
         QStringList names;
         foreach (Worker *child, waiting)
             names.append(typeLabelFor(child));
-        extra << tr("ждёт: %1").arg(names.join(tr(", ")));
+        extra << tr("waiting for: %1").arg(names.join(tr(", ")));
     }
 
     SchemaNodeItem *node = new SchemaNodeItem(worker->isRoot());
@@ -541,7 +541,7 @@ void WorkerGraphWidget::contextMenuEvent(QContextMenuEvent *event)
     }
 
     QMenu menu(this);
-    QMenu *profileMenu = menu.addMenu(tr("Профиль модели"));
+    QMenu *profileMenu = menu.addMenu(tr("Model profile"));
     QString currentProfileId = worker->llmProfileId().trimmed();
     if (currentProfileId.isEmpty())
         currentProfileId = AppSettings::instance()->profileForWorkerType(worker->type()).id;
@@ -550,7 +550,7 @@ void WorkerGraphWidget::contextMenuEvent(QContextMenuEvent *event)
     const QList<LlmProfile> profiles = AppSettings::instance()->profiles();
     if (profiles.isEmpty())
     {
-        QAction *empty = profileMenu->addAction(tr("(нет профилей в настройках)"));
+        QAction *empty = profileMenu->addAction(tr("(no profiles in settings)"));
         empty->setEnabled(false);
     }
     else
@@ -574,15 +574,15 @@ void WorkerGraphWidget::contextMenuEvent(QContextMenuEvent *event)
     }
 
     menu.addSeparator();
-    QAction *stopAction = menu.addAction(tr("Прервать воркер"));
+    QAction *stopAction = menu.addAction(tr("Interrupt worker"));
     QAction *reportAction = 0;
     if (!worker->isRoot())
-        reportAction = menu.addAction(tr("Отправить отчёт родителю"));
+        reportAction = menu.addAction(tr("Send report to parent"));
     QAction *removeAction = 0;
     if (worker->isTool())
     {
         menu.addSeparator();
-        removeAction = menu.addAction(tr("Удалить инструмент"));
+        removeAction = menu.addAction(tr("Delete tool"));
     }
     QAction *workerRemoveAction = 0;
     if (!worker->isRoot())
@@ -592,7 +592,7 @@ void WorkerGraphWidget::contextMenuEvent(QContextMenuEvent *event)
         {
             if (!removeAction)
                 menu.addSeparator();
-            workerRemoveAction = menu.addAction(tr("Удалить воркера"));
+            workerRemoveAction = menu.addAction(tr("Delete worker"));
         }
     }
     QAction *chosen = menu.exec(event->globalPos());
@@ -674,6 +674,6 @@ void WorkerGraphWidget::keyPressEvent(QKeyEvent *event)
 
 void WorkerGraphWidget::sltLocaleChanged()
 {
-    setToolTip(tr("Колёсико мыши — масштаб, перетаскивание — сдвиг, 0 — сброс"));
+    setToolTip(tr("Mouse wheel — zoom, drag — pan, 0 — reset"));
     rebuild(_manager.data());
 }

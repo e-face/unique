@@ -427,7 +427,7 @@ void OpenAiCompatibleClient::send(const LlmRequest &request)
 {
     if (_busy)
     {
-        emit failed(tr("Клиент занят предыдущим запросом."));
+        emit failed(tr("The client is busy with a previous request."));
         return;
     }
     if (_apiKey.isEmpty())
@@ -437,7 +437,7 @@ void OpenAiCompatibleClient::send(const LlmRequest &request)
     }
     if (!QSslSocket::supportsSsl())
     {
-        emit failed(tr("Qt собрана без SSL. Положите библиотеки OpenSSL рядом с программой."));
+        emit failed(tr("Qt was built without SSL. Put the OpenSSL libraries next to the program."));
         return;
     }
 
@@ -542,7 +542,7 @@ void OpenAiCompatibleClient::abort()
 
 QString OpenAiCompatibleClient::missingApiKeyMessage() const
 {
-    return tr("Не задан API-ключ в профиле «%1».").arg(displayName());
+    return tr("No API key set in the profile \"%1\".").arg(displayName());
 }
 
 //----------------------------------------------
@@ -552,18 +552,18 @@ QString OpenAiCompatibleClient::describeHttpError(int status, QString apiMessage
     switch (status)
     {
     case 401:
-        return tr("HTTP 401: неверный API-ключ.");
+        return tr("HTTP 401: invalid API key.");
     case 413:
-        return tr("HTTP 413: слишком большой запрос.");
+        return tr("HTTP 413: request too large.");
     case 429:
-        return tr("HTTP 429: слишком частые запросы, подождите и повторите.");
+        return tr("HTTP 429: too many requests, wait and retry.");
     case 500:
     case 502:
     case 503:
     case 504:
         if (!apiMessage.isEmpty())
-            return tr("HTTP %1: сервер временно недоступен. %2").arg(status).arg(apiMessage);
-        return tr("HTTP %1: сервер временно недоступен, повторите позже.").arg(status);
+            return tr("HTTP %1: the server is temporarily unavailable. %2").arg(status).arg(apiMessage);
+        return tr("HTTP %1: the server is temporarily unavailable, retry later.").arg(status);
     default:
         if (!apiMessage.isEmpty())
             return tr("HTTP %1: %2").arg(status).arg(apiMessage);
@@ -655,13 +655,13 @@ void OpenAiCompatibleClient::sltNetworkError(int requestId, QString errorText)
     _activeRequestId = 0;
     setBusy(false);
     if (errorText == QString::fromUtf8("aborted"))
-        emit failed(tr("Запрос отменён."));
+        emit failed(tr("Request canceled."));
     else if (errorText == QString::fromUtf8("timeout"))
-        emit failed(tr("Модель не ответила за %1 с — запрос прерван по таймауту. "
-                       "Повторите запрос или увеличьте таймаут в настройках.")
+        emit failed(tr("The model did not respond within %1 s — request aborted by timeout. "
+                       "Retry the request or increase the timeout in the settings.")
                     .arg(AppSettings::instance()->llmTimeoutSec()));
     else
-        emit failed(tr("Сетевая ошибка: %1").arg(shortenTransportError(errorText)));
+        emit failed(tr("Network error: %1").arg(shortenTransportError(errorText)));
 }
 
 //----------------------------------------------
@@ -858,7 +858,7 @@ void OpenAiCompatibleClient::handleNetworkData(QByteArray data, int status, QStr
     if (data.isEmpty() && status <= 0)
     {
         setBusy(false);
-        emit failed(tr("Сетевая ошибка: пустой ответ."));
+        emit failed(tr("Network error: empty response."));
         return;
     }
 
@@ -1113,13 +1113,13 @@ bool OpenAiCompatibleClient::parseResponse(const QByteArray &data, LlmResponse *
     if (parseError.error != QJsonParseError::NoError)
     {
         if (error)
-            *error = tr("Некорректный JSON: %1").arg(parseError.errorString());
+            *error = tr("Invalid JSON: %1").arg(parseError.errorString());
         return false;
     }
     if (!document.isObject())
     {
         if (error)
-            *error = tr("Ответ API не является JSON-объектом.");
+            *error = tr("The API response is not a JSON object.");
         return false;
     }
 
@@ -1139,7 +1139,7 @@ bool OpenAiCompatibleClient::parseResponse(const QByteArray &data, LlmResponse *
     if (choices.isEmpty())
     {
         if (error)
-            *error = tr("В ответе нет choices.");
+            *error = tr("The response has no choices.");
         return false;
     }
 

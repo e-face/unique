@@ -48,7 +48,7 @@ QStringList GroqClient::availableModels() const
 
 QString GroqClient::missingApiKeyMessage() const
 {
-    return tr("Не задан API-ключ Groq. Создайте ключ: https://console.groq.com/keys");
+    return tr("No Groq API key set. Create a key: https://console.groq.com/keys");
 }
 
 //----------------------------------------------
@@ -57,12 +57,12 @@ QString GroqClient::describeHttpError(int status, QString apiMessage) const
 {
     if (status == 429)
     {
-        return tr("HTTP 429: лимит Groq исчерпан, подождите и повторите. "
-                  "Лимиты: https://console.groq.com/settings/limits");
+        return tr("HTTP 429: Groq limit reached, wait and retry. "
+                  "Limits: https://console.groq.com/settings/limits");
     }
     if (status == 500 || status == 503)
     {
-        return tr("HTTP %1: сервер Groq временно недоступен, повторите позже.")
+        return tr("HTTP %1: the Groq server is temporarily unavailable, retry later.")
                .arg(status);
     }
     return OpenAiCompatibleClient::describeHttpError(status, apiMessage);

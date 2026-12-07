@@ -401,9 +401,9 @@ public:
         _min->setObjectName(QString::fromUtf8("captionMin"));
         _max->setObjectName(QString::fromUtf8("captionMax"));
         _close->setObjectName(QString::fromUtf8("captionClose"));
-        _min->setToolTip(QCoreApplication::translate("MainWindow", "Свернуть окно"));
-        _max->setToolTip(QCoreApplication::translate("MainWindow", "Развернуть окно"));
-        _close->setToolTip(QCoreApplication::translate("MainWindow", "Закрыть"));
+        _min->setToolTip(QCoreApplication::translate("MainWindow", "Minimize window"));
+        _max->setToolTip(QCoreApplication::translate("MainWindow", "Maximize window"));
+        _close->setToolTip(QCoreApplication::translate("MainWindow", "Close"));
         _min->hide();
         _max->hide();
 
@@ -977,7 +977,7 @@ private:
         if (_min->isVisible())
         {
             QAction *action = menu.addAction(
-                QCoreApplication::translate("MainWindow", "Свернуть окно"));
+                QCoreApplication::translate("MainWindow", "Minimize window"));
             QObject::connect(action, triggered, this, [this](bool) { minimize(); });
         }
         if (_max->isVisible())
@@ -989,7 +989,7 @@ private:
         }
         menu.addSeparator();
         QAction *closeAction = menu.addAction(
-            QCoreApplication::translate("MainWindow", "Закрыть"));
+            QCoreApplication::translate("MainWindow", "Close"));
         QObject::connect(closeAction, triggered, this, [this](bool) {
             if (_window)
                 _window->close();

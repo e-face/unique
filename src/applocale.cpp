@@ -286,11 +286,10 @@ void AppLocale::installLegacyTranslator()
         app->removeTranslator(&_legacyTranslator);
         _legacyInstalled = false;
     }
-    if (_language != QString::fromUtf8("ru"))
-    {
-        app->installTranslator(&_legacyTranslator);
-        _legacyInstalled = true;
-    }
+    // The compiled source strings are English, so every language, Russian
+    // included, needs the translator installed.
+    app->installTranslator(&_legacyTranslator);
+    _legacyInstalled = true;
     // Do not broadcast LanguageChange to every widget: chat bubbles are widgets
     // too, and a full walk recalculates the whole feed. Texts are
     // updated by retranslateUi on the languageChanged signal.

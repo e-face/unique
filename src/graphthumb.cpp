@@ -16,7 +16,7 @@ GraphThumb::GraphThumb(QWidget *parent)
 {
     setObjectName(QString::fromUtf8("graphThumb"));
     setCursor(Qt::PointingHandCursor);
-    setToolTip(tr("Открыть схему воркеров"));
+    setToolTip(tr("Open worker graph"));
     setMinimumSize(120, 100);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
@@ -50,7 +50,7 @@ void GraphThumb::refreshPreview()
     if (_source.isNull())
     {
         _preview->setPixmap(QPixmap());
-        _preview->setText(tr("Схема"));
+        _preview->setText(tr("Graph"));
         return;
     }
     _preview->setText(QString());

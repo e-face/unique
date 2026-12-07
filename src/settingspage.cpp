@@ -228,16 +228,16 @@ SettingsPage::SettingsPage(SettingsKind kind, QWidget *parent)
         root->addWidget(buildProjectBox());
     else
     {
-        _viewBox = new QGroupBox(tr("Отображение"), this);
+        _viewBox = new QGroupBox(tr("Display"), this);
         _showForwardedCheck = new QCheckBox(
-            tr("Показывать пересылаемый контекст между воркерами"), _viewBox);
+            tr("Show forwarded context between workers"), _viewBox);
         _showForwardedCheck->setToolTip(
-            tr("Отчёты дочерних воркеров и прочий пересылаемый контекст "
-               "в чатах воркеров и в журнале. На историю модели не влияет."));
-        _inspectCheck = new QCheckBox(tr("Просмотр запросов и ответов"), _viewBox);
-        _inspectCheck->setToolTip(tr("Каждый текстовый запрос и каждый ответ модели "
-                                     "показываются в модальном окне. Пока окно открыто, "
-                                     "данные в модель не отправляются."));
+            tr("Child worker reports and other forwarded context "
+               "in worker chats and in the log. Does not affect model history."));
+        _inspectCheck = new QCheckBox(tr("View requests and responses"), _viewBox);
+        _inspectCheck->setToolTip(tr("Every text request and every model response "
+                                     "is shown in a modal window. While the window is open, "
+                                     "no data is sent to the model."));
         QVBoxLayout *viewLay = new QVBoxLayout(_viewBox);
         viewLay->addWidget(_showForwardedCheck);
         viewLay->addWidget(_inspectCheck);
@@ -245,20 +245,20 @@ SettingsPage::SettingsPage(SettingsKind kind, QWidget *parent)
         connect(_showForwardedCheck, SIGNAL(toggled(bool)),
                 this, SLOT(sltShowForwardedToggled(bool)));
 
-        _contextBox = new QGroupBox(tr("Контекст"), this);
+        _contextBox = new QGroupBox(tr("Context"), this);
         _dropLargeFilesCheck = new QCheckBox(
-            tr("Удалять большие файлы из контекста"), _contextBox);
+            tr("Drop large files from context"), _contextBox);
         _dropLargeFilesCheck->setToolTip(
-            tr("Тело файла убирается только если модель просит FILE_DROP "
-               "и оно не меньше порога. Мелкие файлы остаются."));
+            tr("The file body is dropped only when the model asks for FILE_DROP "
+               "and it is not below the threshold. Small files stay."));
         _largeFileKbSpin = new QSpinBox(_contextBox);
         _largeFileKbSpin->setRange(1, 4096);
-        _largeFileKbSpin->setSuffix(tr(" КБ"));
+        _largeFileKbSpin->setSuffix(tr(" KB"));
         _largeFileKbSpin->setToolTip(
-            tr("Размер тела файла в контексте. Меньшие фрагменты не удаляются."));
+            tr("File body size in context. Smaller fragments are not dropped."));
         _contextForm = new QFormLayout();
         _contextForm->setContentsMargins(0, 0, 0, 0);
-        _contextForm->addRow(tr("Порог размера:"), _largeFileKbSpin);
+        _contextForm->addRow(tr("Size threshold:"), _largeFileKbSpin);
         QVBoxLayout *contextLay = new QVBoxLayout(_contextBox);
         contextLay->addWidget(_dropLargeFilesCheck);
         contextLay->addLayout(_contextForm);
@@ -353,7 +353,7 @@ void SettingsPage::sltProjectSettingsChanged()
 
 QWidget *SettingsPage::buildLanguageBox()
 {
-    _languageGroup = new QGroupBox(tr("Язык"), this);
+    _languageGroup = new QGroupBox(tr("Language"), this);
     _languageForm = new QFormLayout(_languageGroup);
     _languageCombo = new QComboBox(_languageGroup);
     AppLocale *locale = AppLocale::instance();
@@ -370,7 +370,7 @@ QWidget *SettingsPage::buildLanguageBox()
     const int idx = _languageCombo->findData(current);
     if (idx >= 0)
         _languageCombo->setCurrentIndex(idx);
-    _languageForm->addRow(tr("Язык интерфейса"), _languageCombo);
+    _languageForm->addRow(tr("Interface language"), _languageCombo);
     connect(_languageCombo, SIGNAL(currentIndexChanged(int)),
             this, SLOT(sltLanguageComboChanged(int)));
     return _languageGroup;
@@ -395,9 +395,9 @@ void SettingsPage::sltLanguageComboChanged(int index)
 void SettingsPage::retranslateUi()
 {
     if (_languageGroup)
-        _languageGroup->setTitle(tr("Язык"));
+        _languageGroup->setTitle(tr("Language"));
     if (_languageForm && _languageCombo)
-        setFormLabelText(_languageForm, _languageCombo, tr("Язык интерфейса"));
+        setFormLabelText(_languageForm, _languageCombo, tr("Interface language"));
     if (_languageCombo && _languageGroup)
     {
         const QSignalBlocker blocker(_languageCombo);
@@ -415,73 +415,73 @@ void SettingsPage::retranslateUi()
     }
 
     if (_viewBox)
-        _viewBox->setTitle(tr("Отображение"));
+        _viewBox->setTitle(tr("Display"));
     if (_contextBox)
-        _contextBox->setTitle(tr("Контекст"));
+        _contextBox->setTitle(tr("Context"));
     if (_dropLargeFilesCheck)
     {
-        _dropLargeFilesCheck->setText(tr("Удалять большие файлы из контекста"));
+        _dropLargeFilesCheck->setText(tr("Drop large files from context"));
         _dropLargeFilesCheck->setToolTip(
-            tr("Тело файла убирается только если модель просит FILE_DROP "
-               "и оно не меньше порога. Мелкие файлы остаются."));
+            tr("The file body is dropped only when the model asks for FILE_DROP "
+               "and it is not below the threshold. Small files stay."));
     }
     if (_largeFileKbSpin)
-        _largeFileKbSpin->setSuffix(tr(" КБ"));
+        _largeFileKbSpin->setSuffix(tr(" KB"));
     if (_contextForm && _largeFileKbSpin)
-        setFormLabelText(_contextForm, _largeFileKbSpin, tr("Порог размера:"));
+        setFormLabelText(_contextForm, _largeFileKbSpin, tr("Size threshold:"));
     if (_showForwardedCheck)
     {
         _showForwardedCheck->setText(
-            tr("Показывать пересылаемый контекст между воркерами"));
+            tr("Show forwarded context between workers"));
         _showForwardedCheck->setToolTip(
-            tr("Отчёты дочерних воркеров и прочий пересылаемый контекст "
-               "в чатах воркеров и в журнале. На историю модели не влияет."));
+            tr("Child worker reports and other forwarded context "
+               "in worker chats and in the log. Does not affect model history."));
     }
     if (_inspectCheck)
     {
-        _inspectCheck->setText(tr("Просмотр запросов и ответов"));
+        _inspectCheck->setText(tr("View requests and responses"));
         _inspectCheck->setToolTip(
-            tr("Каждый текстовый запрос и каждый ответ модели "
-               "показываются в модальном окне. Пока окно открыто, "
-               "данные в модель не отправляются."));
+            tr("Every text request and every model response "
+               "is shown in a modal window. While the window is open, "
+               "no data is sent to the model."));
     }
 
     if (_apiBox)
-        _apiBox->setTitle(tr("Профили моделей"));
+        _apiBox->setTitle(tr("Model profiles"));
     if (_profileNameEdit)
-        _profileNameEdit->setPlaceholderText(tr("имя профиля"));
+        _profileNameEdit->setPlaceholderText(tr("profile name"));
     if (_profileModelEdit)
-        _profileModelEdit->setPlaceholderText(tr("идентификатор модели"));
+        _profileModelEdit->setPlaceholderText(tr("model id"));
     if (_profileTokenEdit)
-        _profileTokenEdit->setPlaceholderText(tr("токен API"));
+        _profileTokenEdit->setPlaceholderText(tr("API token"));
     if (_profileBalanceUrlEdit)
         _profileBalanceUrlEdit->setPlaceholderText(
-            tr("пусто = авто; DeepSeek /user/balance, Qwen /api/v1/quotas"));
+            tr("empty = auto; DeepSeek /user/balance, Qwen /api/v1/quotas"));
     if (_profileBalancePathEdit)
         _profileBalancePathEdit->setPlaceholderText(
-            tr("опц. путь JSON: data.credits или balance_infos.0.total_balance"));
+            tr("opt. JSON path: data.credits or balance_infos.0.total_balance"));
     if (_addProfileButton)
-        _addProfileButton->setText(tr("Добавить"));
+        _addProfileButton->setText(tr("Add"));
     if (_copyProfileButton)
-        _copyProfileButton->setText(tr("Копировать"));
+        _copyProfileButton->setText(tr("Copy"));
     if (_editProfileButton)
-        _editProfileButton->setText(tr("Редактировать"));
+        _editProfileButton->setText(tr("Edit"));
     if (_removeProfileButton)
-        _removeProfileButton->setText(tr("Удалить"));
+        _removeProfileButton->setText(tr("Delete"));
     if (_profileForm)
     {
-        setFormLabelText(_profileForm, _profileNameEdit, tr("Имя профиля:"));
-        setFormLabelText(_profileForm, _profileUrlEdit, tr("Адрес API:"));
-        setFormLabelText(_profileForm, _profileModelEdit, tr("Модель:"));
-        setFormLabelText(_profileForm, _profileTokenEdit, tr("Токен:"));
-        setFormLabelText(_profileForm, _profileModalityCombo, tr("Класс задач API:"));
-        setFormLabelText(_profileForm, _profilePurposeEdit, tr("Назначение модели:"));
-        setFormLabelText(_profileForm, _profileBalanceUrlEdit, tr("URL баланса:"));
-        setFormLabelText(_profileForm, _profileBalancePathEdit, tr("JSON путь баланса:"));
+        setFormLabelText(_profileForm, _profileNameEdit, tr("Profile name:"));
+        setFormLabelText(_profileForm, _profileUrlEdit, tr("API address:"));
+        setFormLabelText(_profileForm, _profileModelEdit, tr("Model:"));
+        setFormLabelText(_profileForm, _profileTokenEdit, tr("Token:"));
+        setFormLabelText(_profileForm, _profileModalityCombo, tr("API task class:"));
+        setFormLabelText(_profileForm, _profilePurposeEdit, tr("Model purpose:"));
+        setFormLabelText(_profileForm, _profileBalanceUrlEdit, tr("Balance URL:"));
+        setFormLabelText(_profileForm, _profileBalancePathEdit, tr("Balance JSON path:"));
     }
     if (_profilePurposeEdit)
         _profilePurposeEdit->setPlaceholderText(
-            tr("кратко: для какой задачи эта модель, напр. генерация картинок / сегментация"));
+            tr("briefly: what task this model is for, e.g. image generation / segmentation"));
     if (_profileModalityCombo)
     {
         const QSignalBlocker blocker(_profileModalityCombo);
@@ -492,29 +492,29 @@ void SettingsPage::retranslateUi()
             switch (WorkerTaskKind(kind))
             {
             case WorkerTaskKindImageGeneration:
-                text = tr("Генерация изображений");
+                text = tr("Image generation");
                 break;
             case WorkerTaskKindSpeech:
-                text = tr("Речь (TTS/STT)");
+                text = tr("Speech (TTS/STT)");
                 break;
             case WorkerTaskKindAudioGeneration:
-                text = tr("Генерация аудио");
+                text = tr("Audio generation");
                 break;
             case WorkerTaskKindVideoGeneration:
-                text = tr("Генерация видео");
+                text = tr("Video generation");
                 break;
             case WorkerTaskKindEmbedding:
-                text = tr("Эмбеддинги");
+                text = tr("Embeddings");
                 break;
             case WorkerTaskKindDecisions:
-                text = tr("Decisions (решения)");
+                text = tr("Decisions");
                 break;
             case WorkerTaskKindOther:
-                text = tr("Другое");
+                text = tr("Other");
                 break;
             case WorkerTaskKindLlm:
             default:
-                text = tr("LLM (текст / агент)");
+                text = tr("LLM (text / agent)");
                 break;
             }
             _profileModalityCombo->setItemText(i, text);
@@ -522,19 +522,19 @@ void SettingsPage::retranslateUi()
     }
 
     if (_workersBox)
-        _workersBox->setTitle(tr("Воркеры"));
+        _workersBox->setTitle(tr("Workers"));
     if (_addPresetButton)
-        _addPresetButton->setText(tr("Добавить"));
+        _addPresetButton->setText(tr("Add"));
     if (_copyPresetButton)
-        _copyPresetButton->setText(tr("Копировать"));
+        _copyPresetButton->setText(tr("Copy"));
     if (_editPresetButton)
-        _editPresetButton->setText(tr("Редактировать"));
+        _editPresetButton->setText(tr("Edit"));
     if (_removePresetButton)
-        _removePresetButton->setText(tr("Удалить"));
+        _removePresetButton->setText(tr("Delete"));
     if (_presetForm)
     {
-        setFormLabelText(_presetForm, _presetTypeCombo, tr("Тип воркера:"));
-        setFormLabelText(_presetForm, _presetProfileCombo, tr("Профиль модели:"));
+        setFormLabelText(_presetForm, _presetTypeCombo, tr("Worker type:"));
+        setFormLabelText(_presetForm, _presetProfileCombo, tr("Model profile:"));
     }
     if (_presetTypeCombo)
     {
@@ -546,13 +546,13 @@ void SettingsPage::retranslateUi()
             switch (type)
             {
             case WorkerTypeTool:
-                text = tr("Инструмент");
+                text = tr("Tool");
                 break;
             case WorkerTypeExecutor:
             case WorkerTypeManager:
             case WorkerTypeTester:
             default:
-                text = tr("Исполнитель");
+                text = tr("Executor");
                 break;
             }
             _presetTypeCombo->setItemText(i, text);
@@ -561,99 +561,99 @@ void SettingsPage::retranslateUi()
     if (_rootPresetCombo)
     {
         _rootPresetCombo->setToolTip(
-            tr("Пресет корневого исполнителя при создании проекта и очистке сеанса. "
-               "Можно выбрать только пресет исполнителя."));
+            tr("Root executor preset when creating a project and clearing a session. "
+               "Only an executor preset can be selected."));
     }
     if (_rootForm && _rootPresetCombo)
-        setFormLabelText(_rootForm, _rootPresetCombo, tr("Пресет корневого исполнителя:"));
+        setFormLabelText(_rootForm, _rootPresetCombo, tr("Root executor preset:"));
 
     if (_maxDepthSpin)
-        _maxDepthSpin->setToolTip(tr("Главный чат — уровень 0. "
-                                       "На максимальной глубине исполнитель уже не создаёт детей."));
+        _maxDepthSpin->setToolTip(tr("The main chat is level 0. "
+                                       "At maximum depth the executor no longer creates children."));
     if (_maxConcurrentSpin)
-        _maxConcurrentSpin->setToolTip(tr("Сколько воркеров одновременно обращаются к модели. "
-                                          "Остальные стоят в очереди и стартуют, когда "
-                                          "освобождается место."));
+        _maxConcurrentSpin->setToolTip(tr("How many workers call the model at the same time. "
+                                          "The rest wait in a queue and start when "
+                                          "a slot frees up."));
     if (_llmTimeoutSpin)
     {
-        _llmTimeoutSpin->setSuffix(tr(" с"));
-        _llmTimeoutSpin->setToolTip(tr("Сколько ждать ответ модели на один запрос. "
-                                       "Если сервер молчит дольше, запрос прерывается "
-                                       "с ошибкой таймаута, а не висит бесконечно."));
+        _llmTimeoutSpin->setSuffix(tr(" s"));
+        _llmTimeoutSpin->setToolTip(tr("How long to wait for a model answer to one request. "
+                                       "If the server stays silent longer, the request is aborted "
+                                       "with a timeout error instead of hanging forever."));
     }
     if (_limitsForm)
     {
-        setFormLabelText(_limitsForm, _maxDepthSpin, tr("Максимальная глубина вложенности:"));
+        setFormLabelText(_limitsForm, _maxDepthSpin, tr("Maximum nesting depth:"));
         setFormLabelText(_limitsForm, _maxConcurrentSpin,
-                         tr("Одновременно работающих воркеров:"));
-        setFormLabelText(_limitsForm, _llmTimeoutSpin, tr("Таймаут ответа модели:"));
+                         tr("Workers running at once:"));
+        setFormLabelText(_limitsForm, _llmTimeoutSpin, tr("Model response timeout:"));
     }
 
     if (_profileForm)
     {
         setFormLabelText(_profileForm, _profileToolIterSpin,
-                         tr("Лимит вызовов функций:"));
-        setFormLabelText(_profileForm, _profileCapSpin, tr("Потолок контекста:"));
+                         tr("Function call limit:"));
+        setFormLabelText(_profileForm, _profileCapSpin, tr("Context cap:"));
     }
     if (_profileToolIterSpin)
     {
-        _profileToolIterSpin->setToolTip(tr("Максимум вызовов функций за ход (до 10000). "
-                                            "После лимита воркер обязан завершить задачу."));
+        _profileToolIterSpin->setToolTip(tr("Maximum function calls per turn (up to 10000). "
+                                            "After the limit the worker must finish the task."));
     }
     if (_profileCapSpin)
-        _profileCapSpin->setSpecialValueText(tr("окно модели"));
+        _profileCapSpin->setSpecialValueText(tr("model window"));
     if (_profileCapModelButton)
-        _profileCapModelButton->setText(tr("окно модели"));
+        _profileCapModelButton->setText(tr("model window"));
 
     if (_projectBox)
-        _projectBox->setTitle(tr("Проект"));
+        _projectBox->setTitle(tr("Project"));
 
     if (_securityBox)
-        _securityBox->setTitle(tr("Контроль действий"));
+        _securityBox->setTitle(tr("Action control"));
     if (_shellControlCheck)
     {
-        _shellControlCheck->setText(tr("Контроль командной строки"));
+        _shellControlCheck->setText(tr("Command line control"));
         _shellControlCheck->setToolTip(
-            tr("Запрашивать подтверждение перед выполнением команд. "
-               "Список «всегда» относится к этому набору настроек."));
+            tr("Ask for confirmation before running commands. "
+               "The \"always\" list applies to this settings scope."));
     }
     if (_outsideFilesControlCheck)
     {
         _outsideFilesControlCheck->setText(
-            tr("Контроль изменения файлов вне рабочей директории"));
+            tr("Control of files outside the working directory"));
         _outsideFilesControlCheck->setToolTip(
-            tr("Запрашивать подтверждение при создании, изменении или удалении "
-               "файлов вне проекта."));
+            tr("Ask for confirmation when creating, changing, or deleting "
+               "files outside the project."));
     }
     if (_systemSettingsControlCheck)
     {
-        _systemSettingsControlCheck->setText(tr("Контроль изменения настроек системы"));
+        _systemSettingsControlCheck->setText(tr("Control of system settings changes"));
         _systemSettingsControlCheck->setToolTip(
-            tr("Запрашивать подтверждение для команд, затрагивающих системные настройки "
-               "(reg, netsh, sc и т.п.), даже если контроль командной строки выключен."));
+            tr("Ask for confirmation for commands touching system settings "
+               "(reg, netsh, sc, etc.), even if command line control is off."));
     }
     if (_permissionsHeadingLabel)
-        _permissionsHeadingLabel->setText(tr("Выданные разрешения «всегда»:"));
+        _permissionsHeadingLabel->setText(tr("Granted \"always\" permissions:"));
     if (_revokeButton)
-        _revokeButton->setText(tr("Отозвать разрешение"));
+        _revokeButton->setText(tr("Revoke permission"));
 
     if (_appearanceBox)
-        _appearanceBox->setTitle(tr("Оформление"));
+        _appearanceBox->setTitle(tr("Appearance"));
     if (_applyAppearanceButton)
-        _applyAppearanceButton->setText(tr("Применить оформление"));
+        _applyAppearanceButton->setText(tr("Apply appearance"));
     if (_appearanceForm)
     {
-        setFormLabelText(_appearanceForm, _fontSpin, tr("Размер шрифта:"));
-        setFormLabelText(_appearanceForm, _textColorButton, tr("Цвет текста:"));
-        setFormLabelText(_appearanceForm, _windowColorButton, tr("Цвет фона:"));
-        setFormLabelText(_appearanceForm, _panelColorButton, tr("Цвет панелей:"));
-        setFormLabelText(_appearanceForm, _accentColorButton, tr("Цвет акцента:"));
+        setFormLabelText(_appearanceForm, _fontSpin, tr("Font size:"));
+        setFormLabelText(_appearanceForm, _textColorButton, tr("Text color:"));
+        setFormLabelText(_appearanceForm, _windowColorButton, tr("Background color:"));
+        setFormLabelText(_appearanceForm, _panelColorButton, tr("Panel color:"));
+        setFormLabelText(_appearanceForm, _accentColorButton, tr("Accent color:"));
         setFormLabelText(_appearanceForm, _chatUserColorButton,
-                         tr("Чат: сообщения пользователя:"));
+                         tr("Chat: user messages:"));
         setFormLabelText(_appearanceForm, _chatAssistantColorButton,
-                         tr("Чат: сообщения ассистента:"));
+                         tr("Chat: assistant messages:"));
         setFormLabelText(_appearanceForm, _chatOtherColorButton,
-                         tr("Чат: прочие сообщения:"));
+                         tr("Chat: other messages:"));
     }
 
     reloadAll();
@@ -709,20 +709,20 @@ void SettingsPage::updateProfileCapHint()
     refreshProfilePreview();
     requestContextCatalogs();
     if (_mcpBox)
-        _mcpBox->setTitle(tr("Серверы MCP"));
+        _mcpBox->setTitle(tr("MCP servers"));
     if (_mcpAddButton)
-        _mcpAddButton->setText(tr("Добавить"));
+        _mcpAddButton->setText(tr("Add"));
     if (_mcpEditButton)
-        _mcpEditButton->setText(tr("Изменить"));
+        _mcpEditButton->setText(tr("Edit"));
     if (_mcpRemoveButton)
-        _mcpRemoveButton->setText(tr("Удалить"));
+        _mcpRemoveButton->setText(tr("Delete"));
     if (_mcpRefreshButton)
-        _mcpRefreshButton->setText(tr("Обновить"));
+        _mcpRefreshButton->setText(tr("Refresh"));
     if (_mcpBox)
     {
         _mcpBox->setToolTip(
-            tr("Подключает внешние инструменты по протоколу MCP: "
-               "локальная программа (stdio) или адрес HTTP."));
+            tr("Connects external tools via the MCP protocol: "
+               "a local program (stdio) or an HTTP address."));
     }
     refreshMcpList();
 }
@@ -776,7 +776,7 @@ void SettingsPage::setProjectPath(QString path)
     if (trimmed.isEmpty())
     {
         _projectPathLabel->setText(
-            tr("Проект не открыт. Откройте или создайте его через меню «Файл»."));
+            tr("No project is open. Open or create one via the \"File\" menu."));
         return;
     }
     _projectPathLabel->setText(QDir::toNativeSeparators(trimmed));
@@ -843,8 +843,8 @@ void SettingsPage::loadProfiles()
         if (unreadable > 0)
         {
             warnedUnreadableKeys = true;
-            QMessageBox::warning(this, tr("Ключи моделей"),
-                                 tr("Этот компьютер не смог расшифровать ключей: %1. Они сохранены на другой машине или другой сборкой программы. Введите ключи заново в профилях моделей.").arg(unreadable));
+            QMessageBox::warning(this, tr("Model keys"),
+                                 tr("This computer could not decrypt keys: %1. They were saved on another machine or by another build of the program. Enter the keys again in the model profiles.").arg(unreadable));
         }
     }
     const QStringList keepIds = selectedProfileIds();
@@ -878,7 +878,7 @@ void SettingsPage::commitCurrentProfile()
 
 QWidget *SettingsPage::buildApiBox()
 {
-    _apiBox = new QGroupBox(tr("Профили моделей"), this);
+    _apiBox = new QGroupBox(tr("Model profiles"), this);
     QGroupBox *box = _apiBox;
     _profileList = new QListWidget(box);
     _profileList->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -891,15 +891,15 @@ QWidget *SettingsPage::buildApiBox()
     _profilePreview->setMinimumWidth(280);
     _profilePreview->setMinimumHeight(180);
     _profilePreview->setToolTip(
-        tr("Только просмотр. Изменение — двойной щелчок или «Редактировать»."));
+        tr("Read-only. To edit, double-click or use \"Edit\"."));
 
-    _addProfileButton = new QPushButton(tr("Добавить"), box);
-    _copyProfileButton = new QPushButton(tr("Копировать"), box);
-    _editProfileButton = new QPushButton(tr("Редактировать"), box);
-    _removeProfileButton = new QPushButton(tr("Удалить"), box);
+    _addProfileButton = new QPushButton(tr("Add"), box);
+    _copyProfileButton = new QPushButton(tr("Copy"), box);
+    _editProfileButton = new QPushButton(tr("Edit"), box);
+    _removeProfileButton = new QPushButton(tr("Delete"), box);
     _copyProfileButton->setEnabled(false);
     _copyProfileButton->setToolTip(
-        tr("Новый профиль с адресом, моделью, токеном и остальными параметрами выбранного."));
+        tr("A new profile with the address, model, token, and other parameters of the selected one."));
     _editProfileButton->setEnabled(false);
     _removeProfileButton->setEnabled(false);
 
@@ -936,7 +936,7 @@ QWidget *SettingsPage::buildApiBox()
 
 QWidget *SettingsPage::buildWorkersBox()
 {
-    _workersBox = new QGroupBox(tr("Воркеры"), this);
+    _workersBox = new QGroupBox(tr("Workers"), this);
     QGroupBox *box = _workersBox;
     QVBoxLayout *layout = new QVBoxLayout(box);
 
@@ -951,15 +951,15 @@ QWidget *SettingsPage::buildWorkersBox()
     _presetPreview->setMinimumWidth(280);
     _presetPreview->setMinimumHeight(140);
     _presetPreview->setToolTip(
-        tr("Только просмотр. Изменение — двойной щелчок или «Редактировать»."));
+        tr("Read-only. To edit, double-click or use \"Edit\"."));
 
-    _addPresetButton = new QPushButton(tr("Добавить"), box);
-    _copyPresetButton = new QPushButton(tr("Копировать"), box);
-    _editPresetButton = new QPushButton(tr("Редактировать"), box);
-    _removePresetButton = new QPushButton(tr("Удалить"), box);
+    _addPresetButton = new QPushButton(tr("Add"), box);
+    _copyPresetButton = new QPushButton(tr("Copy"), box);
+    _editPresetButton = new QPushButton(tr("Edit"), box);
+    _removePresetButton = new QPushButton(tr("Delete"), box);
     _copyPresetButton->setEnabled(false);
     _copyPresetButton->setToolTip(
-        tr("Новый воркер с типом и профилем модели выбранного."));
+        tr("A new worker with the type and model profile of the selected one."));
     _editPresetButton->setEnabled(false);
     _removePresetButton->setEnabled(false);
 
@@ -993,12 +993,12 @@ QWidget *SettingsPage::buildWorkersBox()
         _rootPresetCombo = new QComboBox(box);
         _rootPresetCombo->setMinimumWidth(280);
         _rootPresetCombo->setToolTip(
-            tr("Пресет корневого исполнителя при создании проекта и очистке сеанса. "
-               "Можно выбрать только пресет исполнителя."));
+            tr("Root executor preset when creating a project and clearing a session. "
+               "Only an executor preset can be selected."));
         connect(_rootPresetCombo, SIGNAL(currentIndexChanged(int)),
                 this, SLOT(sltRootPresetChanged()));
         _rootForm = new QFormLayout();
-        _rootForm->addRow(tr("Пресет корневого исполнителя:"), _rootPresetCombo);
+        _rootForm->addRow(tr("Root executor preset:"), _rootPresetCombo);
         layout->addLayout(_rootForm);
     }
 
@@ -1009,33 +1009,33 @@ QWidget *SettingsPage::buildWorkersBox()
 
     _maxDepthSpin = new QSpinBox(box);
     _maxDepthSpin->setRange(1, 8);
-    _maxDepthSpin->setToolTip(tr("Главный чат — уровень 0. "
-                                 "На максимальной глубине исполнитель уже не создаёт детей."));
+    _maxDepthSpin->setToolTip(tr("The main chat is level 0. "
+                                 "At maximum depth the executor no longer creates children."));
     connect(_maxDepthSpin, SIGNAL(valueChanged(int)), this, SLOT(sltWorkerLimitsChanged()));
 
     _maxConcurrentSpin = new QSpinBox(box);
     _maxConcurrentSpin->setRange(1, 64);
-    _maxConcurrentSpin->setToolTip(tr("Сколько воркеров одновременно обращаются к модели. "
-                                      "Остальные стоят в очереди и стартуют, когда "
-                                      "освобождается место."));
+    _maxConcurrentSpin->setToolTip(tr("How many workers call the model at the same time. "
+                                      "The rest wait in a queue and start when "
+                                      "a slot frees up."));
     connect(_maxConcurrentSpin, SIGNAL(valueChanged(int)),
             this, SLOT(sltWorkerLimitsChanged()));
 
     _llmTimeoutSpin = new QSpinBox(box);
     _llmTimeoutSpin->setRange(30, 3600);
     _llmTimeoutSpin->setSingleStep(30);
-    _llmTimeoutSpin->setSuffix(tr(" с"));
-    _llmTimeoutSpin->setToolTip(tr("Сколько ждать ответ модели на один запрос. "
-                                   "Если сервер молчит дольше, запрос прерывается "
-                                   "с ошибкой таймаута, а не висит бесконечно."));
+    _llmTimeoutSpin->setSuffix(tr(" s"));
+    _llmTimeoutSpin->setToolTip(tr("How long to wait for a model answer to one request. "
+                                   "If the server stays silent longer, the request is aborted "
+                                   "with a timeout error instead of hanging forever."));
     connect(_llmTimeoutSpin, SIGNAL(valueChanged(int)),
             this, SLOT(sltWorkerLimitsChanged()));
 
     _limitsForm = new QFormLayout();
     _limitsForm->setContentsMargins(0, 0, 0, 0);
-    _limitsForm->addRow(tr("Максимальная глубина вложенности:"), _maxDepthSpin);
-    _limitsForm->addRow(tr("Одновременно работающих воркеров:"), _maxConcurrentSpin);
-    _limitsForm->addRow(tr("Таймаут ответа модели:"), _llmTimeoutSpin);
+    _limitsForm->addRow(tr("Maximum nesting depth:"), _maxDepthSpin);
+    _limitsForm->addRow(tr("Workers running at once:"), _maxConcurrentSpin);
+    _limitsForm->addRow(tr("Model response timeout:"), _llmTimeoutSpin);
     layout->addLayout(_limitsForm);
     return box;
 }
@@ -1057,13 +1057,13 @@ QString SettingsPage::presetListLabel(const WorkerPreset &preset) const
     switch (preset.type)
     {
     case WorkerTypeTool:
-        typeName = tr("Инструмент");
+        typeName = tr("Tool");
         break;
     case WorkerTypeExecutor:
     case WorkerTypeManager:
     case WorkerTypeTester:
     default:
-        typeName = tr("Исполнитель");
+        typeName = tr("Executor");
         break;
     }
     const LlmProfile profile = AppSettings::instance()->profileById(preset.profileId);
@@ -1103,7 +1103,7 @@ QString SettingsPage::presetListLabel(const WorkerPreset &preset) const
     if (profileName.isEmpty())
         profileName = preset.profileId;
     if (profileName.isEmpty())
-        profileName = tr("профиль не выбран");
+        profileName = tr("no profile selected");
     QString label = typeName + QString::fromUtf8(" · ") + taskName
                     + QString::fromUtf8(" · ") + profileName;
     QString note = preset.specialization.trimmed().simplified();
@@ -1221,10 +1221,10 @@ void SettingsPage::sltAddPreset()
     const QList<LlmProfile> profiles = AppSettings::instance()->profiles();
     if (profiles.isEmpty())
     {
-        QMessageBox box(QMessageBox::Warning, tr("Воркеры"),
-                        tr("Сначала добавьте хотя бы один профиль модели в настройках программы."),
+        QMessageBox box(QMessageBox::Warning, tr("Workers"),
+                        tr("First add at least one model profile in the program settings."),
                         QMessageBox::Ok, this);
-        box.setButtonText(QMessageBox::Ok, tr("ОК"));
+        box.setButtonText(QMessageBox::Ok, tr("OK"));
         box.exec();
         return;
     }
@@ -1282,16 +1282,16 @@ void SettingsPage::sltRemovePreset()
     }
     QString text;
     if (ids.size() == 1)
-        text = tr("Удалить воркер «%1»?").arg(labels.isEmpty() ? ids.first() : labels.first());
+        text = tr("Delete worker \"%1\"?").arg(labels.isEmpty() ? ids.first() : labels.first());
     else
-        text = tr("Удалить выбранные воркеры (%1)?\n\n%2")
+        text = tr("Delete selected workers (%1)?\n\n%2")
                    .arg(ids.size())
                    .arg(labels.join(QString::fromUtf8("\n")));
-    QMessageBox box(QMessageBox::Question, tr("Удаление воркеров"), text,
+    QMessageBox box(QMessageBox::Question, tr("Delete workers"), text,
                     QMessageBox::Yes | QMessageBox::No, this);
     box.setDefaultButton(QMessageBox::No);
-    box.setButtonText(QMessageBox::Yes, tr("Да"));
-    box.setButtonText(QMessageBox::No, tr("Нет"));
+    box.setButtonText(QMessageBox::Yes, tr("Yes"));
+    box.setButtonText(QMessageBox::No, tr("No"));
     if (box.exec() != QMessageBox::Yes)
         return;
 
@@ -1322,11 +1322,11 @@ void SettingsPage::sltAddProfile()
     if (_kind != SettingsKindDefaults)
         return;
     LlmProfile profile;
-    profile.name = tr("Новый профиль");
+    profile.name = tr("New profile");
     if (!runProfileDialog(&profile, true))
         return;
     if (profile.name.trimmed().isEmpty())
-        profile.name = tr("Новый профиль");
+        profile.name = tr("New profile");
     const QString id = AppSettings::instance()->addProfile(profile);
     loadProfiles();
     selectOnlyId(_profileList, id);
@@ -1349,9 +1349,9 @@ void SettingsPage::sltCopyProfile()
         return;
     copy.id.clear();
     const QString sourceName = copy.name.trimmed().isEmpty()
-                               ? tr("Профиль")
+                               ? tr("Profile")
                                : copy.name.trimmed();
-    const QString suffix = tr(" (копия)");
+    const QString suffix = tr(" (copy)");
     if (!sourceName.endsWith(suffix))
         copy.name = sourceName + suffix;
     if (!runProfileDialog(&copy, true))
@@ -1374,19 +1374,19 @@ bool SettingsPage::pickModelProfilePreset(LlmProfile *outProfile)
         return false;
 
     QDialog dialog(this);
-    dialog.setWindowTitle(tr("Пресеты моделей"));
+    dialog.setWindowTitle(tr("Model presets"));
     dialog.resize(640, 480);
 
     QComboBox *filter = new QComboBox(&dialog);
-    filter->addItem(tr("Все классы"), -1);
+    filter->addItem(tr("All classes"), -1);
     filter->addItem(tr("LLM"), int(WorkerTaskKindLlm));
-    filter->addItem(tr("Изображения"), int(WorkerTaskKindImageGeneration));
-    filter->addItem(tr("Речь"), int(WorkerTaskKindSpeech));
-    filter->addItem(tr("Аудио"), int(WorkerTaskKindAudioGeneration));
-    filter->addItem(tr("Видео"), int(WorkerTaskKindVideoGeneration));
-    filter->addItem(tr("Эмбеддинги"), int(WorkerTaskKindEmbedding));
+    filter->addItem(tr("Images"), int(WorkerTaskKindImageGeneration));
+    filter->addItem(tr("Speech"), int(WorkerTaskKindSpeech));
+    filter->addItem(tr("Audio"), int(WorkerTaskKindAudioGeneration));
+    filter->addItem(tr("Video"), int(WorkerTaskKindVideoGeneration));
+    filter->addItem(tr("Embeddings"), int(WorkerTaskKindEmbedding));
     filter->addItem(tr("Decisions"), int(WorkerTaskKindDecisions));
-    filter->addItem(tr("Другое"), int(WorkerTaskKindOther));
+    filter->addItem(tr("Other"), int(WorkerTaskKindOther));
 
     QListWidget *list = new QListWidget(&dialog);
     list->setMinimumHeight(280);
@@ -1402,7 +1402,7 @@ bool SettingsPage::pickModelProfilePreset(LlmProfile *outProfile)
                              ? list->currentItem()->data(Qt::UserRole + 1).toString()
                              : QString();
         list->clear();
-        QListWidgetItem *custom = new QListWidgetItem(tr("Пустой профиль (вручную)"), list);
+        QListWidgetItem *custom = new QListWidgetItem(tr("Empty profile (manual)"), list);
         custom->setData(Qt::UserRole, -1);
         custom->setData(Qt::UserRole + 1, QString::fromUtf8("custom"));
         for (int i = 0; i < presets.size(); ++i)
@@ -1441,15 +1441,15 @@ bool SettingsPage::pickModelProfilePreset(LlmProfile *outProfile)
             return;
         }
         const ModelProfilePreset &p = presets.at(index);
-        QString text = tr("Провайдер: %1\nКласс: %2\nURL: %3\nМодель: %4")
+        QString text = tr("Provider: %1\nClass: %2\nURL: %3\nModel: %4")
                            .arg(p.provider,
                                 workerTaskKindToString(p.modality),
                                 p.baseUrl,
                                 p.model);
         if (!p.balanceUrl.trimmed().isEmpty())
-            text += tr("\nБаланс: %1").arg(p.balanceUrl);
+            text += tr("\nBalance: %1").arg(p.balanceUrl);
         if (!p.purpose.trimmed().isEmpty())
-            text += tr("\nНазначение: %1").arg(p.purpose);
+            text += tr("\nPurpose: %1").arg(p.purpose);
         detail->setText(text);
     };
 
@@ -1462,9 +1462,9 @@ bool SettingsPage::pickModelProfilePreset(LlmProfile *outProfile)
     QDialogButtonBox *buttons = new QDialogButtonBox(
         QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     if (QPushButton *ok = buttons->button(QDialogButtonBox::Ok))
-        ok->setText(tr("ОК"));
+        ok->setText(tr("OK"));
     if (QPushButton *cancel = buttons->button(QDialogButtonBox::Cancel))
-        cancel->setText(tr("Отмена"));
+        cancel->setText(tr("Cancel"));
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
@@ -1483,7 +1483,7 @@ bool SettingsPage::pickModelProfilePreset(LlmProfile *outProfile)
     QListWidgetItem *item = list->currentItem();
     if (!item || item->data(Qt::UserRole).toInt() < 0)
     {
-        outProfile->name = tr("Новый профиль");
+        outProfile->name = tr("New profile");
         outProfile->modality = WorkerTaskKindLlm;
         return true;
     }
@@ -1534,29 +1534,29 @@ void SettingsPage::sltRemoveProfile()
 
     QString text;
     if (ids.size() == 1)
-        text = tr("Удалить профиль «%1»?").arg(names.first());
+        text = tr("Delete profile \"%1\"?").arg(names.first());
     else
-        text = tr("Удалить выбранные профили (%1)?\n\n%2")
+        text = tr("Delete selected profiles (%1)?\n\n%2")
                    .arg(ids.size())
                    .arg(names.join(QString::fromUtf8("\n")));
     if (!depLines.isEmpty() || liveTotal > 0)
     {
-        text += tr("\n\nВместе с ними будут удалены пресеты воркеров, "
-                   "которые ссылаются на эти профили, и живые воркеры "
-                   "текущего проекта с этими моделями.");
+        text += tr("\n\nThis also deletes worker presets "
+                   "that reference these profiles, and live workers "
+                   "of the current project with these models.");
         if (!depLines.isEmpty())
             text += QString::fromUtf8("\n\n") + depLines.join(QString::fromUtf8("\n"));
         if (liveTotal > 0)
-            text += tr("\n\nЖивых воркеров: %1.").arg(liveTotal);
+            text += tr("\n\nLive workers: %1.").arg(liveTotal);
     }
     if (ids.size() >= s->profiles().size())
-        text += tr("\n\nПоследний профиль удалить нельзя.");
+        text += tr("\n\nThe last profile cannot be deleted.");
 
-    QMessageBox box(QMessageBox::Question, tr("Удаление профиля модели"), text,
+    QMessageBox box(QMessageBox::Question, tr("Delete model profile"), text,
                     QMessageBox::Yes | QMessageBox::No, this);
     box.setDefaultButton(QMessageBox::No);
-    box.setButtonText(QMessageBox::Yes, tr("Да"));
-    box.setButtonText(QMessageBox::No, tr("Нет"));
+    box.setButtonText(QMessageBox::Yes, tr("Yes"));
+    box.setButtonText(QMessageBox::No, tr("No"));
     if (box.exec() != QMessageBox::Yes)
         return;
 
@@ -1615,12 +1615,12 @@ QString SettingsPage::workerTypeTitle(WorkerType type) const
     switch (type)
     {
     case WorkerTypeTool:
-        return tr("Инструмент");
+        return tr("Tool");
     case WorkerTypeExecutor:
     case WorkerTypeManager:
     case WorkerTypeTester:
     default:
-        return tr("Исполнитель");
+        return tr("Executor");
     }
 }
 
@@ -1631,22 +1631,22 @@ QString SettingsPage::modalityTitle(WorkerTaskKind kind) const
     switch (kind)
     {
     case WorkerTaskKindImageGeneration:
-        return tr("Генерация изображений");
+        return tr("Image generation");
     case WorkerTaskKindSpeech:
-        return tr("Речь (TTS/STT)");
+        return tr("Speech (TTS/STT)");
     case WorkerTaskKindAudioGeneration:
-        return tr("Генерация аудио");
+        return tr("Audio generation");
     case WorkerTaskKindVideoGeneration:
-        return tr("Генерация видео");
+        return tr("Video generation");
     case WorkerTaskKindEmbedding:
-        return tr("Эмбеддинги");
+        return tr("Embeddings");
     case WorkerTaskKindDecisions:
-        return tr("Decisions (решения)");
+        return tr("Decisions");
     case WorkerTaskKindOther:
-        return tr("Другое");
+        return tr("Other");
     case WorkerTaskKindLlm:
     default:
-        return tr("LLM (текст / агент)");
+        return tr("LLM (text / agent)");
     }
 }
 
@@ -1673,44 +1673,44 @@ QString SettingsPage::profilePreviewHtml(const LlmProfile &profile) const
                                ? dash : profile.balanceUrl.trimmed();
     const QString balancePath = profile.balanceJsonPath.trimmed().isEmpty()
                                 ? dash : profile.balanceJsonPath.trimmed();
-    const QString token = profile.apiKey.trimmed().isEmpty() ? tr("пусто") : tr("задан");
+    const QString token = profile.apiKey.trimmed().isEmpty() ? tr("empty") : tr("set");
     const QString cap = profile.contextCap > 0
                         ? QString::number(profile.contextCap)
-                        : tr("окно модели");
+                        : tr("model window");
 
     QString shownModel = profile.model.trimmed();
     if (shownModel.isEmpty())
-        shownModel = tr("модель не задана");
+        shownModel = tr("no model set");
     const int window = OpenAiCompatibleClient::resolvedContextWindow(
                            profile.baseUrl, profile.model);
     const bool fromApi = OpenAiCompatibleClient::hasApiContextWindow(
                              profile.baseUrl, profile.model);
     const QString windowLine = fromApi
-        ? tr("%1 ток. (из API /models)").arg(window)
-        : tr("%1 ток. (оценка: API не отдаёт размер окна)").arg(window);
+        ? tr("%1 tokens (from API /models)").arg(window)
+        : tr("%1 tokens (estimate: API does not report the window size)").arg(window);
 
     const QString muted = AppSettings::instance()->mutedTextColor().name();
     QString html;
-    html += previewField(tr("Имя профиля"), name, muted);
-    html += previewField(tr("Адрес API"), url, muted);
-    html += previewField(tr("Модель"), modelName, muted);
-    html += previewField(tr("Токен"), token, muted);
-    html += previewField(tr("Класс задач API"), modalityTitle(profile.modality), muted);
-    html += previewField(tr("Назначение модели"), purpose, muted);
-    html += previewField(tr("URL баланса"), balanceUrl, muted);
-    html += previewField(tr("JSON путь баланса"), balancePath, muted);
+    html += previewField(tr("Profile name"), name, muted);
+    html += previewField(tr("API address"), url, muted);
+    html += previewField(tr("Model"), modelName, muted);
+    html += previewField(tr("Token"), token, muted);
+    html += previewField(tr("API task class"), modalityTitle(profile.modality), muted);
+    html += previewField(tr("Model purpose"), purpose, muted);
+    html += previewField(tr("Balance URL"), balanceUrl, muted);
+    html += previewField(tr("Balance JSON path"), balancePath, muted);
     if (!profile.requestPath.trimmed().isEmpty())
-        html += previewField(tr("Путь запроса"), profile.requestPath.trimmed(), muted);
+        html += previewField(tr("Request path"), profile.requestPath.trimmed(), muted);
     if (!profile.taskPath.trimmed().isEmpty())
-        html += previewField(tr("Путь статуса задачи"), profile.taskPath.trimmed(), muted);
+        html += previewField(tr("Task status path"), profile.taskPath.trimmed(), muted);
     if (!profile.catalogUrl.trimmed().isEmpty())
-        html += previewField(tr("Каталог моделей"), profile.catalogUrl.trimmed(), muted);
+        html += previewField(tr("Model catalog"), profile.catalogUrl.trimmed(), muted);
     if (!profile.extraBody.trimmed().isEmpty())
-        html += previewField(tr("Доп. поля запроса"), profile.extraBody.trimmed(), muted);
-    html += previewField(tr("Лимит вызовов функций"),
+        html += previewField(tr("Extra request fields"), profile.extraBody.trimmed(), muted);
+    html += previewField(tr("Function call limit"),
                          QString::number(profile.maxToolIterations), muted);
-    html += previewField(tr("Потолок контекста"), cap, muted);
-    html += previewField(tr("Окно %1").arg(shownModel), windowLine, muted);
+    html += previewField(tr("Context cap"), cap, muted);
+    html += previewField(tr("Window %1").arg(shownModel), windowLine, muted);
     return html;
 }
 
@@ -1723,7 +1723,7 @@ QString SettingsPage::presetPreviewHtml(const WorkerPreset &preset) const
     if (profileTitle.isEmpty())
         profileTitle = preset.profileId.trimmed();
     if (profileTitle.isEmpty())
-        profileTitle = tr("профиль не выбран");
+        profileTitle = tr("no profile selected");
     const QString purpose = profile.purpose.trimmed().simplified();
     if (!purpose.isEmpty())
     {
@@ -1736,18 +1736,18 @@ QString SettingsPage::presetPreviewHtml(const WorkerPreset &preset) const
 
     const QString muted = AppSettings::instance()->mutedTextColor().name();
     QString html;
-    html += previewField(tr("Тип воркера"), workerTypeTitle(preset.type), muted);
-    html += previewField(tr("Профиль модели"), profileTitle, muted);
-    html += previewField(tr("Класс задач API"), modalityTitle(modality), muted);
+    html += previewField(tr("Worker type"), workerTypeTitle(preset.type), muted);
+    html += previewField(tr("Model profile"), profileTitle, muted);
+    html += previewField(tr("API task class"), modalityTitle(modality), muted);
     if (workerTaskKindUsesAgentChat(modality))
     {
         const QString spec = preset.specialization.trimmed().simplified();
-        html += previewField(tr("Специализация"),
-                             spec.isEmpty() ? tr("не задана") : spec, muted);
+        html += previewField(tr("Specialization"),
+                             spec.isEmpty() ? tr("not set") : spec, muted);
         const QString tools = preset.toolIdsSet
-                              ? tr("%1 из списка").arg(preset.toolIds.size())
-                              : tr("все встроенные");
-        html += previewField(tr("Инструменты"), tools, muted);
+                              ? tr("%1 from the list").arg(preset.toolIds.size())
+                              : tr("all built-in");
+        html += previewField(tr("Tools"), tools, muted);
     }
     return html;
 }
@@ -1791,7 +1791,7 @@ void SettingsPage::refreshProfilePreview()
     if (ids.isEmpty())
     {
         html = QString::fromUtf8("<p style=\"color:%1;\"><i>%2</i></p>")
-                   .arg(muted, tr("Профили не выделены.").toHtmlEscaped());
+                   .arg(muted, tr("No profiles selected.").toHtmlEscaped());
     }
     else
     {
@@ -1809,7 +1809,7 @@ void SettingsPage::refreshProfilePreview()
         if (shown == 0)
         {
             html = QString::fromUtf8("<p style=\"color:%1;\"><i>%2</i></p>")
-                       .arg(muted, tr("Профили не выделены.").toHtmlEscaped());
+                       .arg(muted, tr("No profiles selected.").toHtmlEscaped());
         }
     }
     setPreviewHtml(_profilePreview, html);
@@ -1827,7 +1827,7 @@ void SettingsPage::refreshPresetPreview()
     if (ids.isEmpty())
     {
         html = QString::fromUtf8("<p style=\"color:%1;\"><i>%2</i></p>")
-                   .arg(muted, tr("Воркеры не выделены.").toHtmlEscaped());
+                   .arg(muted, tr("No workers selected.").toHtmlEscaped());
     }
     else
     {
@@ -1845,7 +1845,7 @@ void SettingsPage::refreshPresetPreview()
         if (shown == 0)
         {
             html = QString::fromUtf8("<p style=\"color:%1;\"><i>%2</i></p>")
-                       .arg(muted, tr("Воркеры не выделены.").toHtmlEscaped());
+                       .arg(muted, tr("No workers selected.").toHtmlEscaped());
         }
     }
     setPreviewHtml(_presetPreview, html);
@@ -1962,59 +1962,59 @@ bool SettingsPage::runProfileDialog(LlmProfile *profile, bool isNew)
         return false;
 
     QDialog dialog(this);
-    dialog.setWindowTitle(isNew ? tr("Новый профиль") : tr("Профиль модели"));
+    dialog.setWindowTitle(isNew ? tr("New profile") : tr("Model profile"));
     dialog.resize(560, 520);
 
     QLineEdit *nameEdit = new QLineEdit(&dialog);
-    nameEdit->setPlaceholderText(tr("имя профиля"));
+    nameEdit->setPlaceholderText(tr("profile name"));
     QLineEdit *urlEdit = new QLineEdit(&dialog);
     urlEdit->setPlaceholderText(QString::fromUtf8("https://api.example.com/v1"));
     QLineEdit *modelEdit = new QLineEdit(&dialog);
-    modelEdit->setPlaceholderText(tr("идентификатор модели"));
+    modelEdit->setPlaceholderText(tr("model id"));
     QLineEdit *tokenEdit = new QLineEdit(&dialog);
     tokenEdit->setEchoMode(QLineEdit::Password);
-    tokenEdit->setPlaceholderText(tr("токен API"));
+    tokenEdit->setPlaceholderText(tr("API token"));
 
     QComboBox *modalityCombo = new QComboBox(&dialog);
-    modalityCombo->addItem(tr("LLM (текст / агент)"), int(WorkerTaskKindLlm));
-    modalityCombo->addItem(tr("Генерация изображений"), int(WorkerTaskKindImageGeneration));
-    modalityCombo->addItem(tr("Речь (TTS/STT)"), int(WorkerTaskKindSpeech));
-    modalityCombo->addItem(tr("Генерация аудио"), int(WorkerTaskKindAudioGeneration));
-    modalityCombo->addItem(tr("Генерация видео"), int(WorkerTaskKindVideoGeneration));
-    modalityCombo->addItem(tr("Эмбеддинги"), int(WorkerTaskKindEmbedding));
-    modalityCombo->addItem(tr("Decisions (решения)"), int(WorkerTaskKindDecisions));
-    modalityCombo->addItem(tr("Другое"), int(WorkerTaskKindOther));
+    modalityCombo->addItem(tr("LLM (text / agent)"), int(WorkerTaskKindLlm));
+    modalityCombo->addItem(tr("Image generation"), int(WorkerTaskKindImageGeneration));
+    modalityCombo->addItem(tr("Speech (TTS/STT)"), int(WorkerTaskKindSpeech));
+    modalityCombo->addItem(tr("Audio generation"), int(WorkerTaskKindAudioGeneration));
+    modalityCombo->addItem(tr("Video generation"), int(WorkerTaskKindVideoGeneration));
+    modalityCombo->addItem(tr("Embeddings"), int(WorkerTaskKindEmbedding));
+    modalityCombo->addItem(tr("Decisions"), int(WorkerTaskKindDecisions));
+    modalityCombo->addItem(tr("Other"), int(WorkerTaskKindOther));
 
     QLineEdit *purposeEdit = new QLineEdit(&dialog);
     purposeEdit->setPlaceholderText(
-        tr("кратко: для какой задачи эта модель, напр. генерация картинок / сегментация"));
+        tr("briefly: what task this model is for, e.g. image generation / segmentation"));
     QLineEdit *balanceUrlEdit = new QLineEdit(&dialog);
     balanceUrlEdit->setPlaceholderText(
-        tr("пусто = авто; DeepSeek /user/balance, Qwen /api/v1/quotas"));
+        tr("empty = auto; DeepSeek /user/balance, Qwen /api/v1/quotas"));
     QLineEdit *balancePathEdit = new QLineEdit(&dialog);
     balancePathEdit->setPlaceholderText(
-        tr("опц. путь JSON: data.credits или balance_infos.0.total_balance"));
+        tr("opt. JSON path: data.credits or balance_infos.0.total_balance"));
 
     QLineEdit *requestPathEdit = new QLineEdit(&dialog);
     requestPathEdit->setPlaceholderText(
-        tr("пусто = стандартный путь класса задач; иначе путь от адреса API или полный URL"));
+        tr("empty = standard path of the task class; otherwise a path from the API address or a full URL"));
     requestPathEdit->setToolTip(
-        tr("Куда слать запрос генерации. Нужно, если у провайдера нестандартный путь."));
+        tr("Where to send the generation request. Needed when the provider has a non-standard path."));
     QLineEdit *taskPathEdit = new QLineEdit(&dialog);
     taskPathEdit->setPlaceholderText(
-        tr("пусто = ссылка из ответа или /tasks/{id}; шаблон с {id}"));
+        tr("empty = link from the response or /tasks/{id}; template with {id}"));
     taskPathEdit->setToolTip(
-        tr("Опрос асинхронной задачи. {id} заменяется на идентификатор из ответа."));
+        tr("Polling an async task. {id} is replaced with the id from the response."));
     QLineEdit *catalogUrlEdit = new QLineEdit(&dialog);
     catalogUrlEdit->setPlaceholderText(
-        tr("пусто = /models; каталог со схемой параметров моделей"));
+        tr("empty = /models; catalog with the model parameter schema"));
     catalogUrlEdit->setToolTip(
-        tr("Откуда брать допустимые параметры модели и их значения для воркеров."));
+        tr("Where to get allowed model parameters and their values for workers."));
     QLineEdit *extraBodyEdit = new QLineEdit(&dialog);
     extraBodyEdit->setPlaceholderText(
-        tr("JSON-объект, добавляется в каждый запрос генерации: {\"ключ\": значение}"));
+        tr("JSON object added to every generation request: {\"key\": value}"));
     extraBodyEdit->setToolTip(
-        tr("Постоянные поля запроса для этой модели. Поля из задачи воркера имеют приоритет."));
+        tr("Constant request fields for this model. Fields from the worker task take priority."));
 
     QSpinBox *toolSpin = new QSpinBox(&dialog);
     toolSpin->setMinimum(2);
@@ -2025,14 +2025,14 @@ bool SettingsPage::runProfileDialog(LlmProfile *profile, bool isNew)
     QSpinBox *capSpin = new QSpinBox(&dialog);
     capSpin->setRange(0, 4000000);
     capSpin->setSingleStep(1024);
-    capSpin->setSpecialValueText(tr("окно модели"));
+    capSpin->setSpecialValueText(tr("model window"));
     capSpin->setMinimumWidth(110);
     capSpin->setToolTip(
-        tr("0 — полное окно модели. Можно указать точное число, в том числе равное окну. "
-           "Иначе история сжимается раньше, по этому потолку."));
+        tr("0 — full model window. You can set an exact number, including one equal to the window. "
+           "Otherwise history is compressed earlier, at this cap."));
 
-    QPushButton *capButton = new QPushButton(tr("окно модели"), &dialog);
-    capButton->setToolTip(tr("Использовать размер окна, полученный из API /models."));
+    QPushButton *capButton = new QPushButton(tr("model window"), &dialog);
+    capButton->setToolTip(tr("Use the window size obtained from API /models."));
 
     auto updateCapMode = [&]() {
         const QString baseUrl = urlEdit->text().trimmed();
@@ -2043,10 +2043,10 @@ bool SettingsPage::runProfileDialog(LlmProfile *profile, bool isNew)
         if (fromApi)
         {
             capSpin->setRange(0, 4000000);
-            capSpin->setSpecialValueText(tr("окно модели"));
+            capSpin->setSpecialValueText(tr("model window"));
             capSpin->setToolTip(
-                tr("0 — полное окно модели. Можно указать точное число, в том числе равное окну. "
-                   "Иначе история сжимается раньше, по этому потолку."));
+                tr("0 — full model window. You can set an exact number, including one equal to the window. "
+                   "Otherwise history is compressed earlier, at this cap."));
             if (keep > 0)
                 capSpin->setValue(keep);
         }
@@ -2055,7 +2055,7 @@ bool SettingsPage::runProfileDialog(LlmProfile *profile, bool isNew)
             capSpin->setSpecialValueText(QString());
             capSpin->setRange(1024, 4000000);
             capSpin->setToolTip(
-                tr("API не сообщил размер окна. Укажите потолок контекста числом."));
+                tr("The API did not report the window size. Set the context cap as a number."));
             if (keep >= 1024)
                 capSpin->setValue(keep);
         }
@@ -2104,7 +2104,7 @@ bool SettingsPage::runProfileDialog(LlmProfile *profile, bool isNew)
     connect(modelEdit, &QLineEdit::editingFinished, &dialog, [&]() { requestCatalog(); });
     connect(tokenEdit, &QLineEdit::editingFinished, &dialog, [&]() { requestCatalog(); });
 
-    QPushButton *fromPreset = new QPushButton(tr("Из пресета…"), &dialog);
+    QPushButton *fromPreset = new QPushButton(tr("From preset…"), &dialog);
     connect(fromPreset, &QPushButton::clicked, &dialog, [&]() {
         LlmProfile picked;
         picked.id = profile->id;
@@ -2125,7 +2125,7 @@ bool SettingsPage::runProfileDialog(LlmProfile *profile, bool isNew)
     if (isNew)
     {
         QComboBox *sourceCombo = new QComboBox(&dialog);
-        sourceCombo->addItem(tr("Не копировать"), QString());
+        sourceCombo->addItem(tr("Do not copy"), QString());
         foreach (const LlmProfile &existing, AppSettings::instance()->profiles())
         {
             QString title = existing.name.trimmed();
@@ -2146,40 +2146,40 @@ bool SettingsPage::runProfileDialog(LlmProfile *profile, bool isNew)
                 return;
             source.id = profile->id;
             const QString sourceName = source.name.trimmed().isEmpty()
-                                       ? tr("Профиль")
+                                       ? tr("Profile")
                                        : source.name.trimmed();
-            const QString suffix = tr(" (копия)");
+            const QString suffix = tr(" (copy)");
             source.name = sourceName.endsWith(suffix) ? sourceName : sourceName + suffix;
             applyProfile(source);
         });
-        form->addRow(tr("На основе:"), sourceCombo);
+        form->addRow(tr("Based on:"), sourceCombo);
     }
-    form->addRow(tr("Имя профиля:"), nameEdit);
-    form->addRow(tr("Адрес API:"), urlEdit);
-    form->addRow(tr("Модель:"), modelEdit);
-    form->addRow(tr("Токен:"), tokenEdit);
-    form->addRow(tr("Класс задач API:"), modalityCombo);
-    form->addRow(tr("Назначение модели:"), purposeEdit);
-    form->addRow(tr("URL баланса:"), balanceUrlEdit);
-    form->addRow(tr("JSON путь баланса:"), balancePathEdit);
-    form->addRow(tr("Путь запроса:"), requestPathEdit);
-    form->addRow(tr("Путь статуса задачи:"), taskPathEdit);
-    form->addRow(tr("Каталог моделей:"), catalogUrlEdit);
-    form->addRow(tr("Доп. поля запроса:"), extraBodyEdit);
-    form->addRow(tr("Лимит вызовов функций:"), toolSpin);
+    form->addRow(tr("Profile name:"), nameEdit);
+    form->addRow(tr("API address:"), urlEdit);
+    form->addRow(tr("Model:"), modelEdit);
+    form->addRow(tr("Token:"), tokenEdit);
+    form->addRow(tr("API task class:"), modalityCombo);
+    form->addRow(tr("Model purpose:"), purposeEdit);
+    form->addRow(tr("Balance URL:"), balanceUrlEdit);
+    form->addRow(tr("Balance JSON path:"), balancePathEdit);
+    form->addRow(tr("Request path:"), requestPathEdit);
+    form->addRow(tr("Task status path:"), taskPathEdit);
+    form->addRow(tr("Model catalog:"), catalogUrlEdit);
+    form->addRow(tr("Extra request fields:"), extraBodyEdit);
+    form->addRow(tr("Function call limit:"), toolSpin);
 
     QHBoxLayout *capRow = new QHBoxLayout();
     capRow->addWidget(capSpin);
     capRow->addWidget(capButton);
     capRow->addStretch();
-    form->addRow(tr("Потолок контекста:"), capRow);
+    form->addRow(tr("Context cap:"), capRow);
 
     QDialogButtonBox *buttons = new QDialogButtonBox(
         QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     if (QPushButton *ok = buttons->button(QDialogButtonBox::Ok))
-        ok->setText(tr("ОК"));
+        ok->setText(tr("OK"));
     if (QPushButton *cancel = buttons->button(QDialogButtonBox::Cancel))
-        cancel->setText(tr("Отмена"));
+        cancel->setText(tr("Cancel"));
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
         const QString extra = extraBodyEdit->text().trimmed();
@@ -2189,11 +2189,11 @@ bool SettingsPage::runProfileDialog(LlmProfile *profile, bool isNew)
             const QJsonDocument doc = QJsonDocument::fromJson(extra.toUtf8(), &pe);
             if (!doc.isObject())
             {
-                QMessageBox box(QMessageBox::Warning, tr("Доп. поля запроса"),
-                                tr("Нужен JSON-объект вида {\"ключ\": значение}.\n%1")
+                QMessageBox box(QMessageBox::Warning, tr("Extra request fields"),
+                                tr("A JSON object of the form {\"key\": value} is required.\n%1")
                                     .arg(pe.errorString()),
                                 QMessageBox::Ok, &dialog);
-                box.setButtonText(QMessageBox::Ok, tr("ОК"));
+                box.setButtonText(QMessageBox::Ok, tr("OK"));
                 box.exec();
                 return;
             }
@@ -2236,12 +2236,12 @@ bool SettingsPage::runPresetDialog(WorkerPreset *preset, bool isNew)
         return false;
 
     QDialog dialog(this);
-    dialog.setWindowTitle(isNew ? tr("Новый воркер") : tr("Воркер"));
+    dialog.setWindowTitle(isNew ? tr("New worker") : tr("Worker"));
     dialog.resize(560, 640);
 
     QComboBox *typeCombo = new QComboBox(&dialog);
-    typeCombo->addItem(tr("Исполнитель"), int(WorkerTypeExecutor));
-    typeCombo->addItem(tr("Инструмент"), int(WorkerTypeTool));
+    typeCombo->addItem(tr("Executor"), int(WorkerTypeExecutor));
+    typeCombo->addItem(tr("Tool"), int(WorkerTypeTool));
     int typeIndex = typeCombo->findData(int(preset->type));
     if (typeIndex < 0)
         typeIndex = 0;
@@ -2253,13 +2253,13 @@ bool SettingsPage::runPresetDialog(WorkerPreset *preset, bool isNew)
     if (!preset->profileId.isEmpty()
         && profileCombo->findData(preset->profileId) < 0)
     {
-        profileCombo->insertItem(0, tr("профиль не найден"), preset->profileId);
+        profileCombo->insertItem(0, tr("profile not found"), preset->profileId);
         profileCombo->setCurrentIndex(0);
     }
 
-    QGroupBox *specBox = new QGroupBox(tr("Специализация"), &dialog);
+    QGroupBox *specBox = new QGroupBox(tr("Specialization"), &dialog);
     QLineEdit *specEdit = new QLineEdit(specBox);
-    specEdit->setPlaceholderText(tr("кратко: 3D-модели, офисные документы, …"));
+    specEdit->setPlaceholderText(tr("briefly: 3D models, office documents, …"));
     QTreeWidget *toolsTree = new QTreeWidget(specBox);
     toolsTree->setHeaderHidden(true);
     toolsTree->setMinimumHeight(220);
@@ -2285,7 +2285,7 @@ bool SettingsPage::runPresetDialog(WorkerPreset *preset, bool isNew)
         font.setBold(true);
         header->setFont(0, font);
         header->setData(0, Qt::UserRole, QString());
-        header->setToolTip(0, tr("Отметить все или снять все в этом разделе. Стрелка сворачивает раздел."));
+        header->setToolTip(0, tr("Check or uncheck all in this section. The arrow collapses the section."));
         header->setExpanded(true);
         return header;
     };
@@ -2300,7 +2300,7 @@ bool SettingsPage::runPresetDialog(WorkerPreset *preset, bool isNew)
             tip = catalogText(offer.title);
         if (offer.decisionsOnly)
         {
-            const QString only = tr("Только класс Decisions");
+            const QString only = tr("Decisions class only");
             if (tip.isEmpty())
                 tip = only;
             else
@@ -2349,7 +2349,7 @@ bool SettingsPage::runPresetDialog(WorkerPreset *preset, bool isNew)
             {
                 if (!builtinsHeader)
                 {
-                    section = addHeader(tr("Стандартные"));
+                    section = addHeader(tr("Built-in"));
                     builtinsHeader = true;
                 }
             }
@@ -2415,7 +2415,7 @@ bool SettingsPage::runPresetDialog(WorkerPreset *preset, bool isNew)
     if (isNew)
     {
         QComboBox *sourceCombo = new QComboBox(&dialog);
-        sourceCombo->addItem(tr("Не копировать"), QString());
+        sourceCombo->addItem(tr("Do not copy"), QString());
         foreach (const WorkerPreset &existing,
                  AppSettings::instance()->workerPresets(_kind))
             sourceCombo->addItem(presetListLabel(existing), existing.id);
@@ -2436,17 +2436,17 @@ bool SettingsPage::runPresetDialog(WorkerPreset *preset, bool isNew)
             int profileIndex = profileCombo->findData(source.profileId);
             if (profileIndex < 0)
             {
-                profileCombo->insertItem(0, tr("профиль не найден"), source.profileId);
+                profileCombo->insertItem(0, tr("profile not found"), source.profileId);
                 profileIndex = 0;
             }
             profileCombo->setCurrentIndex(profileIndex);
             applySpecialization(source);
             updateSpecVisibility();
         });
-        form->addRow(tr("На основе:"), sourceCombo);
+        form->addRow(tr("Based on:"), sourceCombo);
     }
-    form->addRow(tr("Тип воркера:"), typeCombo);
-    form->addRow(tr("Профиль модели:"), profileCombo);
+    form->addRow(tr("Worker type:"), typeCombo);
+    form->addRow(tr("Model profile:"), profileCombo);
     connect(profileCombo,
             static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
             &dialog, [&](int) { updateSpecVisibility(); });
@@ -2454,9 +2454,9 @@ bool SettingsPage::runPresetDialog(WorkerPreset *preset, bool isNew)
     QDialogButtonBox *buttons = new QDialogButtonBox(
         QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     if (QPushButton *ok = buttons->button(QDialogButtonBox::Ok))
-        ok->setText(tr("ОК"));
+        ok->setText(tr("OK"));
     if (QPushButton *cancel = buttons->button(QDialogButtonBox::Cancel))
-        cancel->setText(tr("Отмена"));
+        cancel->setText(tr("Cancel"));
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
         WorkerPreset trial = *preset;
@@ -2492,9 +2492,9 @@ bool SettingsPage::runPresetDialog(WorkerPreset *preset, bool isNew)
             const QString id = AppSettings::instance()->addWorkerPreset(_kind, trial, &error);
             if (id.isEmpty())
             {
-                QMessageBox box(QMessageBox::Warning, tr("Воркеры"), error,
+                QMessageBox box(QMessageBox::Warning, tr("Workers"), error,
                                 QMessageBox::Ok, &dialog);
-                box.setButtonText(QMessageBox::Ok, tr("ОК"));
+                box.setButtonText(QMessageBox::Ok, tr("OK"));
                 box.exec();
                 return;
             }
@@ -2505,9 +2505,9 @@ bool SettingsPage::runPresetDialog(WorkerPreset *preset, bool isNew)
             AppSettings::instance()->updateWorkerPreset(_kind, trial, &error);
             if (!error.isEmpty())
             {
-                QMessageBox box(QMessageBox::Warning, tr("Воркеры"), error,
+                QMessageBox box(QMessageBox::Warning, tr("Workers"), error,
                                 QMessageBox::Ok, &dialog);
-                box.setButtonText(QMessageBox::Ok, tr("ОК"));
+                box.setButtonText(QMessageBox::Ok, tr("OK"));
                 box.exec();
                 return;
             }
@@ -2534,7 +2534,7 @@ bool SettingsPage::runPresetDialog(WorkerPreset *preset, bool isNew)
 
 QWidget *SettingsPage::buildProjectBox()
 {
-    _projectBox = new QGroupBox(tr("Проект"), this);
+    _projectBox = new QGroupBox(tr("Project"), this);
     QGroupBox *box = _projectBox;
     box->setObjectName(QString::fromUtf8("projectBox"));
     _projectPathLabel = new QLabel(box);
@@ -2551,22 +2551,22 @@ QWidget *SettingsPage::buildProjectBox()
 
 QWidget *SettingsPage::buildSecurityBox()
 {
-    _securityBox = new QGroupBox(tr("Контроль действий"), this);
+    _securityBox = new QGroupBox(tr("Action control"), this);
     QGroupBox *box = _securityBox;
 
-    _shellControlCheck = new QCheckBox(tr("Контроль командной строки"), box);
+    _shellControlCheck = new QCheckBox(tr("Command line control"), box);
     _shellControlCheck->setToolTip(
-        tr("Запрашивать подтверждение перед выполнением команд. "
-           "Список «всегда» относится к этому набору настроек."));
+        tr("Ask for confirmation before running commands. "
+           "The \"always\" list applies to this settings scope."));
     _outsideFilesControlCheck = new QCheckBox(
-        tr("Контроль изменения файлов вне рабочей директории"), box);
+        tr("Control of files outside the working directory"), box);
     _outsideFilesControlCheck->setToolTip(
-        tr("Запрашивать подтверждение при создании, изменении или удалении файлов вне проекта."));
+        tr("Ask for confirmation when creating, changing, or deleting files outside the project."));
     _systemSettingsControlCheck = new QCheckBox(
-        tr("Контроль изменения настроек системы"), box);
+        tr("Control of system settings changes"), box);
     _systemSettingsControlCheck->setToolTip(
-        tr("Запрашивать подтверждение для команд, затрагивающих системные настройки "
-           "(reg, netsh, sc и т.п.), даже если контроль командной строки выключен."));
+        tr("Ask for confirmation for commands touching system settings "
+           "(reg, netsh, sc, etc.), even if command line control is off."));
 
     connect(_shellControlCheck, SIGNAL(toggled(bool)), this, SLOT(sltControlToggled()));
     connect(_outsideFilesControlCheck, SIGNAL(toggled(bool)), this, SLOT(sltControlToggled()));
@@ -2574,10 +2574,10 @@ QWidget *SettingsPage::buildSecurityBox()
 
     _permissionsList = new QListWidget(box);
     _permissionsList->setMinimumHeight(120);
-    _revokeButton = new QPushButton(tr("Отозвать разрешение"), box);
+    _revokeButton = new QPushButton(tr("Revoke permission"), box);
     connect(_revokeButton, SIGNAL(clicked()), this, SLOT(sltRevokePermission()));
 
-    _permissionsHeadingLabel = new QLabel(tr("Выданные разрешения «всегда»:"), box);
+    _permissionsHeadingLabel = new QLabel(tr("Granted \"always\" permissions:"), box);
 
     QVBoxLayout *layout = new QVBoxLayout(box);
     layout->addWidget(_shellControlCheck);
@@ -2676,7 +2676,7 @@ void SettingsPage::sltLargeFileKbChanged(int kb)
 
 QWidget *SettingsPage::buildAppearanceBox()
 {
-    _appearanceBox = new QGroupBox(tr("Оформление"), this);
+    _appearanceBox = new QGroupBox(tr("Appearance"), this);
     QGroupBox *box = _appearanceBox;
     _fontSpin = new QSpinBox(box);
     _fontSpin->setRange(8, 24);
@@ -2696,7 +2696,7 @@ QWidget *SettingsPage::buildAppearanceBox()
     _chatUserColorButton->hide();
     _chatAssistantColorButton->hide();
     _chatOtherColorButton->hide();
-    _applyAppearanceButton = new QPushButton(tr("Применить оформление"), box);
+    _applyAppearanceButton = new QPushButton(tr("Apply appearance"), box);
     _themeCombo = new QComboBox(box);
     AppSettings *appearance = AppSettings::instance();
     // The theme name comes from the theme file and is data, not a tr() literal:
@@ -2727,8 +2727,8 @@ QWidget *SettingsPage::buildAppearanceBox()
     connect(_applyAppearanceButton, SIGNAL(clicked()), this, SLOT(sltApplyAppearance()));
 
     _appearanceForm = new QFormLayout(box);
-    _appearanceForm->addRow(tr("Тема:"), _themeCombo);
-    _appearanceForm->addRow(tr("Размер шрифта:"), _fontSpin);
+    _appearanceForm->addRow(tr("Theme:"), _themeCombo);
+    _appearanceForm->addRow(tr("Font size:"), _fontSpin);
     _appearanceForm->addRow(QString(), _applyAppearanceButton);
     return box;
 }
@@ -2738,7 +2738,7 @@ QWidget *SettingsPage::buildAppearanceBox()
 void SettingsPage::sltPickTextColor()
 {
     const QColor color = QColorDialog::getColor(AppSettings::instance()->textColor(),
-                                                this, tr("Цвет текста"));
+                                                this, tr("Text color"));
     if (color.isValid())
         updateColorButton(_textColorButton, color);
 }
@@ -2748,7 +2748,7 @@ void SettingsPage::sltPickTextColor()
 void SettingsPage::sltPickWindowColor()
 {
     const QColor color = QColorDialog::getColor(AppSettings::instance()->windowColor(),
-                                                this, tr("Цвет фона"));
+                                                this, tr("Background color"));
     if (color.isValid())
         updateColorButton(_windowColorButton, color);
 }
@@ -2758,7 +2758,7 @@ void SettingsPage::sltPickWindowColor()
 void SettingsPage::sltPickPanelColor()
 {
     const QColor color = QColorDialog::getColor(AppSettings::instance()->panelColor(),
-                                                this, tr("Цвет панелей"));
+                                                this, tr("Panel color"));
     if (color.isValid())
         updateColorButton(_panelColorButton, color);
 }
@@ -2768,7 +2768,7 @@ void SettingsPage::sltPickPanelColor()
 void SettingsPage::sltPickAccentColor()
 {
     const QColor color = QColorDialog::getColor(AppSettings::instance()->accentColor(),
-                                                this, tr("Цвет акцента"));
+                                                this, tr("Accent color"));
     if (color.isValid())
         updateColorButton(_accentColorButton, color);
 }
@@ -2778,7 +2778,7 @@ void SettingsPage::sltPickAccentColor()
 void SettingsPage::sltPickChatUserColor()
 {
     const QColor color = QColorDialog::getColor(AppSettings::instance()->chatUserColor(),
-                                                this, tr("Цвет сообщений пользователя"));
+                                                this, tr("User message color"));
     if (color.isValid())
         updateColorButton(_chatUserColorButton, color);
 }
@@ -2788,7 +2788,7 @@ void SettingsPage::sltPickChatUserColor()
 void SettingsPage::sltPickChatAssistantColor()
 {
     const QColor color = QColorDialog::getColor(AppSettings::instance()->chatAssistantColor(),
-                                                this, tr("Цвет сообщений ассистента"));
+                                                this, tr("Assistant message color"));
     if (color.isValid())
         updateColorButton(_chatAssistantColorButton, color);
 }
@@ -2798,7 +2798,7 @@ void SettingsPage::sltPickChatAssistantColor()
 void SettingsPage::sltPickChatOtherColor()
 {
     const QColor color = QColorDialog::getColor(AppSettings::instance()->chatOtherColor(),
-                                                this, tr("Цвет прочих сообщений"));
+                                                this, tr("Other message color"));
     if (color.isValid())
         updateColorButton(_chatOtherColorButton, color);
 }
@@ -2840,16 +2840,16 @@ void SettingsPage::sltThemeChanged()
 
 QWidget *SettingsPage::buildMcpBox()
 {
-    _mcpBox = new QGroupBox(tr("Серверы MCP"), this);
+    _mcpBox = new QGroupBox(tr("MCP servers"), this);
     _mcpBox->setToolTip(
-        tr("Подключает внешние инструменты по протоколу MCP: "
-           "локальная программа (stdio) или адрес HTTP."));
+        tr("Connects external tools via the MCP protocol: "
+           "a local program (stdio) or an HTTP address."));
     _mcpList = new QListWidget(_mcpBox);
     _mcpList->setMinimumHeight(120);
-    _mcpAddButton = new QPushButton(tr("Добавить"), _mcpBox);
-    _mcpEditButton = new QPushButton(tr("Изменить"), _mcpBox);
-    _mcpRemoveButton = new QPushButton(tr("Удалить"), _mcpBox);
-    _mcpRefreshButton = new QPushButton(tr("Обновить"), _mcpBox);
+    _mcpAddButton = new QPushButton(tr("Add"), _mcpBox);
+    _mcpEditButton = new QPushButton(tr("Edit"), _mcpBox);
+    _mcpRemoveButton = new QPushButton(tr("Delete"), _mcpBox);
+    _mcpRefreshButton = new QPushButton(tr("Refresh"), _mcpBox);
     QHBoxLayout *buttons = new QHBoxLayout();
     buttons->addWidget(_mcpAddButton);
     buttons->addWidget(_mcpEditButton);
@@ -2899,7 +2899,7 @@ bool SettingsPage::runMcpDialog(McpServerConfig *config, bool isNew)
     if (!config)
         return false;
     QDialog dialog(this);
-    dialog.setWindowTitle(tr("Сервер MCP"));
+    dialog.setWindowTitle(tr("MCP server"));
     dialog.resize(520, 460);
     QLineEdit *nameEdit = new QLineEdit(config->name, &dialog);
     QComboBox *transport = new QComboBox(&dialog);
@@ -2923,26 +2923,26 @@ bool SettingsPage::runMcpDialog(McpServerConfig *config, bool isNew)
     headersEdit->setAcceptRichText(false);
     headersEdit->setPlainText(config->headers);
     headersEdit->setFixedHeight(72);
-    QCheckBox *enabledCheck = new QCheckBox(tr("Включён"), &dialog);
+    QCheckBox *enabledCheck = new QCheckBox(tr("Enabled"), &dialog);
     enabledCheck->setChecked(config->enabled);
 
     QWidget *stdioBox = new QWidget(&dialog);
     QFormLayout *stdioForm = new QFormLayout(stdioBox);
     stdioForm->setContentsMargins(0, 0, 0, 0);
-    stdioForm->addRow(tr("Команда:"), commandEdit);
-    stdioForm->addRow(tr("Аргументы:"), argsEdit);
-    stdioForm->addRow(tr("Рабочая папка:"), dirEdit);
-    stdioForm->addRow(tr("Переменные среды:"), envEdit);
+    stdioForm->addRow(tr("Command:"), commandEdit);
+    stdioForm->addRow(tr("Arguments:"), argsEdit);
+    stdioForm->addRow(tr("Working directory:"), dirEdit);
+    stdioForm->addRow(tr("Environment variables:"), envEdit);
     QWidget *httpBox = new QWidget(&dialog);
     QFormLayout *httpForm = new QFormLayout(httpBox);
     httpForm->setContentsMargins(0, 0, 0, 0);
-    httpForm->addRow(tr("Адрес:"), urlEdit);
-    httpForm->addRow(tr("Заголовки:"), headersEdit);
+    httpForm->addRow(tr("Address:"), urlEdit);
+    httpForm->addRow(tr("Headers:"), headersEdit);
 
     QLabel *hint = new QLabel(
-        tr("Программа и аргументы для stdio. На Windows для npm укажите npx.cmd. "
-           "Каждая переменная среды — строка КЛЮЧ=значение. "
-           "Заголовки HTTP — по одному «Имя: значение» на строку."),
+        tr("Program and arguments for stdio. On Windows use npx.cmd for npm. "
+           "Each environment variable is a KEY=value line. "
+           "HTTP headers are one \"Name: value\" per line."),
         &dialog);
     hint->setWordWrap(true);
 
@@ -2956,8 +2956,8 @@ bool SettingsPage::runMcpDialog(McpServerConfig *config, bool isNew)
             &dialog, [&](int) { showTransport(); });
 
     QFormLayout *form = new QFormLayout();
-    form->addRow(tr("Имя:"), nameEdit);
-    form->addRow(tr("Транспорт:"), transport);
+    form->addRow(tr("Name:"), nameEdit);
+    form->addRow(tr("Transport:"), transport);
     QVBoxLayout *root = new QVBoxLayout(&dialog);
     root->addLayout(form);
     root->addWidget(stdioBox);
@@ -2967,22 +2967,22 @@ bool SettingsPage::runMcpDialog(McpServerConfig *config, bool isNew)
     QDialogButtonBox *buttons = new QDialogButtonBox(
         QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     if (QPushButton *ok = buttons->button(QDialogButtonBox::Ok))
-        ok->setText(tr("ОК"));
+        ok->setText(tr("OK"));
     if (QPushButton *cancel = buttons->button(QDialogButtonBox::Cancel))
-        cancel->setText(tr("Отмена"));
+        cancel->setText(tr("Cancel"));
     root->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
         const QString name = nameEdit->text().trimmed();
         if (name.isEmpty())
         {
-            QMessageBox::warning(&dialog, tr("Сервер MCP"), tr("Укажите имя."));
+            QMessageBox::warning(&dialog, tr("MCP server"), tr("Specify a name."));
             return;
         }
         const bool http = transport->currentData().toString() == QString::fromUtf8("http");
         if (!http && commandEdit->text().trimmed().isEmpty())
         {
-            QMessageBox::warning(&dialog, tr("Сервер MCP"), tr("Укажите команду."));
+            QMessageBox::warning(&dialog, tr("MCP server"), tr("Specify a command."));
             return;
         }
         if (http)
@@ -2992,8 +2992,8 @@ bool SettingsPage::runMcpDialog(McpServerConfig *config, bool isNew)
                 || (url.scheme() != QString::fromUtf8("http")
                     && url.scheme() != QString::fromUtf8("https")))
             {
-                QMessageBox::warning(&dialog, tr("Сервер MCP"),
-                                     tr("Укажите адрес http или https."));
+                QMessageBox::warning(&dialog, tr("MCP server"),
+                                     tr("Specify an http or https address."));
                 return;
             }
         }
@@ -3055,11 +3055,11 @@ void SettingsPage::sltMcpRemove()
         return;
     const QString id = _mcpList->currentItem()->data(Qt::UserRole).toString();
     const QString name = _mcpList->currentItem()->text();
-    QMessageBox box(QMessageBox::Question, tr("Сервер MCP"),
-                    tr("Удалить сервер MCP «%1»?").arg(name),
+    QMessageBox box(QMessageBox::Question, tr("MCP server"),
+                    tr("Delete MCP server \"%1\"?").arg(name),
                     QMessageBox::Yes | QMessageBox::No, this);
-    box.setButtonText(QMessageBox::Yes, tr("Удалить"));
-    box.setButtonText(QMessageBox::No, tr("Отмена"));
+    box.setButtonText(QMessageBox::Yes, tr("Delete"));
+    box.setButtonText(QMessageBox::No, tr("Cancel"));
     if (box.exec() != QMessageBox::Yes)
         return;
     McpHub::instance()->removeServer(id);

@@ -38,7 +38,7 @@ QStringList DeepSeekClient::availableModels() const
 
 QString DeepSeekClient::missingApiKeyMessage() const
 {
-    return tr("Не задан API-ключ DeepSeek.");
+    return tr("No DeepSeek API key set.");
 }
 
 //----------------------------------------------
@@ -47,12 +47,12 @@ QString DeepSeekClient::describeHttpError(int status, QString apiMessage) const
 {
     if (status == 402)
     {
-        return tr("HTTP 402: на счёте DeepSeek нет средств. "
-                  "Пополните баланс: https://platform.deepseek.com/top_up");
+        return tr("HTTP 402: no funds on the DeepSeek account. "
+                  "Top up your balance: https://platform.deepseek.com/top_up");
     }
     if (status == 500 || status == 503)
     {
-        return tr("HTTP %1: сервер DeepSeek временно недоступен, повторите позже.")
+        return tr("HTTP %1: the DeepSeek server is temporarily unavailable, retry later.")
                .arg(status);
     }
     return OpenAiCompatibleClient::describeHttpError(status, apiMessage);

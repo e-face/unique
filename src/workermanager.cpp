@@ -1065,7 +1065,7 @@ QString WorkerManager::allocatePersonName() const
         if (!used.contains(name))
             return name;
     }
-    return tr("Воркер-%1").arg(used.size() + 1);
+    return tr("Worker %1").arg(used.size() + 1);
 }
 
 //----------------------------------------------
@@ -1611,7 +1611,7 @@ void WorkerManager::wakeGroupAwaiter(Worker *worker, QString message)
         if (!worker->groupId().isEmpty() && _groupDialogues.contains(worker->groupId()))
         {
             const GroupDialogue dialogue = _groupDialogues.value(worker->groupId());
-            QString author = tr("Группа");
+            QString author = tr("Group");
             Worker *speaker = currentSpeaker(dialogue);
             if (speaker && speaker != worker)
                 author = speaker->shortName();
@@ -1729,7 +1729,7 @@ void WorkerManager::deliverGroupAction(Worker *worker, GroupDialogue *dialogue)
 
     _groupAwaiting.remove(worker->id());
     _groupAwaitResults.remove(worker->id());
-    QString author = tr("Группа");
+    QString author = tr("Group");
     Worker *speaker = currentSpeaker(*dialogue);
     if (speaker && speaker != worker)
         author = speaker->shortName();

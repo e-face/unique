@@ -686,7 +686,7 @@ void Agent::continueChat()
     if (!_client)
     {
         _pendingContinueChat = false;
-        emit failed(tr("Клиент языковой модели не задан."));
+        emit failed(tr("The language model client is not set."));
         return;
     }
     _pendingContinueChat = false;
@@ -901,7 +901,7 @@ void Agent::resolveToolBudget(bool continueWork)
 
     if (!_client)
     {
-        emit failed(tr("Клиент языковой модели не задан."));
+        emit failed(tr("The language model client is not set."));
         setPhase(PhaseIdle);
         setBusy(false);
         return;
@@ -913,13 +913,13 @@ void Agent::resolveToolBudget(bool continueWork)
         _toolIterations = 0;
         _maxToolIterations = chunk;
         _finalAnswerRound = false;
-        emit notice(tr("Лимит вызовов функций сброшен (%1). Продолжаю работу.")
+        emit notice(tr("The function call limit has been reset (%1). Continuing.")
                     .arg(_maxToolIterations));
     }
     else
     {
         _finalAnswerRound = true;
-        emit notice(tr("Бюджет вызовов функций исчерпан (%1). Завершаю работу.")
+        emit notice(tr("The function call budget is exhausted (%1). Finishing.")
                     .arg(_maxToolIterations));
         LlmMessage nudge;
         nudge.role = LlmRoleUser;
@@ -936,9 +936,9 @@ void Agent::resolveToolBudget(bool continueWork)
 
         // The user chose to finish: end the run here. Waiting for the model to
         // call complete_task left the worker hanging without a report.
-        emit notice(tr("Диалог с моделью прерван принудительно: исчерпан лимит вызовов "
-                       "функций (%1), пользователь выбрал завершить. "
-                       "Задача не завершена моделью.")
+        emit notice(tr("The dialog with the model was forcibly interrupted: the function call limit "
+                       "was exhausted (%1), the user chose to finish. "
+                       "The task was not completed by the model.")
                     .arg(_maxToolIterations));
         _finalAnswerRound = false;
         setPhase(PhaseIdle);
@@ -1207,12 +1207,12 @@ void Agent::sendUserMessage(QString text, int ingress)
         return;
     if (_busy)
     {
-        emit failed(tr("Агент занят предыдущим запросом."));
+        emit failed(tr("The agent is busy with a previous request."));
         return;
     }
     if (!_client)
     {
-        emit failed(tr("Клиент языковой модели не задан."));
+        emit failed(tr("The language model client is not set."));
         return;
     }
 
@@ -1237,12 +1237,12 @@ void Agent::sendUserMultimodal(QString text, QJsonArray contentParts, int ingres
                                                QString::fromUtf8("(multimodal attachment)"));
     if (_busy)
     {
-        emit failed(tr("Агент занят предыдущим запросом."));
+        emit failed(tr("The agent is busy with a previous request."));
         return;
     }
     if (!_client)
     {
-        emit failed(tr("Клиент языковой модели не задан."));
+        emit failed(tr("The language model client is not set."));
         return;
     }
 
@@ -1294,12 +1294,12 @@ void Agent::sendUserMessageAfterCompact(QString text, int ingress)
         return;
     if (_busy)
     {
-        emit failed(tr("Агент занят предыдущим запросом."));
+        emit failed(tr("The agent is busy with a previous request."));
         return;
     }
     if (!_client)
     {
-        emit failed(tr("Клиент языковой модели не задан."));
+        emit failed(tr("The language model client is not set."));
         return;
     }
     if (_history.isEmpty())
@@ -1341,7 +1341,7 @@ void Agent::sendUserMessageAfterCompact(QString text, int ingress)
     _heldForExternal = false;
     _pendingContinueChat = false;
     setBusy(true);
-    emit notice(tr("Новая задача от родителя: сворачиваю предыдущую работу в сводку…"));
+    emit notice(tr("New task from the parent: collapsing previous work into a summary…"));
     runCompact(CompactFull);
 }
 
@@ -1353,12 +1353,12 @@ void Agent::compactContext()
         return;
     if (_busy)
     {
-        emit failed(tr("Агент занят предыдущим запросом."));
+        emit failed(tr("The agent is busy with a previous request."));
         return;
     }
     if (!_client)
     {
-        emit failed(tr("Клиент языковой модели не задан."));
+        emit failed(tr("The language model client is not set."));
         return;
     }
     _compactThenChat = false;
@@ -1383,17 +1383,17 @@ void Agent::askContinueOrFinish(const QString &reason)
 void Agent::abort(const QString &reason)
 {
     const QString why = reason.trimmed().isEmpty()
-            ? tr("остановлено пользователем")
+            ? tr("stopped by the user")
             : reason.trimmed();
     // Only a run that is actually in progress is "interrupted". A finished agent is
     // torn down silently, otherwise every normal end gets a bogus stop notice.
     const bool runInProgress = _busy || _phase != PhaseIdle || !_client;
     if (runInProgress && _client)
     {
-        postNotice(tr("Диалог с моделью прерван принудительно: %1. "
-                      "Задача не завершена моделью.").arg(why));
-        emit interruptionQuestion(tr("Диалог с моделью прерван: %1.\n"
-                                     "Продолжить работу или завершить задачу?").arg(why));
+        postNotice(tr("The dialog with the model was forcibly interrupted: %1. "
+                      "The task was not completed by the model.").arg(why));
+        emit interruptionQuestion(tr("The dialog with the model was interrupted: %1.\n"
+                                     "Continue working or finish the task?").arg(why));
     }
     _heldForExternal = false;
     _waitingToolBudget = false;
@@ -1471,7 +1471,7 @@ void Agent::sltResponseReceived(const LlmResponse &response)
                       response.usage.cachedPromptTokens);
 
     if (_inspectIo)
-        gateInspect(tr("Ответ модели"), responseAsText(response));
+        gateInspect(tr("Model response"), responseAsText(response));
     if (!self)
         return;
 
@@ -1487,7 +1487,7 @@ void Agent::sltResponseReceived(const LlmResponse &response)
         }
         if (_runningSummary.isEmpty())
         {
-            finishCompactFallback(tr("модель вернула пустую сводку"));
+            finishCompactFallback(tr("the model returned an empty summary"));
             return;
         }
         applyCompactResult(_runningSummary);
@@ -1553,7 +1553,7 @@ void Agent::sltClientFailed(const QString &error)
     {
         _repairedToolHistory = true;
         _optimizer.repairToolTurns(&_history);
-        emit notice(tr("Исправляю историю вызовов функций и повторяю запрос."));
+        emit notice(tr("Fixing the function call history and retrying the request."));
         setPhase(PhaseChat);
         setBusy(true);
         requestCompletion();
@@ -1564,8 +1564,8 @@ void Agent::sltClientFailed(const QString &error)
         && ContextOptimizer::isContextOverflowError(error))
     {
         _overflowRetried = true;
-        emit notice(tr("Окно контекста заполнено. Сжимаю историю и повторяю запрос, "
-                       "не теряя суть беседы."));
+        emit notice(tr("The context window is full. Compacting the history and retrying the request "
+                       "without losing the gist of the conversation."));
         runCompact(CompactEmergency);
         return;
     }
@@ -1720,7 +1720,7 @@ void Agent::runCompact(CompactMode mode)
     if (oldPart.isEmpty())
     {
         if (!_compactThenChat)
-            emit notice(tr("Сжимать нечего: история укладывается в окно контекста."));
+            emit notice(tr("Nothing to compact: the history fits in the context window."));
         continueAfterCompact();
         return;
     }
@@ -1738,11 +1738,11 @@ void Agent::runCompact(CompactMode mode)
     setPhase(PhaseCompact);
     if (_summaryChunkTotal > 1)
     {
-        emit notice(tr("Сжимаю предыдущую часть беседы силами модели (%1 порций)…")
+        emit notice(tr("Compacting the previous part of the conversation with the model (%1 chunks)…")
                     .arg(_summaryChunkTotal));
     }
     else
-        emit notice(tr("Сжимаю предыдущую часть беседы силами модели…"));
+        emit notice(tr("Compacting the previous part of the conversation with the model…"));
     requestNextSummaryChunk();
 }
 
@@ -1752,7 +1752,7 @@ void Agent::requestNextSummaryChunk()
 {
     if (!_client)
     {
-        finishCompactFallback(tr("клиент модели не задан"));
+        finishCompactFallback(tr("the model client is not set"));
         return;
     }
     if (_summaryChunks.isEmpty())
@@ -1773,7 +1773,7 @@ void Agent::requestNextSummaryChunk()
     // Do not call requestAsText() while Inspect is off: the argument is built
     // before the gateInspect check, and multimodal base64 blows memory up to OOM.
     if (_inspectIo)
-        gateInspect(tr("Запрос сводки"), requestAsText(request));
+        gateInspect(tr("Summary request"), requestAsText(request));
     if (!_client)
         return;
     beginModelWork();
@@ -1800,7 +1800,7 @@ void Agent::finishCompactFallback(QString reason)
                    + QString::fromUtf8("\n");
         summary += rest;
     }
-    emit notice(tr("Не удалось сжать историю через модель (%1); сохранена выжимка по тексту.")
+    emit notice(tr("Failed to compact the history through the model (%1); kept a text excerpt instead.")
                 .arg(reason.trimmed()));
     applyCompactResult(summary);
 }
@@ -1829,8 +1829,8 @@ void Agent::applyCompactResult(QString summary)
     _runningSummary.clear();
     _summaryChunkTotal = 0;
 
-    emit notice(tr("Контекст сжат: в модель уходят формулировка задачи, сводка "
-                   "предыдущей работы и последние сообщения."));
+    emit notice(tr("Context compacted: the model receives the task statement, a summary "
+                   "of the previous work and the last messages."));
     emitContextUsage();
     continueAfterCompact();
 }
@@ -2110,7 +2110,7 @@ void Agent::requestCompletion()
 {
     if (!_client)
     {
-        emit failed(tr("Клиент языковой модели не задан."));
+        emit failed(tr("The language model client is not set."));
         setPhase(PhaseIdle);
         setBusy(false);
         return;
@@ -2164,7 +2164,7 @@ void Agent::requestCompletion()
     }
     // See requestNextSummaryChunk: requestAsText only when Inspect is on.
     if (_inspectIo)
-        gateInspect(tr("Запрос"), requestAsText(request));
+        gateInspect(tr("Request"), requestAsText(request));
     if (!_client)
         return;
     beginModelWork();
@@ -2447,7 +2447,7 @@ void Agent::handleToolCalls(LlmMessage message)
         _waitingToolBudget = true;
         setPhase(PhaseIdle);
         setBusy(false);
-        emit notice(tr("Лимит вызовов функций исчерпан (%1). Ожидаю решение.")
+        emit notice(tr("The function call limit is exhausted (%1). Waiting for a decision.")
                     .arg(_maxToolIterations));
         emit toolBudgetExhausted(chunk);
         return;

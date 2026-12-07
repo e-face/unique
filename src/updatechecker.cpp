@@ -288,7 +288,7 @@ bool UpdateChecker::installLinuxPackage(const QString &packagePath,
 
     const bool havePkexec = QFile::exists(QLatin1String("/usr/bin/pkexec"));
     const bool haveSudo = QFile::exists(QLatin1String("/usr/bin/sudo"));
-    const QString failText = tr("Не удалось установить обновление.");
+    const QString failText = tr("Failed to install the update.");
     if (!havePkexec && !haveSudo)
     {
         showMessage(QMessageBox::Warning, failText);
@@ -305,7 +305,7 @@ bool UpdateChecker::installLinuxPackage(const QString &packagePath,
     {
         if (!askInstallPassword(&password))
         {
-            showMessage(QMessageBox::Warning, tr("Обновление отменено."));
+            showMessage(QMessageBox::Warning, tr("Update canceled."));
             return false;
         }
         if (!writeOwnerFile(passPath, password.toUtf8() + '\n'))
@@ -398,7 +398,7 @@ bool UpdateChecker::installLinuxPackage(const QString &packagePath,
         QFile::remove(passPath);
         QFile::remove(askPath);
         showMessage(QMessageBox::Warning,
-                    tr("Не удалось запустить установщик: %1").arg(shownPath));
+                    tr("Failed to launch the installer: %1").arg(shownPath));
         return false;
     }
     if (!QProcess::startDetached(QString::fromLatin1("/bin/sh"),
@@ -408,7 +408,7 @@ bool UpdateChecker::installLinuxPackage(const QString &packagePath,
         QFile::remove(passPath);
         QFile::remove(askPath);
         showMessage(QMessageBox::Warning,
-                    tr("Не удалось запустить установщик: %1").arg(shownPath));
+                    tr("Failed to launch the installer: %1").arg(shownPath));
         return false;
     }
 
@@ -427,10 +427,10 @@ bool UpdateChecker::installLinuxPackage(const QString &packagePath,
             if (detail.size() > 400)
                 detail = detail.right(400).trimmed();
             if (detail.isEmpty())
-                showMessage(QMessageBox::Warning, tr("Обновление отменено."));
+                showMessage(QMessageBox::Warning, tr("Update canceled."));
             else
                 showMessage(QMessageBox::Warning,
-                            tr("Не удалось установить обновление.")
+                            tr("Failed to install the update.")
                             + QLatin1Char('\n') + detail);
             return false;
         }
@@ -520,7 +520,7 @@ void UpdateChecker::check(bool manual)
     _expectedSize = 0;
     _newVersion.clear();
     if (_manual)
-        showStatus(tr("Проверка обновлений…"));
+        showStatus(tr("Checking for updates…"));
     startRequest(checkUrl());
 }
 
@@ -698,7 +698,7 @@ void UpdateChecker::handleCheck(const QByteArray &data)
             message = cells.mid(2).join(QLatin1Char(';')).trimmed();
         const QString canonical = QString::fromUtf8("Ваша версия программы самая новая!");
         if (message.isEmpty() || message == canonical)
-            message = tr("Ваша версия программы самая новая!");
+            message = tr("Your version is up to date!");
         if (_manual)
             showMessage(QMessageBox::Information, message);
         setIdle();
@@ -717,7 +717,7 @@ void UpdateChecker::handleCheck(const QByteArray &data)
         return;
     }
     if (_manual)
-        showMessage(QMessageBox::Warning, tr("Проверка обновления не удалась."));
+        showMessage(QMessageBox::Warning, tr("Update check failed."));
     setIdle();
 }
 
@@ -733,7 +733,7 @@ void UpdateChecker::offerInstall(const QStringList &cells)
         || newVersion.isEmpty() || downloadUrl.isEmpty())
     {
         if (_manual)
-            showMessage(QMessageBox::Warning, tr("Проверка обновления не удалась."));
+            showMessage(QMessageBox::Warning, tr("Update check failed."));
         setIdle();
         return;
     }
@@ -741,8 +741,8 @@ void UpdateChecker::offerInstall(const QStringList &cells)
     if (_manual)
         showStatus(QString());
     const int answer = askYesNo(
-        tr("Обновление"),
-        tr("Найдена версия %1. Скачать и установить?").arg(newVersion));
+        tr("Update"),
+        tr("Version %1 is available. Download and install?").arg(newVersion));
     if (answer != QMessageBox::Yes)
     {
         setIdle();
@@ -784,7 +784,7 @@ void UpdateChecker::handleDownload(const QByteArray &data, const QByteArray &con
         type = type.left(semi).trimmed();
     if (type.compare(QLatin1String("application/installer"), Qt::CaseInsensitive) != 0)
     {
-        showMessage(QMessageBox::Warning, tr("Сервер не отдал файл установщика."));
+        showMessage(QMessageBox::Warning, tr("The server did not return an installer file."));
         setIdle();
         return;
     }
@@ -792,7 +792,7 @@ void UpdateChecker::handleDownload(const QByteArray &data, const QByteArray &con
     if (qint64(data.size()) != _expectedSize)
     {
         showMessage(QMessageBox::Warning,
-                    tr("Загруженный файл не совпал по размеру с ответом сервера."));
+                    tr("The downloaded file size does not match the server response."));
         setIdle();
         return;
     }
@@ -800,7 +800,7 @@ void UpdateChecker::handleDownload(const QByteArray &data, const QByteArray &con
     const QString path = writeInstaller(data, installerFileName(disposition));
     if (path.isEmpty())
     {
-        showMessage(QMessageBox::Warning, tr("Не удалось сохранить установщик."));
+        showMessage(QMessageBox::Warning, tr("Failed to save the installer."));
         setIdle();
         return;
     }
@@ -808,7 +808,7 @@ void UpdateChecker::handleDownload(const QByteArray &data, const QByteArray &con
     {
         QFile::remove(path);
         showMessage(QMessageBox::Warning,
-                    tr("Загруженный файл не совпал по размеру с ответом сервера."));
+                    tr("The downloaded file size does not match the server response."));
         setIdle();
         return;
     }
@@ -845,7 +845,7 @@ void UpdateChecker::handleDownload(const QByteArray &data, const QByteArray &con
     if (!started)
     {
         showMessage(QMessageBox::Warning,
-                    tr("Не удалось запустить установщик: %1")
+                    tr("Failed to launch the installer: %1")
                         .arg(QDir::toNativeSeparators(path)));
         setIdle();
         return;
@@ -862,12 +862,12 @@ void UpdateChecker::failNetwork(const QString &errorText, Phase phase)
     const bool manual = _manual;
     QString detail = errorText.trimmed();
     if (detail.isEmpty())
-        detail = tr("Проверка обновления не удалась.");
+        detail = tr("Update check failed.");
     if (download || manual)
     {
         const QString text = download
-                             ? tr("Не удалось скачать обновление: %1").arg(detail)
-                             : tr("Не удалось проверить обновления: %1").arg(detail);
+                             ? tr("Failed to download the update: %1").arg(detail)
+                             : tr("Failed to check for updates: %1").arg(detail);
         showMessage(QMessageBox::Warning, text);
     }
     setIdle();
@@ -882,8 +882,8 @@ void UpdateChecker::failTimeout(Phase phase)
     if (download || manual)
     {
         const QString text = download
-                             ? tr("Не удалось скачать обновление: превышено время ожидания.")
-                             : tr("Не удалось проверить обновления: превышено время ожидания.");
+                             ? tr("Failed to download the update: timed out.")
+                             : tr("Failed to check for updates: timed out.");
         showMessage(QMessageBox::Warning, text);
     }
     setIdle();
@@ -908,26 +908,26 @@ QStringList UpdateChecker::splitCells(const QByteArray &data) const
 QString UpdateChecker::unknownText(const QString &reason, bool download) const
 {
     if (reason == QLatin1String("emptysource"))
-        return tr("На сайте ещё нет файла установщика.");
+        return tr("The installer file is not on the website yet.");
     if (reason == QLatin1String("argserror"))
-        return tr("Сервер не принял параметры запроса.");
+        return tr("The server rejected the request parameters.");
     if (reason == QLatin1String("appname"))
-        return tr("Неизвестное имя программы.");
+        return tr("Unknown program name.");
     if (reason == QLatin1String("os"))
-        return tr("Неизвестная система.");
+        return tr("Unknown system.");
     if (reason == QLatin1String("arch"))
-        return tr("Нет сборки для этой разрядности.");
+        return tr("No build for this architecture.");
     if (reason == QLatin1String("version"))
-        return tr("Сервер не принял номер версии.");
+        return tr("The server rejected the version number.");
     if (reason.isEmpty())
     {
         if (download)
-            return tr("Сервер не отдал файл установщика.");
-        return tr("Проверка обновления не удалась.");
+            return tr("The server did not return an installer file.");
+        return tr("Update check failed.");
     }
     if (download)
-        return tr("Не удалось скачать обновление (%1).").arg(reason);
-    return tr("Проверка обновления не удалась (%1).").arg(reason);
+        return tr("Failed to download the update (%1).").arg(reason);
+    return tr("Update check failed (%1).").arg(reason);
 }
 
 //----------------------------------------------
@@ -1040,7 +1040,7 @@ void UpdateChecker::beginDownloadProgress()
         return;
     _progressOpen = true;
     const int total = _expectedSize > 0 ? 100 : 0;
-    window->beginStatusProgress(tr("Загрузка обновления…"), total);
+    window->beginStatusProgress(tr("Downloading update…"), total);
 }
 
 //----------------------------------------------
@@ -1099,11 +1099,11 @@ void UpdateChecker::showMessage(QMessageBox::Icon icon, const QString &text)
         showStatus(QString());
     QMessageBox box(_dialogParent);
     box.setIcon(icon);
-    box.setWindowTitle(tr("Обновление"));
+    box.setWindowTitle(tr("Update"));
     box.setTextFormat(Qt::PlainText);
     box.setText(text);
     box.setStandardButtons(QMessageBox::Ok);
-    box.setButtonText(QMessageBox::Ok, tr("ОК"));
+    box.setButtonText(QMessageBox::Ok, tr("OK"));
     styleMessageBox(&box);
     box.exec();
 }
@@ -1119,8 +1119,8 @@ int UpdateChecker::askYesNo(const QString &title, const QString &text)
     box.setText(text);
     box.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
     box.setDefaultButton(QMessageBox::No);
-    box.setButtonText(QMessageBox::Yes, tr("Да"));
-    box.setButtonText(QMessageBox::No, tr("Нет"));
+    box.setButtonText(QMessageBox::Yes, tr("Yes"));
+    box.setButtonText(QMessageBox::No, tr("No"));
     styleMessageBox(&box);
     return box.exec();
 }
@@ -1132,14 +1132,14 @@ bool UpdateChecker::askInstallPassword(QString *password)
     if (!password)
         return false;
     QDialog dialog(_dialogParent);
-    dialog.setWindowTitle(tr("Обновление"));
+    dialog.setWindowTitle(tr("Update"));
     dialog.setModal(true);
-    QLabel *label = new QLabel(tr("Введите пароль для установки обновления."), &dialog);
+    QLabel *label = new QLabel(tr("Enter the password to install the update."), &dialog);
     label->setWordWrap(true);
     QLineEdit *edit = new QLineEdit(&dialog);
     edit->setEchoMode(QLineEdit::Password);
-    QPushButton *ok = new QPushButton(tr("ОК"), &dialog);
-    QPushButton *cancel = new QPushButton(tr("Отмена"), &dialog);
+    QPushButton *ok = new QPushButton(tr("OK"), &dialog);
+    QPushButton *cancel = new QPushButton(tr("Cancel"), &dialog);
     ok->setDefault(true);
     QHBoxLayout *buttons = new QHBoxLayout;
     buttons->addStretch();

@@ -26,12 +26,12 @@ BalanceDialog::BalanceDialog(QWidget *parent)
     , _tree(0)
     , _refreshButton(0)
 {
-    setWindowTitle(tr("Баланс"));
+    setWindowTitle(tr("Balance"));
     resize(560, 360);
 
     _tree = new QTreeWidget(this);
     _tree->setColumnCount(2);
-    _tree->setHeaderLabels(QStringList() << tr("Профиль") << tr("Баланс / статус"));
+    _tree->setHeaderLabels(QStringList() << tr("Profile") << tr("Balance / status"));
     _tree->setRootIsDecorated(false);
     _tree->setUniformRowHeights(true);
     _tree->setAlternatingRowColors(true);
@@ -40,18 +40,18 @@ BalanceDialog::BalanceDialog(QWidget *parent)
     _tree->header()->setStretchLastSection(true);
     _tree->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
 
-    _refreshButton = new QPushButton(tr("Обновить"), this);
+    _refreshButton = new QPushButton(tr("Refresh"), this);
     connect(_refreshButton, SIGNAL(clicked()), this, SLOT(sltRefresh()));
 
     QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     if (QPushButton *closeButton = buttons->button(QDialogButtonBox::Close))
-        closeButton->setText(tr("Закрыть"));
+        closeButton->setText(tr("Close"));
     buttons->addButton(_refreshButton, QDialogButtonBox::ActionRole);
     connect(buttons, SIGNAL(rejected()), this, SLOT(reject()));
     connect(buttons, SIGNAL(accepted()), this, SLOT(accept()));
 
     QVBoxLayout *root = new QVBoxLayout(this);
-    root->addWidget(new QLabel(tr("Баланс по профилям моделей:"), this));
+    root->addWidget(new QLabel(tr("Balance by model profiles:"), this));
     root->addWidget(_tree, 1);
     root->addWidget(buttons);
 
@@ -213,12 +213,12 @@ QString BalanceDialog::parseBalance(QByteArray data, QString jsonPath, QString *
             if (data.trimmed().startsWith('<') || sample.toLower().contains("html"))
             {
                 *failReason = tr(
-                    "ответ HTML (нужен API баланса, не страница кабинета). "
-                    "Для DashScope/Qwen: /api/v1/quotas");
+                    "HTML response (needs the balance API, not the dashboard page). "
+                    "For DashScope/Qwen: /api/v1/quotas");
             }
             else
             {
-                *failReason = tr("ответ не JSON: %1 (%2)")
+                *failReason = tr("response is not JSON: %1 (%2)")
                                   .arg(err.errorString(),
                                        QString::fromUtf8(sample));
             }
@@ -252,7 +252,7 @@ QString BalanceDialog::parseBalance(QByteArray data, QString jsonPath, QString *
         if (!text.isEmpty())
             return text;
         if (failReason)
-            *failReason = tr("в JSON нет значения по пути «%1»").arg(jsonPath.trimmed());
+            *failReason = tr("no value in JSON at path «%1»").arg(jsonPath.trimmed());
         return QString();
     }
 
@@ -325,8 +325,8 @@ QString BalanceDialog::parseBalance(QByteArray data, QString jsonPath, QString *
         }
     }
     if (failReason && failReason->isEmpty())
-        *failReason = tr("не удалось распознать баланс в ответе API "
-                         "(задайте JSON путь баланса в профиле)");
+        *failReason = tr("could not recognize the balance in the API response "
+                         "(set the balance JSON path in the profile)");
     return QString();
 }
 
@@ -350,8 +350,8 @@ void BalanceDialog::rebuildRows()
     if (_tree->topLevelItemCount() == 0)
     {
         QTreeWidgetItem *empty = new QTreeWidgetItem(_tree);
-        empty->setText(0, tr("(нет профилей)"));
-        empty->setText(1, tr("Добавьте профиль в настройках"));
+        empty->setText(0, tr("(no profiles)"));
+        empty->setText(1, tr("Add a profile in the settings"));
     }
 }
 
@@ -416,14 +416,14 @@ void BalanceDialog::sltRefresh()
         if (effective.isEmpty())
         {
             setRowStatus(profile.id,
-                         tr("URL баланса не задан в профиле"),
+                         tr("balance URL is not set in the profile"),
                          false, false);
             continue;
         }
         if (profile.apiKey.trimmed().isEmpty())
         {
             setRowStatus(profile.id,
-                         tr("не задан токен API"),
+                         tr("API token is not set"),
                          false, false);
             continue;
         }
@@ -431,7 +431,7 @@ void BalanceDialog::sltRefresh()
             && !effective.startsWith(QString::fromUtf8("http"), Qt::CaseInsensitive))
         {
             setRowStatus(profile.id,
-                         tr("не задан адрес API (base URL)"),
+                         tr("API address (base URL) is not set"),
                          false, false);
             continue;
         }
@@ -439,11 +439,11 @@ void BalanceDialog::sltRefresh()
         const QString url = resolveUrl(profile.baseUrl, effective);
         if (url.isEmpty())
         {
-            setRowStatus(profile.id, tr("не удалось собрать URL запроса"), false, false);
+            setRowStatus(profile.id, tr("could not build the request URL"), false, false);
             continue;
         }
 
-        setRowStatus(profile.id, tr("запрос…"), false, true);
+        setRowStatus(profile.id, tr("requesting…"), false, true);
         QHash<QByteArray, QByteArray> headers;
         headers.insert("Authorization",
                        QByteArray("Bearer ") + profile.apiKey.toUtf8());
@@ -469,7 +469,7 @@ void BalanceDialog::sltReplyReady(int requestId, QByteArray data, int httpStatus
     if (!errorText.trimmed().isEmpty())
     {
         setRowStatus(profileId,
-                     tr("сетевая ошибка: %1").arg(errorText.trimmed()),
+                     tr("network error: %1").arg(errorText.trimmed()),
                      false, false);
         return;
     }
@@ -494,6 +494,6 @@ void BalanceDialog::sltReplyReady(int requestId, QByteArray data, int httpStatus
         setRowStatus(profileId, text, true, false);
     else
         setRowStatus(profileId,
-                     failReason.isEmpty() ? tr("баланс не найден в ответе") : failReason,
+                     failReason.isEmpty() ? tr("balance not found in the response") : failReason,
                      false, false);
 }

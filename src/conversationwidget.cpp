@@ -228,14 +228,14 @@ protected:
 
         QMenu menu(this);
         QAction *openAct = menu.addAction(QCoreApplication::translate(
-            "ChatTextView", "Открыть"));
+            "ChatTextView", "Open"));
         QAction *whereAct = menu.addAction(QCoreApplication::translate(
-            "ChatTextView", "Расположение"));
+            "ChatTextView", "Location"));
         menu.addSeparator();
         QAction *copyPathAct = menu.addAction(QCoreApplication::translate(
-            "ChatTextView", "Скопировать путь"));
+            "ChatTextView", "Copy path"));
         QAction *copyImageAct = menu.addAction(QCoreApplication::translate(
-            "ChatTextView", "Копировать"));
+            "ChatTextView", "Copy"));
         openAct->setEnabled(onDisk || remote);
         whereAct->setEnabled(onDisk);
         copyImageAct->setEnabled(onDisk || embedded);
@@ -325,12 +325,12 @@ protected:
         const QFileInfo info(path);
         QMenu menu(this);
         QAction *openAct = menu.addAction(QCoreApplication::translate(
-            "ChatTextView", "Открыть файл"));
+            "ChatTextView", "Open file"));
         QAction *whereAct = menu.addAction(QCoreApplication::translate(
-            "ChatTextView", "Расположение"));
+            "ChatTextView", "Location"));
         menu.addSeparator();
         QAction *copyAct = menu.addAction(QCoreApplication::translate(
-            "ChatTextView", "Скопировать путь"));
+            "ChatTextView", "Copy path"));
         if (!info.exists())
         {
             openAct->setEnabled(false);
@@ -442,7 +442,7 @@ ChatMessageFrame::ChatMessageFrame(QString title, QString html, QString preview,
     _toggle->setFixedSize(22, 22);
     _toggle->setFlat(true);
     _toggle->setCursor(Qt::PointingHandCursor);
-    _toggle->setToolTip(tr("Свернуть / развернуть"));
+    _toggle->setToolTip(tr("Collapse / expand"));
     connect(_toggle, SIGNAL(clicked()), this, SLOT(sltToggle()));
 
     _view->setFrameShape(QFrame::NoFrame);
@@ -476,7 +476,7 @@ ChatMessageFrame::ChatMessageFrame(QString title, QString html, QString preview,
     _bubble = bubble;
     _rail = new QFrame(bubble);
     _rail->setCursor(Qt::PointingHandCursor);
-    _rail->setToolTip(tr("Свернуть / развернуть"));
+    _rail->setToolTip(tr("Collapse / expand"));
     _rail->installEventFilter(this);
     bubble->installEventFilter(this);
     bubble->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
@@ -859,18 +859,18 @@ ConversationWidget::ConversationWidget(QWidget *parent)
             this, SLOT(sltScrollValueChanged(int)));
 
     _input = new QPlainTextEdit(this);
-    _input->setPlaceholderText(tr("Сообщение…  Enter — отправить, Shift+Enter — новая строка"));
+    _input->setPlaceholderText(tr("Message…  Enter — send, Shift+Enter — new line"));
     _input->setMaximumHeight(110);
     _input->installEventFilter(this);
 
-    _sendButton = new QPushButton(tr("Отправить"), this);
-    _autoApproveBox = new QCheckBox(tr("Автоподтверждение"), this);
+    _sendButton = new QPushButton(tr("Send"), this);
+    _autoApproveBox = new QCheckBox(tr("Auto-approve"), this);
     _autoApproveBox->setToolTip(
-        tr("Одобрять запросы подтверждения от моделей без вопроса"));
+        tr("Approve confirmation requests from models without asking"));
     _autoApproveBox->setChecked(AppSettings::instance()->autoApprovePermissions());
-    _stopButton = new QPushButton(tr("Стоп"), this);
+    _stopButton = new QPushButton(tr("Stop"), this);
     _stopButton->setEnabled(false);
-    _stopButton->setToolTip(tr("Остановить работу во всех чатах"));
+    _stopButton->setToolTip(tr("Stop work in all chats"));
     connect(_sendButton, SIGNAL(clicked()), this, SLOT(sltSend()));
     connect(_stopButton, SIGNAL(clicked()), this, SIGNAL(stopRequested()));
     connect(_autoApproveBox, SIGNAL(toggled(bool)),
@@ -901,15 +901,15 @@ ConversationWidget::ConversationWidget(QWidget *parent)
     _permissionLabel = new QLabel(this);
     _permissionLabel->setWordWrap(true);
     _consoleEdit = new QLineEdit(this);
-    _consoleEdit->setPlaceholderText(tr("Ввод для консоли…"));
+    _consoleEdit->setPlaceholderText(tr("Console input…"));
     _consoleEdit->hide();
     connect(_consoleEdit, SIGNAL(returnPressed()),
             this, SLOT(sltPermissionApprove()));
-    _approveButton = new QPushButton(tr("Разрешить"), this);
-    _alwaysButton = new QPushButton(tr("Всегда"), this);
-    _alwaysButton->setToolTip(tr("Разрешать эту программу во всём приложении, "
-                                  "пока пути и действие остаются в каталоге проекта"));
-    _rejectButton = new QPushButton(tr("Отклонить"), this);
+    _approveButton = new QPushButton(tr("Allow"), this);
+    _alwaysButton = new QPushButton(tr("Always"), this);
+    _alwaysButton->setToolTip(tr("Allow this program across the whole app, "
+                                  "while the paths and action stay inside the project directory"));
+    _rejectButton = new QPushButton(tr("Deny"), this);
     connect(_approveButton, SIGNAL(clicked()), this, SLOT(sltPermissionApprove()));
     connect(_alwaysButton, SIGNAL(clicked()), this, SLOT(sltPermissionAlways()));
     connect(_rejectButton, SIGNAL(clicked()), this, SLOT(sltPermissionReject()));
@@ -949,44 +949,44 @@ void ConversationWidget::retranslateUi()
 {
     if (_reportButton)
     {
-        _reportButton->setText(tr("Отчёт родителю"));
-        _reportButton->setToolTip(tr("Прервать работу и сразу отправить родителю "
-                                     "текущий отчёт."));
+        _reportButton->setText(tr("Report to parent"));
+        _reportButton->setToolTip(tr("Interrupt work and immediately send the current report "
+                                     "to the parent."));
     }
     if (_sendButton)
-        _sendButton->setText(tr("Отправить"));
+        _sendButton->setText(tr("Send"));
     if (_autoApproveBox)
     {
-        _autoApproveBox->setText(tr("Автоподтверждение"));
+        _autoApproveBox->setText(tr("Auto-approve"));
         _autoApproveBox->setToolTip(
-            tr("Одобрять запросы подтверждения от моделей без вопроса"));
+            tr("Approve confirmation requests from models without asking"));
     }
     if (_stopButton)
     {
-        _stopButton->setText(tr("Стоп"));
-        _stopButton->setToolTip(tr("Остановить работу во всех чатах"));
+        _stopButton->setText(tr("Stop"));
+        _stopButton->setToolTip(tr("Stop work in all chats"));
     }
     if (_input)
         _input->setPlaceholderText(
-            tr("Сообщение…  Enter — отправить, Shift+Enter — новая строка"));
+            tr("Message…  Enter — send, Shift+Enter — new line"));
     if (_approveButton)
-        _approveButton->setText(tr("Разрешить"));
+        _approveButton->setText(tr("Allow"));
     if (_alwaysButton)
     {
-        _alwaysButton->setText(tr("Всегда"));
-        _alwaysButton->setToolTip(tr("Разрешать эту программу во всём приложении, "
-                                      "пока пути и действие остаются в каталоге проекта"));
+        _alwaysButton->setText(tr("Always"));
+        _alwaysButton->setToolTip(tr("Allow this program across the whole app, "
+                                      "while the paths and action stay inside the project directory"));
     }
     if (_rejectButton)
-        _rejectButton->setText(tr("Отклонить"));
+        _rejectButton->setText(tr("Deny"));
     if (_consoleEdit)
-        _consoleEdit->setPlaceholderText(tr("Ввод для консоли…"));
+        _consoleEdit->setPlaceholderText(tr("Console input…"));
     if (_promptMode == 5)
     {
         if (_approveButton)
-            _approveButton->setText(tr("Отправить"));
+            _approveButton->setText(tr("Send"));
         if (_rejectButton)
-            _rejectButton->setText(tr("Пропустить"));
+            _rejectButton->setText(tr("Skip"));
     }
 
     // Bubble captions follow kind, not the language saved with the record.
@@ -1250,7 +1250,7 @@ QString ConversationWidget::userAuthorLabel() const
 {
     if (!_userAuthor.isEmpty())
         return _userAuthor;
-    return tr("Вы");
+    return tr("You");
 }
 
 //----------------------------------------------
@@ -1259,7 +1259,7 @@ QString ConversationWidget::assistantAuthorLabel() const
 {
     QString label = _assistantAuthor.trimmed();
     if (label.isEmpty())
-        return tr("Ассистент");
+        return tr("Assistant");
     // The task title is a short description. It belongs in a collapsed
     // header, not in the caption of an open message.
     const QString dash = QString::fromUtf8(" \xE2\x80\x94 ");
@@ -1274,25 +1274,25 @@ QString ConversationWidget::assistantAuthorLabel() const
 QString ConversationWidget::titleForKind(const QString &kind) const
 {
     if (kind == QString::fromUtf8("assignment"))
-        return tr("Задание");
+        return tr("Task");
     if (kind == QString::fromUtf8("followup"))
-        return tr("Уточнение");
+        return tr("Clarification");
     if (kind == QString::fromUtf8("group"))
-        return tr("Группа");
+        return tr("Group");
     if (kind == QString::fromUtf8("user"))
         return userAuthorLabel();
     if (kind == QString::fromUtf8("assistant"))
         return assistantAuthorLabel();
     if (kind == QString::fromUtf8("tool"))
-        return tr("Функция");
+        return tr("Function");
     if (kind == QString::fromUtf8("tool_error"))
-        return tr("Функция (ошибка)");
+        return tr("Function (error)");
     if (kind == QString::fromUtf8("notice"))
-        return tr("Заметка");
+        return tr("Note");
     if (kind == QString::fromUtf8("forwarded"))
-        return tr("Контекст");
+        return tr("Context");
     if (kind == QString::fromUtf8("error"))
-        return tr("Ошибка");
+        return tr("Error");
     return QString();
 }
 
@@ -1317,31 +1317,31 @@ QString ConversationWidget::normalizeDisplayKind(const ChatDisplayItem &item) co
     const QString key = item.authorKey.trimmed();
     const QString probe = key.isEmpty() ? title : key;
     if (probe == QString::fromUtf8("Задание") || probe == QString::fromUtf8("Task")
-        || probe == QString::fromUtf8("任务") || title == tr("Задание"))
+        || probe == QString::fromUtf8("任务") || title == tr("Task"))
         return QString::fromUtf8("assignment");
     if (probe == QString::fromUtf8("Уточнение") || probe == QString::fromUtf8("Clarification")
-        || probe == QString::fromUtf8("澄清") || title == tr("Уточнение"))
+        || probe == QString::fromUtf8("澄清") || title == tr("Clarification"))
         return QString::fromUtf8("followup");
     if (probe == QString::fromUtf8("Группа") || probe == QString::fromUtf8("Group")
-        || probe == QString::fromUtf8("群组") || title == tr("Группа"))
+        || probe == QString::fromUtf8("群组") || title == tr("Group"))
         return QString::fromUtf8("group");
     if (title == QString::fromUtf8("Функция (ошибка)")
         || title == QString::fromUtf8("Function (error)")
         || title == QString::fromUtf8("函数（错误）")
-        || title == tr("Функция (ошибка)"))
+        || title == tr("Function (error)"))
         return QString::fromUtf8("tool_error");
     if (title == QString::fromUtf8("Функция") || title == QString::fromUtf8("Function")
-        || title == QString::fromUtf8("函数") || title == tr("Функция")
+        || title == QString::fromUtf8("函数") || title == tr("Function")
         || kind == QString::fromUtf8("tool"))
         return QString::fromUtf8("tool");
     if (title == QString::fromUtf8("Заметка") || title == QString::fromUtf8("Note")
-        || title == QString::fromUtf8("备注") || title == tr("Заметка"))
+        || title == QString::fromUtf8("备注") || title == tr("Note"))
         return QString::fromUtf8("notice");
     if (title == QString::fromUtf8("Контекст") || title == QString::fromUtf8("Context")
-        || title == QString::fromUtf8("上下文") || title == tr("Контекст"))
+        || title == QString::fromUtf8("上下文") || title == tr("Context"))
         return QString::fromUtf8("forwarded");
     if (title == QString::fromUtf8("Ошибка") || title == QString::fromUtf8("Error")
-        || title == QString::fromUtf8("错误") || title == tr("Ошибка")
+        || title == QString::fromUtf8("错误") || title == tr("Error")
         || kind == QString::fromUtf8("error"))
         return QString::fromUtf8("error");
     if (kind == QString::fromUtf8("assistant"))
@@ -1412,16 +1412,16 @@ void ConversationWidget::showPermissionRequest(QString action, bool offerAlways)
 {
     _promptMode = 1;
     if (_permissionLabel)
-        _permissionLabel->setText(tr("Разрешить действие?\n%1").arg(action));
+        _permissionLabel->setText(tr("Allow this action?\n%1").arg(action));
     if (_approveButton)
-        _approveButton->setText(tr("Разрешить"));
+        _approveButton->setText(tr("Allow"));
     if (_alwaysButton)
     {
         _alwaysButton->setVisible(offerAlways);
-        _alwaysButton->setText(tr("Всегда"));
+        _alwaysButton->setText(tr("Always"));
     }
     if (_rejectButton)
-        _rejectButton->setText(tr("Отклонить"));
+        _rejectButton->setText(tr("Deny"));
     if (_consoleEdit)
         _consoleEdit->hide();
     if (_permissionHost)
@@ -1448,20 +1448,20 @@ void ConversationWidget::showConsoleInput(QString transcript)
     if (tail.size() > 1200)
         tail = tail.right(1200);
     if (_permissionLabel)
-        _permissionLabel->setText(tr("Команда ждёт ввод в консоли:\n%1").arg(tail));
+        _permissionLabel->setText(tr("The command is waiting for console input:\n%1").arg(tail));
     if (_consoleEdit)
     {
         _consoleEdit->clear();
-        _consoleEdit->setPlaceholderText(tr("Ввод для консоли…"));
+        _consoleEdit->setPlaceholderText(tr("Console input…"));
         _consoleEdit->show();
         _consoleEdit->setFocus();
     }
     if (_approveButton)
-        _approveButton->setText(tr("Отправить"));
+        _approveButton->setText(tr("Send"));
     if (_alwaysButton)
         _alwaysButton->setVisible(false);
     if (_rejectButton)
-        _rejectButton->setText(tr("Пропустить"));
+        _rejectButton->setText(tr("Skip"));
     if (_permissionHost)
         _permissionHost->show();
 }
@@ -1472,20 +1472,20 @@ void ConversationWidget::showUserQuestion(QString question)
 {
     _promptMode = 6;
     if (_permissionLabel)
-        _permissionLabel->setText(tr("Уточнение:\n%1").arg(question));
+        _permissionLabel->setText(tr("Clarification:\n%1").arg(question));
     if (_consoleEdit)
     {
         _consoleEdit->clear();
-        _consoleEdit->setPlaceholderText(tr("Ответ…"));
+        _consoleEdit->setPlaceholderText(tr("Answer…"));
         _consoleEdit->show();
         _consoleEdit->setFocus();
     }
     if (_approveButton)
-        _approveButton->setText(tr("Ответить"));
+        _approveButton->setText(tr("Answer"));
     if (_alwaysButton)
         _alwaysButton->setVisible(false);
     if (_rejectButton)
-        _rejectButton->setText(tr("Отмена"));
+        _rejectButton->setText(tr("Cancel"));
     if (_permissionHost)
         _permissionHost->show();
 }
@@ -1497,17 +1497,17 @@ void ConversationWidget::showContinuationRequest(QString error)
     _promptMode = 2;
     if (_permissionLabel)
         _permissionLabel->setText(
-            tr("Работа прервана. Можно продолжить или завершить этот воркер.\n%1")
+            tr("Work was interrupted. You can continue or finish this worker.\n%1")
                 .arg(error));
     if (_approveButton)
-        _approveButton->setText(tr("Продолжить"));
+        _approveButton->setText(tr("Continue"));
     if (_alwaysButton)
     {
         _alwaysButton->setVisible(true);
-        _alwaysButton->setText(tr("Всегда"));
+        _alwaysButton->setText(tr("Always"));
     }
     if (_rejectButton)
-        _rejectButton->setText(tr("Завершить"));
+        _rejectButton->setText(tr("Finish"));
     if (_consoleEdit)
         _consoleEdit->hide();
     if (_permissionHost)
@@ -1522,15 +1522,15 @@ void ConversationWidget::showToolBudgetRequest(int chunk)
     const int n = chunk > 0 ? chunk : 0;
     if (_permissionLabel)
         _permissionLabel->setText(
-            tr("Бюджет вызовов функций исчерпан (%1).\n"
-               "Сбросить лимиты и продолжить или завершить?")
+            tr("Function call budget exhausted (%1).\n"
+               "Reset the limits and continue or finish?")
                 .arg(n));
     if (_approveButton)
-        _approveButton->setText(tr("Сбросить лимиты"));
+        _approveButton->setText(tr("Reset limits"));
     if (_alwaysButton)
         _alwaysButton->setVisible(false);
     if (_rejectButton)
-        _rejectButton->setText(tr("Завершить"));
+        _rejectButton->setText(tr("Finish"));
     if (_consoleEdit)
         _consoleEdit->hide();
     if (_permissionHost)
@@ -1545,11 +1545,11 @@ void ConversationWidget::showSubtreeBudgetRequest(QString text)
     if (_permissionLabel)
         _permissionLabel->setText(text);
     if (_approveButton)
-        _approveButton->setText(tr("Сбросить лимиты"));
+        _approveButton->setText(tr("Reset limits"));
     if (_alwaysButton)
         _alwaysButton->setVisible(false);
     if (_rejectButton)
-        _rejectButton->setText(tr("Запретить"));
+        _rejectButton->setText(tr("Forbid"));
     if (_consoleEdit)
         _consoleEdit->hide();
     if (_permissionHost)
@@ -1564,11 +1564,11 @@ void ConversationWidget::showInterruptionQuestion(QString reason)
     if (_permissionLabel)
         _permissionLabel->setText(reason);
     if (_approveButton)
-        _approveButton->setText(tr("Продолжить"));
+        _approveButton->setText(tr("Continue"));
     if (_alwaysButton)
         _alwaysButton->setVisible(false);
     if (_rejectButton)
-        _rejectButton->setText(tr("Завершить"));
+        _rejectButton->setText(tr("Finish"));
     if (_consoleEdit)
         _consoleEdit->hide();
     if (_permissionHost)
@@ -1982,7 +1982,7 @@ void ConversationWidget::sltBusyChanged(bool busy)
     if (busy)
     {
         if (_activityText.isEmpty())
-            setActivity(tr("Ожидание ответа модели"));
+            setActivity(tr("Waiting for model response"));
     }
     else
         setActivity(QString());
@@ -2045,9 +2045,9 @@ void ConversationWidget::sltActivityTick()
     const qint64 seconds = _activityClock.isValid() ? _activityClock.elapsed() / 1000 : 0;
     QString elapsed;
     if (seconds >= 60)
-        elapsed = tr("%1 мин %2 с").arg(seconds / 60).arg(seconds % 60, 2, 10, QChar('0'));
+        elapsed = tr("%1 min %2 s").arg(seconds / 60).arg(seconds % 60, 2, 10, QChar('0'));
     else
-        elapsed = tr("%1 с").arg(seconds);
+        elapsed = tr("%1 s").arg(seconds);
     _liveActionLine->setText(QString::fromUtf8("%1 \xC2\xB7 %2").arg(_shownActivity, elapsed));
     applyChatLiveActionStyle();
 }
@@ -2111,9 +2111,9 @@ void ConversationWidget::setChatLiveActionVisible(bool visible)
 void ConversationWidget::sltCompactingChanged(bool compacting)
 {
     if (compacting)
-        setActivity(tr("Сжатие контекста"));
+        setActivity(tr("Compressing context"));
     else if (_agent && _agent->isBusy())
-        setActivity(tr("Ожидание ответа модели"));
+        setActivity(tr("Waiting for model response"));
     else
         setActivity(QString());
 }
@@ -2192,14 +2192,14 @@ void ConversationWidget::sltUserMessage(const QString &text)
     {
         kind = QString::fromUtf8("group");
         if (body.startsWith(QString::fromUtf8("[Your turn as narrator]")))
-            body = tr("Ваш ход в обсуждении");
+            body = tr("Your turn in the discussion");
         else if (body.startsWith(QString::fromUtf8("[Group VOTE required]")))
-            body = tr("Нужно проголосовать");
+            body = tr("A vote is required");
         else if (body.startsWith(QString::fromUtf8("[Group dialogue DONE]")))
-            body = tr("Группа пришла к решению");
+            body = tr("The group reached a decision");
         else if (body.startsWith(QString::fromUtf8("[Waiting]"))
                  || body.startsWith(QString::fromUtf8("[Waiting for other votes]")))
-            body = tr("Ожидание хода");
+            body = tr("Waiting for a turn");
     }
 
     const QString title = titleForKind(kind);
@@ -2375,7 +2375,7 @@ void ConversationWidget::sltToolCallStarted(const QString &name, const QString &
     _pendingToolName = name;
     _pendingToolArgs = arguments;
     _pendingForUser = forUser.trimmed();
-    setActivity(tr("Выполняется функция %1").arg(name));
+    setActivity(tr("Running function %1").arg(name));
     if (name == QString::fromUtf8("plan_work"))
         return;
     ChatMessageFrame *frame = lastMessageFrame();
@@ -2393,10 +2393,10 @@ void ConversationWidget::sltToolCallStarted(const QString &name, const QString &
 static QString planHowLabel(const QString &how)
 {
     if (how == QString::fromUtf8("delegate"))
-        return QObject::tr("поручить");
+        return QObject::tr("delegate");
     if (how == QString::fromUtf8("tool"))
-        return QObject::tr("инструмент");
-    return QObject::tr("сам");
+        return QObject::tr("tool");
+    return QObject::tr("self");
 }
 
 //----------------------------------------------
@@ -2415,7 +2415,7 @@ QString ConversationWidget::formatPlanWorkBody(const QString &arguments)
 
     QStringList lines;
     lines << QString::fromUtf8("# ")
-                 + (title.isEmpty() ? QObject::tr("План действий") : title);
+                 + (title.isEmpty() ? QObject::tr("Action plan") : title);
     if (!architecture.isEmpty())
     {
         lines << QString();
@@ -2424,7 +2424,7 @@ QString ConversationWidget::formatPlanWorkBody(const QString &arguments)
     if (!subtasks.isEmpty())
     {
         lines << QString();
-        lines << QString::fromUtf8("## ") + QObject::tr("Шаги");
+        lines << QString::fromUtf8("## ") + QObject::tr("Steps");
     }
     for (int i = 0; i < subtasks.size(); ++i)
     {
@@ -2443,7 +2443,7 @@ QString ConversationWidget::formatPlanWorkBody(const QString &arguments)
         if (!name.isEmpty() && !task.isEmpty())
             line += QString::fromUtf8(". ") + task;
         if (!reason.isEmpty())
-            line += QString::fromUtf8(" ") + QObject::tr("Зачем: %1").arg(reason);
+            line += QString::fromUtf8(" ") + QObject::tr("Why: %1").arg(reason);
         lines << line;
     }
     return lines.join(QString::fromUtf8("\n"));
@@ -2481,7 +2481,7 @@ void ConversationWidget::sltToolCallFinished(const QString &name, const QString 
     // A media executor calls invokeTool without setBusy; otherwise the
     // running-function timer keeps ticking after completion.
     if (_agent && _agent->isBusy())
-        setActivity(tr("Ожидание ответа модели"));
+        setActivity(tr("Waiting for model response"));
     else
         setActivity(QString());
 }

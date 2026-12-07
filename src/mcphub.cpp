@@ -341,7 +341,7 @@ private:
         const QString program = resolveProgram(_config.command.trimmed());
         if (program.isEmpty())
         {
-            _error = McpHub::tr("Укажите команду.");
+            _error = McpHub::tr("Specify a command.");
             _dead = true;
             return false;
         }
@@ -440,7 +440,7 @@ private:
             || (url.scheme() != QString::fromUtf8("http")
                 && url.scheme() != QString::fromUtf8("https")))
         {
-            _error = McpHub::tr("Укажите адрес http или https.");
+            _error = McpHub::tr("Specify an http or https address.");
             _dead = true;
             return false;
         }
@@ -993,20 +993,20 @@ QString McpHub::statusText(const QString &serverId) const
         }
     }
     if (!enabled)
-        return tr("выключен");
+        return tr("off");
     if (!session)
-        return tr("подключение…");
+        return tr("connecting…");
     if (session->ready())
     {
         const int count = session->tools().size();
         if (count == 0)
-            return tr("нет инструментов");
-        return tr("%1 функций").arg(count);
+            return tr("no tools");
+        return tr("%1 functions").arg(count);
     }
     const QString error = clipText(session->errorText(), 180);
     if (error.isEmpty())
-        return tr("подключение…");
-    return tr("ошибка: %1").arg(error);
+        return tr("connecting…");
+    return tr("error: %1").arg(error);
 }
 
 //----------------------------------------------

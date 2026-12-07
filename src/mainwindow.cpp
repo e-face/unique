@@ -774,7 +774,7 @@ MainWindow::MainWindow(QWidget *parent)
     applyProjectDirectory();
 
     sltBusyChanged(false);
-    statusBar()->showMessage(tr("Откройте или создайте проект"));
+    statusBar()->showMessage(tr("Open or create a project"));
 #ifndef Q_OS_WIN
     qApp->installEventFilter(this);
 #endif
@@ -798,7 +798,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
     _closing = true;
     waitForChatLoad();
     if (statusBar())
-        statusBar()->showMessage(tr("Сохранение…"));
+        statusBar()->showMessage(tr("Saving…"));
     saveAppWindowLayout();
     saveProjectUiState();
     saveOpenChats(true);
@@ -828,15 +828,15 @@ void MainWindow::showEvent(QShowEvent *event)
     {
         updateComposerState();
         updateProjectActions();
-        statusBar()->showMessage(tr("Откройте или создайте проект"));
+        statusBar()->showMessage(tr("Open or create a project"));
         return;
     }
-    beginStatusProgress(tr("Загрузка проекта"), 0);
+    beginStatusProgress(tr("Loading project"), 0);
     loadOpenChats();
     restoreProjectUiState(false);
     sltWorkerTreeChanged();
     resumeWorkers();
-    endStatusProgress(tr("Готово"));
+    endStatusProgress(tr("Done"));
     updateComposerState();
     updateProjectActions();
 }
@@ -898,16 +898,17 @@ void MainWindow::sltClear()
 
     QMessageBox box(this);
     box.setIcon(QMessageBox::Question);
-    box.setWindowTitle(tr("Очистить всё"));
-    box.setText(tr("Очистить проект до состояния нового?\n"
-                   "Будут удалены чаты, воркеры, журнал сеанса, база знаний, "
-                   "статистика токенов и настройки проекта в ___project___\n"
-                   "(пресеты и разрешения снова возьмутся из настроек программы).\n"
-                   "Исходники рабочей папки и ключи API не изменятся."));
+    box.setWindowTitle(tr("Clear all"));
+    box.setText(tr("Clear the project to a freshly created state?\n"
+                   "Chats, workers, session log, knowledge base, "
+                   "token statistics, and project settings in ___project___\n"
+                   "will be deleted (presets and permissions will be taken again\n"
+                   "from the program settings). The working folder sources and\n"
+                   "API keys will not change."));
     box.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
     box.setDefaultButton(QMessageBox::No);
-    box.setButtonText(QMessageBox::Yes, tr("Очистить"));
-    box.setButtonText(QMessageBox::No, tr("Отмена"));
+    box.setButtonText(QMessageBox::Yes, tr("Clear"));
+    box.setButtonText(QMessageBox::No, tr("Cancel"));
     AppSettings *s = AppSettings::instance();
     box.setStyleSheet(QString::fromUtf8(
                           "QMessageBox { background:%1; color:%2; }"
@@ -952,7 +953,7 @@ void MainWindow::sltResetWorkspace()
         _resetting = false;
         updateComposerState();
         updateProjectActions();
-        statusBar()->showMessage(tr("Откройте или создайте проект"));
+        statusBar()->showMessage(tr("Open or create a project"));
         return;
     }
 
@@ -973,11 +974,11 @@ void MainWindow::sltResetWorkspace()
     {
         QMessageBox box(this);
         box.setIcon(QMessageBox::Warning);
-        box.setWindowTitle(tr("Очистить всё"));
-        box.setText(tr("Не удалось убрать папку ___project___.\n"
-                       "Закройте программы, которые держат файлы проекта, и повторите."));
+        box.setWindowTitle(tr("Clear all"));
+        box.setText(tr("Could not remove the ___project___ folder.\n"
+                       "Close programs that are holding the project files and try again."));
         box.setStandardButtons(QMessageBox::Ok);
-        box.setButtonText(QMessageBox::Ok, tr("ОК"));
+        box.setButtonText(QMessageBox::Ok, tr("OK"));
         AppSettings *s = AppSettings::instance();
         box.setStyleSheet(QString::fromUtf8(
                               "QMessageBox { background:%1; color:%2; }"
@@ -1017,7 +1018,7 @@ void MainWindow::sltResetWorkspace()
     sltBusyChanged(false);
     updateComposerState();
     updateProjectActions();
-    statusBar()->showMessage(tr("Проект очищен — как только что созданный."));
+    statusBar()->showMessage(tr("Project cleared — just like a freshly created one."));
 }
 
 //----------------------------------------------
@@ -1155,7 +1156,7 @@ void MainWindow::discardSessionUi()
 
 void MainWindow::switchToProject(QString workspaceRoot, bool loadExisting)
 {
-    beginStatusProgress(tr("Открытие проекта"), 0);
+    beginStatusProgress(tr("Opening project"), 0);
     pumpUi(true);
 
     _resetting = true;
@@ -1190,7 +1191,7 @@ void MainWindow::switchToProject(QString workspaceRoot, bool loadExisting)
             _journal->clearMessages();
     }
 
-    updateStatusProgress(0, 0, tr("Дерево файлов"));
+    updateStatusProgress(0, 0, tr("File tree"));
     if (_projectDock)
         _projectDock->setProjectRoot(hasOpenProject() ? _workspace->root() : QString());
     pumpUi(true);
@@ -1198,7 +1199,7 @@ void MainWindow::switchToProject(QString workspaceRoot, bool loadExisting)
     // The tree is already built. Next is restoring workers (reading their
     // chats from disk, rebuilding the graph). Show that as a separate caption,
     // otherwise the file-tree caption stays on screen for the whole restore.
-    updateStatusProgress(0, 0, tr("Восстановление воркеров"));
+    updateStatusProgress(0, 0, tr("Restoring workers"));
     // _loadingProject stays set so a brand-new root chat is not opened
     // and saved over the journal tab.
     if (loadExisting)
@@ -1207,7 +1208,7 @@ void MainWindow::switchToProject(QString workspaceRoot, bool loadExisting)
     {
         restoreProjectUiState(true);
         createJournalWindow();
-        ensureTabVisible(_journal, tr("Журнал"), AppIcons::journal());
+        ensureTabVisible(_journal, tr("Journal"), AppIcons::journal());
         saveProjectUiState();
     }
     _loadingProject = false;
@@ -1238,12 +1239,12 @@ void MainWindow::openProjectAt(QString workspace)
     {
         QMessageBox box(this);
         box.setIcon(QMessageBox::Warning);
-        box.setWindowTitle(tr("Открыть проект"));
-        box.setText(tr("Проект больше недоступен:\n%1\n"
-                       "Папка удалена или в ней нет ___project___.")
+        box.setWindowTitle(tr("Open project"));
+        box.setText(tr("The project is no longer available:\n%1\n"
+                       "The folder was deleted or has no ___project___.")
                         .arg(QDir::toNativeSeparators(path)));
         box.setStandardButtons(QMessageBox::Ok);
-        box.setButtonText(QMessageBox::Ok, tr("ОК"));
+        box.setButtonText(QMessageBox::Ok, tr("OK"));
         AppSettings *s = AppSettings::instance();
         box.setStyleSheet(QString::fromUtf8(
                               "QMessageBox { background:%1; color:%2; }"
@@ -1275,7 +1276,7 @@ void MainWindow::sltOpenProject()
 {
     const QString selected = QFileDialog::getExistingDirectory(
                                  this,
-                                 tr("Открыть проект — папка ___project___"),
+                                 tr("Open project — ___project___ folder"),
                                  projectDialogStartPath());
     if (selected.isEmpty())
         return;
@@ -1285,10 +1286,10 @@ void MainWindow::sltOpenProject()
     {
         QMessageBox box(this);
         box.setIcon(QMessageBox::Warning);
-        box.setWindowTitle(tr("Открыть проект"));
-        box.setText(tr("Выберите папку ___project___ или каталог, в котором она уже есть."));
+        box.setWindowTitle(tr("Open project"));
+        box.setText(tr("Choose the ___project___ folder or a directory that already contains it."));
         box.setStandardButtons(QMessageBox::Ok);
-        box.setButtonText(QMessageBox::Ok, tr("ОК"));
+        box.setButtonText(QMessageBox::Ok, tr("OK"));
         AppSettings *s = AppSettings::instance();
         box.setStyleSheet(QString::fromUtf8(
                               "QMessageBox { background:%1; color:%2; }"
@@ -1329,17 +1330,17 @@ void MainWindow::sltNewProjectDirectory()
 {
     const QString parent = QFileDialog::getExistingDirectory(
                                this,
-                               tr("Новая директория — где создать"),
+                               tr("New directory — where to create"),
                                projectDialogStartPath());
     if (parent.isEmpty())
         return;
 
     QInputDialog dialog(this);
-    dialog.setWindowTitle(tr("Новая директория"));
-    dialog.setLabelText(tr("Имя папки:"));
+    dialog.setWindowTitle(tr("New directory"));
+    dialog.setLabelText(tr("Folder name:"));
     dialog.setInputMode(QInputDialog::TextInput);
-    dialog.setOkButtonText(tr("Создать"));
-    dialog.setCancelButtonText(tr("Отмена"));
+    dialog.setOkButtonText(tr("Create"));
+    dialog.setCancelButtonText(tr("Cancel"));
     AppSettings *s = AppSettings::instance();
     dialog.setStyleSheet(QString::fromUtf8(
                              "QInputDialog { background:%1; color:%2; }"
@@ -1360,10 +1361,10 @@ void MainWindow::sltNewProjectDirectory()
     {
         QMessageBox box(this);
         box.setIcon(QMessageBox::Warning);
-        box.setWindowTitle(tr("Новая директория"));
-        box.setText(tr("Недопустимое имя папки."));
+        box.setWindowTitle(tr("New directory"));
+        box.setText(tr("Invalid folder name."));
         box.setStandardButtons(QMessageBox::Ok);
-        box.setButtonText(QMessageBox::Ok, tr("ОК"));
+        box.setButtonText(QMessageBox::Ok, tr("OK"));
         box.setStyleSheet(dialog.styleSheet());
         box.exec();
         return;
@@ -1376,10 +1377,10 @@ void MainWindow::sltNewProjectDirectory()
         {
             QMessageBox box(this);
             box.setIcon(QMessageBox::Warning);
-            box.setWindowTitle(tr("Новая директория"));
-            box.setText(tr("Не удалось создать папку."));
+            box.setWindowTitle(tr("New directory"));
+            box.setText(tr("Failed to create the folder."));
             box.setStandardButtons(QMessageBox::Ok);
-            box.setButtonText(QMessageBox::Ok, tr("ОК"));
+            box.setButtonText(QMessageBox::Ok, tr("OK"));
             box.setStyleSheet(dialog.styleSheet());
             box.exec();
             return;
@@ -1395,7 +1396,7 @@ void MainWindow::sltNewProjectExisting()
 {
     QString selected = QFileDialog::getExistingDirectory(
                            this,
-                           tr("Новый проект — рабочая папка"),
+                           tr("New project — working folder"),
                            projectDialogStartPath());
     if (selected.isEmpty())
         return;
@@ -1417,11 +1418,11 @@ void MainWindow::beginNewProject(QString workspace)
     if (QDir(store).exists())
     {
         const int answer = askStyledQuestion(
-            tr("Новый проект"),
-            tr("В этой папке уже есть проект (___project___).\n"
-               "Удалить его и начать заново? Чаты и настройки проекта будут потеряны."),
-            tr("Удалить"),
-            tr("Отмена"));
+            tr("New project"),
+            tr("This folder already has a project (___project___).\n"
+               "Delete it and start over? Chats and project settings will be lost."),
+            tr("Delete"),
+            tr("Cancel"));
         if (answer != QMessageBox::Yes)
             return;
         retire = store;
@@ -1453,7 +1454,7 @@ void MainWindow::requestProjectSwitch(QString root, bool loadExisting, QString r
     {
         // Called from a nested loop (a command, or waiting for permission).
         // Stop the workers and let the stack unwind, then switch.
-        statusBar()->showMessage(tr("Остановка воркеров перед сменой проекта…"));
+        statusBar()->showMessage(tr("Stopping workers before switching projects…"));
         if (_workers)
             _workers->stopAll();
         QTimer::singleShot(50, this, SLOT(sltResumeProjectSwitch()));
@@ -1507,11 +1508,11 @@ void MainWindow::performProjectSwitch()
         {
             QMessageBox box(this);
             box.setIcon(QMessageBox::Warning);
-            box.setWindowTitle(tr("Новый проект"));
-            box.setText(tr("Не удалось убрать папку ___project___.\n"
-                           "Закройте программы, которые держат файлы проекта, и повторите."));
+            box.setWindowTitle(tr("New project"));
+            box.setText(tr("Failed to remove the ___project___ folder.\n"
+                           "Close programs that hold the project files, then try again."));
             box.setStandardButtons(QMessageBox::Ok);
-            box.setButtonText(QMessageBox::Ok, tr("ОК"));
+            box.setButtonText(QMessageBox::Ok, tr("OK"));
             AppSettings *s = AppSettings::instance();
             box.setStyleSheet(QString::fromUtf8(
                                   "QMessageBox { background:%1; color:%2; }"
@@ -1649,7 +1650,7 @@ void MainWindow::sendRootComposerMessage(QString text, QJsonArray contentParts)
     if (_tabs && _tabs->count() == 0)
     {
         createJournalWindow();
-        ensureTabVisible(_journal, tr("Журнал"), AppIcons::journal());
+        ensureTabVisible(_journal, tr("Journal"), AppIcons::journal());
     }
     if (session->worker() && session->worker()->isRoot())
     {
@@ -1671,12 +1672,12 @@ void MainWindow::sendRootComposerMessage(QString text, QJsonArray contentParts)
     }
     if (!contentParts.isEmpty())
     {
-        session->agent()->setTurnAuthor(tr("Пользователь"));
+        session->agent()->setTurnAuthor(tr("User"));
         session->agent()->sendUserMultimodal(text, contentParts);
     }
     else
     {
-        session->agent()->setTurnAuthor(tr("Пользователь"));
+        session->agent()->setTurnAuthor(tr("User"));
         session->agent()->sendUserMessage(text);
     }
     updateComposerState();
@@ -1759,9 +1760,9 @@ void MainWindow::sltBusyChanged(bool)
     const bool busy = anySessionBusy();
     updateProjectActions();
     if (busy)
-        statusBar()->showMessage(tr("Запрос к модели..."));
-    else if (statusBar()->currentMessage() == tr("Запрос к модели..."))
-        statusBar()->showMessage(tr("Готово"));
+        statusBar()->showMessage(tr("Request to the model..."));
+    else if (statusBar()->currentMessage() == tr("Request to the model..."))
+        statusBar()->showMessage(tr("Done"));
 
     if (!busy && !_closing && !_resetting && _chatsShown)
         scheduleSaveOpenChats();
@@ -1786,12 +1787,12 @@ void MainWindow::sltUsageUpdated(int promptTokens, int completionTokens, int tot
     }
     AppSettings::instance()->addUsage(promptTokens, completionTokens, totalTokens,
                                       cachedPromptTokens, role);
-    QString message = tr("Токены ответа: prompt %1, completion %2, всего %3")
+    QString message = tr("Response tokens: prompt %1, completion %2, total %3")
                           .arg(promptTokens)
                           .arg(completionTokens)
                           .arg(totalTokens);
     if (cachedPromptTokens > 0)
-        message += tr(" (из кеша %1)").arg(cachedPromptTokens);
+        message += tr(" (from cache %1)").arg(cachedPromptTokens);
     statusBar()->showMessage(message);
 }
 
@@ -1801,10 +1802,10 @@ void MainWindow::sltResetStatistics()
 {
     if (!hasOpenProject())
         return;
-    const int answer = askStyledQuestion(tr("Статистика"),
-                                         tr("Обнулить счётчики токенов, запросов и времени работы этого проекта?\n"
-                                            "Общая статистика приложения не изменится."),
-                                         tr("Обнулить"), tr("Отмена"));
+    const int answer = askStyledQuestion(tr("Statistics"),
+                                         tr("Reset the token, request, and work-time counters of this project?\n"
+                                            "The overall app statistics will not change."),
+                                         tr("Reset"), tr("Cancel"));
     if (answer != QMessageBox::Yes)
         return;
     AppSettings::instance()->resetUsage();
@@ -1814,10 +1815,10 @@ void MainWindow::sltResetStatistics()
 
 void MainWindow::sltResetGlobalStatistics()
 {
-    const int answer = askStyledQuestion(tr("Статистика"),
-                                         tr("Обнулить общую статистику по всем проектам, включая время работы?\n"
-                                            "Счётчики открытого проекта не изменятся."),
-                                         tr("Обнулить"), tr("Отмена"));
+    const int answer = askStyledQuestion(tr("Statistics"),
+                                         tr("Reset the overall statistics across all projects, including work time?\n"
+                                            "The counters of the open project will not change."),
+                                         tr("Reset"), tr("Cancel"));
     if (answer != QMessageBox::Yes)
         return;
     AppSettings::instance()->resetGlobalUsage();
@@ -1834,10 +1835,10 @@ void MainWindow::sltUsageChanged()
         const UsageStats u = s->projectUsage();
         if (u.requestCount <= 0)
         {
-            statusBar()->showMessage(tr("Статистика проекта обнулена"));
+            statusBar()->showMessage(tr("Project statistics reset"));
             return;
         }
-        statusBar()->showMessage(tr("Проект: запросов %1, prompt %2, completion %3, всего %4")
+        statusBar()->showMessage(tr("Project: %1 requests, prompt %2, completion %3, total %4")
                                      .arg(u.requestCount)
                                      .arg(u.promptTokens)
                                      .arg(u.completionTokens)
@@ -1847,10 +1848,10 @@ void MainWindow::sltUsageChanged()
     const UsageStats u = s->globalUsage();
     if (u.requestCount <= 0)
     {
-        statusBar()->showMessage(tr("Общая статистика обнулена"));
+        statusBar()->showMessage(tr("Overall statistics reset"));
         return;
     }
-    statusBar()->showMessage(tr("Всего: запросов %1, prompt %2, completion %3, всего %4")
+    statusBar()->showMessage(tr("Total: %1 requests, prompt %2, completion %3, total %4")
                                  .arg(u.requestCount)
                                  .arg(u.promptTokens)
                                  .arg(u.completionTokens)
@@ -2016,7 +2017,7 @@ void MainWindow::showInspectDialog(QString title, QString text)
     edit->setLineWrapMode(QPlainTextEdit::WidgetWidth);
 
     QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
-    buttons->button(QDialogButtonBox::Ok)->setText(tr("Продолжить"));
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("Continue"));
     connect(buttons, SIGNAL(accepted()), &dialog, SLOT(accept()));
 
     QVBoxLayout *layout = new QVBoxLayout(&dialog);
@@ -2104,7 +2105,7 @@ void MainWindow::sltJournalWorkerChatRequested(const QString &workerId)
 void MainWindow::sltShowJournal()
 {
     createJournalWindow();
-    ensureTabVisible(_journal, tr("Журнал"), AppIcons::journal());
+    ensureTabVisible(_journal, tr("Journal"), AppIcons::journal());
 }
 
 //----------------------------------------------
@@ -2112,24 +2113,24 @@ void MainWindow::sltShowJournal()
 QString MainWindow::workerWindowTitle(Worker *worker) const
 {
     if (!worker)
-        return tr("Чат");
+        return tr("Chat");
     QString role;
     if (worker->isTool())
     {
         if (!worker->toolName().isEmpty())
-            return tr("Инструмент: %1").arg(worker->toolName());
-        role = tr("Инструмент");
+            return tr("Tool: %1").arg(worker->toolName());
+        role = tr("Tool");
     }
     else if (worker->isCheckOnly())
-        role = tr("Проверка");
+        role = tr("Check");
     else if (worker->isRoot() && worker->personName().isEmpty())
-        return worker->session() ? worker->session()->title() : tr("Главный чат");
+        return worker->session() ? worker->session()->title() : tr("Main chat");
     else
-        role = tr("Исполнитель");
+        role = tr("Executor");
     if (worker->isGroupInterlocutor())
-        role += tr(" · собеседник");
+        role += tr(" · interlocutor");
     else if (worker->isGroupChief())
-        role += tr(" · главный группы");
+        role += tr(" · group leader");
 
     QString name = worker->personName();
     QString task = worker->title();
@@ -2171,16 +2172,16 @@ void MainWindow::applyWorkerUi(Worker *worker)
     switch (worker->state())
     {
     case WorkerStateWaitingChildren:
-        external = tr("Ожидание дочерних воркеров");
+        external = tr("Waiting for child workers");
         break;
     case WorkerStateWaitingApproval:
-        external = tr("Ожидание разрешения пользователя");
+        external = tr("Waiting for user permission");
         break;
     case WorkerStateWaitingContinuation:
-        external = tr("Ожидание решения пользователя");
+        external = tr("Waiting for user decision");
         break;
     case WorkerStateQueued:
-        external = tr("В очереди: заняты все слоты воркеров");
+        external = tr("Queued: all worker slots are busy");
         break;
     default:
         break;
@@ -2189,11 +2190,11 @@ void MainWindow::applyWorkerUi(Worker *worker)
     updateSessionTabTitle(worker->session());
     // The author caption in chat matches the journal (a unique color by name).
     worker->session()->widget()->setAuthorLabels(
-        tr("Вы"), workerWindowTitle(worker));
+        tr("You"), workerWindowTitle(worker));
     if (_journal && worker->session()->agent())
     {
         _journal->setAgentLabel(worker->session()->agent(), workerWindowTitle(worker));
-        QString replyTo = tr("Пользователь");
+        QString replyTo = tr("User");
         if (worker->parentWorker())
             replyTo = worker->parentWorker()->shortName();
         worker->session()->agent()->setJournalReplyTo(replyTo);
@@ -2254,13 +2255,13 @@ void MainWindow::sltWorkerCreated(Worker *worker)
     {
         _journal->attachAgent(worker->session()->agent(), workerWindowTitle(worker),
                               worker->id());
-        QString replyTo = tr("Пользователь");
+        QString replyTo = tr("User");
         if (worker->parentWorker())
             replyTo = worker->parentWorker()->shortName();
         worker->session()->agent()->setJournalReplyTo(replyTo);
         if (!_resetting && !_loadingProject && !worker->isRoot())
-            _journal->addTransient(workerWindowTitle(worker), tr("Создан"),
-                                   worker->task().isEmpty() ? tr("Новый воркер") : worker->task(),
+            _journal->addTransient(workerWindowTitle(worker), tr("Created"),
+                                   worker->task().isEmpty() ? tr("New worker") : worker->task(),
                                    QString::fromUtf8("noticeMsg"), worker->id());
     }
     sltWorkerTreeChanged();
@@ -2450,7 +2451,7 @@ void MainWindow::sltWorkerForceStopById(const QString &id)
         return;
     worker->forceStop();
     if (statusBar())
-        statusBar()->showMessage(tr("Воркер остановлен: %1").arg(workerWindowTitle(worker)));
+        statusBar()->showMessage(tr("Worker stopped: %1").arg(workerWindowTitle(worker)));
 }
 
 //----------------------------------------------
@@ -2462,7 +2463,7 @@ void MainWindow::sltWorkerForceReportById(const QString &id)
         return;
     worker->forceReportToParent();
     if (statusBar())
-        statusBar()->showMessage(tr("Отчёт отправлен родителю: %1")
+        statusBar()->showMessage(tr("Report sent to parent: %1")
                                  .arg(workerWindowTitle(worker)));
 }
 
@@ -2478,7 +2479,7 @@ void MainWindow::sltWorkerProfileChangeRequested(const QString &workerId,
     if (profile.id.isEmpty())
     {
         if (statusBar())
-            statusBar()->showMessage(tr("Профиль модели не найден"));
+            statusBar()->showMessage(tr("Model profile not found"));
         return;
     }
     worker->setLlmProfileId(profile.id);
@@ -2508,7 +2509,7 @@ void MainWindow::sltWorkerProfileChangeRequested(const QString &workerId,
     if (statusBar())
     {
         statusBar()->showMessage(
-            tr("Профиль модели: %1 → %2 (%3)")
+            tr("Model profile: %1 → %2 (%3)")
                 .arg(workerWindowTitle(worker), title, caps.summary()));
     }
 }
@@ -2520,17 +2521,17 @@ void MainWindow::sltToolRemoveRequested(const QString &id)
     Worker *tool = _workers ? _workers->workerById(id) : 0;
     if (!tool || !tool->isTool())
         return;
-    QString text = tr("Удалить инструмент «%1»?").arg(tool->toolName());
+    QString text = tr("Delete tool \"%1\"?").arg(tool->toolName());
     if (_workers->toolBusy(tool) || _workers->toolQueueLength(tool) > 0)
-        text += tr("\n\nИнструмент сейчас занят или к нему есть очередь: "
-                   "ожидающие воркеры получат отказ.");
-    const int answer = askStyledQuestion(tr("Удаление инструмента"), text,
-                                         tr("Удалить"), tr("Отмена"));
+        text += tr("\n\nThe tool is currently busy or has a queue: "
+                   "waiting workers will be rejected.");
+    const int answer = askStyledQuestion(tr("Delete tool"), text,
+                                         tr("Delete"), tr("Cancel"));
     if (answer != QMessageBox::Yes)
         return;
     if (_journal)
-        _journal->addTransient(workerWindowTitle(tool), tr("Удалён"),
-                               tr("Инструмент удалён пользователем"),
+        _journal->addTransient(workerWindowTitle(tool), tr("Deleted"),
+                               tr("Tool deleted by the user"),
                                QString::fromUtf8("noticeMsg"), tool->id());
     _workers->destroyTool(id);
     if (!_closing && !_resetting)
@@ -2545,11 +2546,11 @@ void MainWindow::sltWorkerRemoveRequested(const QString &id)
     if (!worker || worker->isRoot())
         return;
     QString title = workerWindowTitle(worker);
-    QString text = tr("Удалить воркера «%1» с графа?\n"
-                      "Дочерние воркеры будут удалены, чат закроется.")
+    QString text = tr("Remove worker \"%1\" from the graph?\n"
+                      "Child workers will be removed and the chat will close.")
                        .arg(title);
-    const int answer = askStyledQuestion(tr("Удаление воркера"), text,
-                                         tr("Удалить"), tr("Отмена"));
+    const int answer = askStyledQuestion(tr("Delete worker"), text,
+                                         tr("Delete"), tr("Cancel"));
     if (answer != QMessageBox::Yes)
         return;
     QString error;
@@ -2560,8 +2561,8 @@ void MainWindow::sltWorkerRemoveRequested(const QString &id)
         return;
     }
     if (_journal)
-        _journal->addTransient(title, tr("Удалён"),
-                               tr("Воркер удалён пользователем с графа"),
+        _journal->addTransient(title, tr("Deleted"),
+                               tr("Worker removed from the graph by the user"),
                                QString::fromUtf8("noticeMsg"), id);
     if (!_closing && !_resetting)
         scheduleSaveOpenChats();
@@ -2579,7 +2580,7 @@ void MainWindow::sltPermissionRequested(const QString &action)
         worker->session()->widget()->showPermissionRequest(
             action, worker->permissionOfferAlways());
     if (_journal)
-        _journal->addTransient(workerWindowTitle(worker), tr("Запрос подтверждения"),
+        _journal->addTransient(workerWindowTitle(worker), tr("Confirmation request"),
                                action, QString::fromUtf8("noticeMsg"), worker->id());
 }
 
@@ -2617,7 +2618,7 @@ void MainWindow::sltConsoleInputRequested(const QString &transcript)
         journalText = journalText.right(500);
     if (_journal)
         _journal->addTransient(workerWindowTitle(worker),
-                               askingUser ? tr("Уточнение") : tr("Команда ждёт ввод"),
+                               askingUser ? tr("Clarification") : tr("Command waiting for input"),
                                journalText, QString::fromUtf8("noticeMsg"), worker->id());
 }
 
@@ -2644,7 +2645,7 @@ void MainWindow::sltSubtreeBudgetRequested(const QString &text)
     if (worker->session()->widget())
         worker->session()->widget()->showSubtreeBudgetRequest(text);
     if (_journal)
-        _journal->addTransient(workerWindowTitle(worker), tr("Бюджет поддерева"),
+        _journal->addTransient(workerWindowTitle(worker), tr("Subtree budget"),
                                text, QString::fromUtf8("noticeMsg"), worker->id());
 }
 
@@ -2679,8 +2680,8 @@ void MainWindow::sltToolBudgetExhausted(int chunk)
             session->widget()->showToolBudgetRequest(chunk);
         if (_journal)
             _journal->addTransient(workerWindowTitle(session->worker()),
-                                   tr("Бюджет функций"),
-                                   tr("Исчерпан лимит вызовов функций. Нужно решение."),
+                                   tr("Function budget"),
+                                   tr("Function call limit exhausted. A decision is needed."),
                                    QString::fromUtf8("noticeMsg"),
                                    session->worker()->id());
         break;
@@ -2755,7 +2756,7 @@ void MainWindow::sltInterruptionAnswered(bool continueWork)
 void MainWindow::sltShowGraph()
 {
     createGraphWindow();
-    ensureTabVisible(_graph, tr("Команда"), AppIcons::workerGraph());
+    ensureTabVisible(_graph, tr("Team"), AppIcons::workerGraph());
     if (_graph)
     {
         _graph->rebuild(_workers);
@@ -2771,7 +2772,7 @@ void MainWindow::sltShowSettings()
     if (!_settingsPage)
         return;
     _settingsPage->reloadAll();
-    ensureTabVisible(_settingsPage, tr("Настройки"));
+    ensureTabVisible(_settingsPage, tr("Settings"));
 }
 
 //----------------------------------------------
@@ -2782,7 +2783,7 @@ void MainWindow::sltShowProjectSettings()
         return;
     _projectSettingsPage->setProjectPath(_workspace->root());
     _projectSettingsPage->reloadAll();
-    ensureTabVisible(_projectSettingsPage, tr("Настройки проекта"));
+    ensureTabVisible(_projectSettingsPage, tr("Project settings"));
 }
 
 //----------------------------------------------
@@ -2973,10 +2974,10 @@ static QString formatWorkLong(qint64 ms)
     const int minutes = int((total % 3600) / 60);
     const int seconds = int(total % 60);
     if (hours > 0)
-        return QObject::tr("%1 ч %2 мин %3 с").arg(hours).arg(minutes).arg(seconds);
+        return QObject::tr("%1 h %2 min %3 s").arg(hours).arg(minutes).arg(seconds);
     if (minutes > 0)
-        return QObject::tr("%1 мин %2 с").arg(minutes).arg(seconds);
-    return QObject::tr("%1 с").arg(seconds);
+        return QObject::tr("%1 min %2 s").arg(minutes).arg(seconds);
+    return QObject::tr("%1 s").arg(seconds);
 }
 
 //----------------------------------------------
@@ -2985,7 +2986,7 @@ void MainWindow::sltShowStatistics()
 {
     AppSettings *s = AppSettings::instance();
     QDialog dialog(this);
-    dialog.setWindowTitle(tr("Статистика"));
+    dialog.setWindowTitle(tr("Statistics"));
     dialog.resize(640, 720);
 
     QWidget *content = new QWidget(&dialog);
@@ -2994,18 +2995,18 @@ void MainWindow::sltShowStatistics()
     QVBoxLayout *contentLay = new QVBoxLayout(content);
     contentLay->setContentsMargins(0, 0, 0, 0);
 
-    QGroupBox *globalBox = new QGroupBox(tr("Всего"), content);
+    QGroupBox *globalBox = new QGroupBox(tr("Total"), content);
     QVBoxLayout *globalLay = new QVBoxLayout(globalBox);
     UsageStatsWidget *globalView = new UsageStatsWidget(globalBox);
     globalView->setStats(s->globalUsage());
     globalView->setExtraRows(
-        QStringList() << tr("Время работы"),
+        QStringList() << tr("Work time"),
         QStringList() << formatWorkLong(s->liveWorkMs(false)));
     globalView->setMinimumHeight(globalView->sizeHint().height());
     globalLay->addWidget(globalView);
     contentLay->addWidget(globalBox);
 
-    QGroupBox *projectBox = new QGroupBox(tr("Текущий проект"), content);
+    QGroupBox *projectBox = new QGroupBox(tr("Current project"), content);
     QVBoxLayout *projectLay = new QVBoxLayout(projectBox);
     if (hasOpenProject())
     {
@@ -3016,13 +3017,13 @@ void MainWindow::sltShowStatistics()
         const int changedFiles = FileChangeStore::instance()->changedFileCount();
         projectView->setExtraRows(
             QStringList()
-                << tr("Время работы")
-                << tr("Файлов изменено")
-                << tr("Строк добавлено")
-                << tr("Строк удалено")
-                << tr("Открытых чатов")
-                << tr("Воркеров")
-                << tr("Программ в «всегда»"),
+                << tr("Work time")
+                << tr("Files changed")
+                << tr("Lines added")
+                << tr("Lines removed")
+                << tr("Open chats")
+                << tr("Workers")
+                << tr("Programs in \"always\""),
             QStringList()
                 << formatWorkLong(s->liveWorkMs(true))
                 << QString::number(changedFiles)
@@ -3036,7 +3037,7 @@ void MainWindow::sltShowStatistics()
     }
     else
     {
-        QLabel *empty = new QLabel(tr("Проект не открыт"), projectBox);
+        QLabel *empty = new QLabel(tr("No project open"), projectBox);
         empty->setWordWrap(true);
         projectLay->addWidget(empty);
     }
@@ -3061,10 +3062,10 @@ void MainWindow::sltShowStatistics()
 
     QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
     if (QPushButton *ok = buttons->button(QDialogButtonBox::Ok))
-        ok->setText(tr("Закрыть"));
-    QPushButton *resetProject = buttons->addButton(tr("Обнулить проект"),
+        ok->setText(tr("Close"));
+    QPushButton *resetProject = buttons->addButton(tr("Reset project"),
                                                    QDialogButtonBox::ResetRole);
-    QPushButton *resetGlobal = buttons->addButton(tr("Обнулить общую"),
+    QPushButton *resetGlobal = buttons->addButton(tr("Reset overall"),
                                                   QDialogButtonBox::ResetRole);
     resetProject->setEnabled(hasOpenProject());
     connect(buttons, SIGNAL(accepted()), &dialog, SLOT(accept()));
@@ -3228,7 +3229,7 @@ void MainWindow::sltComposerSend()
                 if (statusBar())
                 {
                     statusBar()->showMessage(
-                        tr("Файл не подходит как референс для этой модели: %1").arg(path));
+                        tr("File is not suitable as a reference for this model: %1").arg(path));
                 }
                 continue;
             }
@@ -3296,7 +3297,7 @@ void MainWindow::sltComposerSend()
             {
                 if (statusBar())
                     statusBar()->showMessage(
-                        tr("Картинка слишком большая для inline: %1 — только путь.")
+                        tr("Image too large for inline: %1 — path only.")
                             .arg(path));
                 pathOnly.append(path);
                 continue;
@@ -3329,7 +3330,7 @@ void MainWindow::sltComposerSend()
             {
                 if (statusBar())
                     statusBar()->showMessage(
-                        tr("Аудио слишком большое для inline: %1 — только путь.")
+                        tr("Audio too large for inline: %1 — path only.")
                             .arg(path));
                 pathOnly.append(path);
                 continue;
@@ -3462,12 +3463,12 @@ void MainWindow::sltComposerSend()
         {
             if (!embeddedAudio.isEmpty() && embeddedImages.isEmpty()
                 && embeddedTexts.isEmpty() && embeddedFiles.isEmpty())
-                prompt = tr("Проанализируй прикреплённое аудио и выполни задачу.");
+                prompt = tr("Analyze the attached audio and complete the task.");
             else if (!embeddedImages.isEmpty() && embeddedTexts.isEmpty()
                      && embeddedFiles.isEmpty() && embeddedAudio.isEmpty())
-                prompt = tr("Проанализируй прикреплённое изображение и выполни задачу.");
+                prompt = tr("Analyze the attached image and complete the task.");
             else
-                prompt = tr("Учти содержимое прикреплённых файлов и выполни задачу.");
+                prompt = tr("Consider the contents of the attached files and complete the task.");
         }
         if (!pathOnly.isEmpty())
         {
@@ -3515,35 +3516,35 @@ void MainWindow::sltComposerAttachPlus()
         if (accepted.isEmpty())
         {
             if (statusBar())
-                statusBar()->showMessage(tr("Эта модель не принимает референсные файлы."));
+                statusBar()->showMessage(tr("This model does not accept reference files."));
             return;
         }
         if (accepted.contains(QString::fromUtf8("image")))
-            filters << tr("Изображения (*.png *.jpg *.jpeg *.webp *.gif *.bmp)");
+            filters << tr("Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp)");
         if (accepted.contains(QString::fromUtf8("audio")))
-            filters << tr("Аудио (*.wav *.mp3 *.m4a *.ogg *.flac *.aac *.webm)");
+            filters << tr("Audio (*.wav *.mp3 *.m4a *.ogg *.flac *.aac *.webm)");
         if (accepted.contains(QString::fromUtf8("video")))
-            filters << tr("Видео (*.mp4 *.webm *.mov *.mkv *.avi)");
+            filters << tr("Video (*.mp4 *.webm *.mov *.mkv *.avi)");
     }
     else
     {
         if (caps.acceptsImage() || caps.allowsImageReference()
             || profile.modality == WorkerTaskKindImageGeneration
             || profile.modality == WorkerTaskKindVideoGeneration)
-            filters << tr("Изображения (*.png *.jpg *.jpeg *.webp *.gif *.bmp)");
+            filters << tr("Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp)");
         if (caps.acceptsAudio() || profile.modality == WorkerTaskKindSpeech
             || profile.modality == WorkerTaskKindAudioGeneration)
-            filters << tr("Аудио (*.wav *.mp3 *.m4a *.ogg *.flac *.aac *.webm)");
+            filters << tr("Audio (*.wav *.mp3 *.m4a *.ogg *.flac *.aac *.webm)");
         if (caps.acceptsVideo() || profile.modality == WorkerTaskKindVideoGeneration)
-            filters << tr("Видео (*.mp4 *.webm *.mov *.mkv *.avi)");
-        filters << tr("Все файлы (*.*)");
+            filters << tr("Video (*.mp4 *.webm *.mov *.mkv *.avi)");
+        filters << tr("All files (*.*)");
     }
     if (filters.isEmpty())
-        filters << tr("Все файлы (*.*)");
+        filters << tr("All files (*.*)");
 
     const QStringList files = pickComposerAttachments(
         filters.join(QString::fromUtf8(";;")),
-        tr("Прикрепить файлы"));
+        tr("Attach files"));
     foreach (const QString &f, files)
     {
         if (!_composerAttachments.contains(f))
@@ -3605,7 +3606,7 @@ void MainWindow::sltComposerOpenAttachment(QString relativePath)
     if (!_workspace || !_workspace->isSet())
     {
         if (statusBar())
-            statusBar()->showMessage(tr("Проект не открыт."));
+            statusBar()->showMessage(tr("No project is open."));
         return;
     }
     QString abs;
@@ -3615,7 +3616,7 @@ void MainWindow::sltComposerOpenAttachment(QString relativePath)
         if (statusBar())
         {
             statusBar()->showMessage(error.isEmpty()
-                                     ? tr("Файл не найден: %1").arg(relativePath)
+                                     ? tr("File not found: %1").arg(relativePath)
                                      : error);
         }
         return;
@@ -3624,12 +3625,12 @@ void MainWindow::sltComposerOpenAttachment(QString relativePath)
     if (!info.exists() || info.isDir())
     {
         if (statusBar())
-            statusBar()->showMessage(tr("Файл не найден: %1").arg(relativePath));
+            statusBar()->showMessage(tr("File not found: %1").arg(relativePath));
         return;
     }
     if (!QDesktopServices::openUrl(QUrl::fromLocalFile(info.absoluteFilePath()))
         && statusBar())
-        statusBar()->showMessage(tr("Не удалось открыть файл: %1").arg(info.fileName()));
+        statusBar()->showMessage(tr("Failed to open file: %1").arg(info.fileName()));
 }
 
 //----------------------------------------------
@@ -3664,7 +3665,7 @@ int MainWindow::addComposerAbsoluteFiles(const QStringList &absolutePaths)
     if (!hasOpenProject() || !_workspace)
     {
         if (statusBar() && !absolutePaths.isEmpty())
-            statusBar()->showMessage(tr("Проект не открыт."));
+            statusBar()->showMessage(tr("No project is open."));
         return 0;
     }
     int added = 0;
@@ -3756,7 +3757,7 @@ QString MainWindow::encodeProjectAudioBase64(QString relativePath, QString *form
     if (!_workspace || !_workspace->isSet())
     {
         if (error)
-            *error = tr("Проект не открыт.");
+            *error = tr("No project is open.");
         return QString();
     }
     QString abs;
@@ -3766,7 +3767,7 @@ QString MainWindow::encodeProjectAudioBase64(QString relativePath, QString *form
     {
         if (error)
             *error = resolveError.isEmpty()
-                ? tr("Файл не найден: %1").arg(relativePath)
+                ? tr("File not found: %1").arg(relativePath)
                 : resolveError;
         return QString();
     }
@@ -3774,7 +3775,7 @@ QString MainWindow::encodeProjectAudioBase64(QString relativePath, QString *form
     if (!file.open(QIODevice::ReadOnly))
     {
         if (error)
-            *error = tr("Не удалось прочитать %1: %2")
+            *error = tr("Failed to read %1: %2")
                          .arg(relativePath, file.errorString());
         return QString();
     }
@@ -3783,7 +3784,7 @@ QString MainWindow::encodeProjectAudioBase64(QString relativePath, QString *form
     if (bytes.isEmpty())
     {
         if (error)
-            *error = tr("Пустой аудиофайл: %1").arg(relativePath);
+            *error = tr("Empty audio file: %1").arg(relativePath);
         return QString();
     }
     return QString::fromLatin1(bytes.toBase64());
@@ -3830,7 +3831,7 @@ QString MainWindow::readProjectTextAttachment(QString relativePath, int maxBytes
     if (!_workspace || !_workspace->isSet())
     {
         if (error)
-            *error = tr("Проект не открыт.");
+            *error = tr("No project is open.");
         return QString();
     }
     QString abs;
@@ -3840,7 +3841,7 @@ QString MainWindow::readProjectTextAttachment(QString relativePath, int maxBytes
     {
         if (error)
             *error = resolveError.isEmpty()
-                ? tr("Файл не найден: %1").arg(relativePath)
+                ? tr("File not found: %1").arg(relativePath)
                 : resolveError;
         return QString();
     }
@@ -3848,7 +3849,7 @@ QString MainWindow::readProjectTextAttachment(QString relativePath, int maxBytes
     if (!file.open(QIODevice::ReadOnly))
     {
         if (error)
-            *error = tr("Не удалось прочитать %1: %2")
+            *error = tr("Failed to read %1: %2")
                          .arg(relativePath, file.errorString());
         return QString();
     }
@@ -3857,7 +3858,7 @@ QString MainWindow::readProjectTextAttachment(QString relativePath, int maxBytes
     if (bytes.isEmpty())
     {
         if (error)
-            *error = tr("Пустой файл: %1").arg(relativePath);
+            *error = tr("Empty file: %1").arg(relativePath);
         return QString();
     }
     const bool truncated = bytes.size() > maxBytes;
@@ -3867,7 +3868,7 @@ QString MainWindow::readProjectTextAttachment(QString relativePath, int maxBytes
     if (bytes.contains('\0'))
     {
         if (error)
-            *error = tr("Бинарный файл, не встраивается как текст: %1").arg(relativePath);
+            *error = tr("Binary file, cannot be embedded as text: %1").arg(relativePath);
         return QString();
     }
     QString text = ProjectWorkspace::decodeText(bytes);
@@ -3883,7 +3884,7 @@ QString MainWindow::encodeProjectFileDataUrl(QString relativePath, QString *erro
     if (!_workspace || !_workspace->isSet())
     {
         if (error)
-            *error = tr("Проект не открыт.");
+            *error = tr("No project is open.");
         return QString();
     }
     QString abs;
@@ -3893,7 +3894,7 @@ QString MainWindow::encodeProjectFileDataUrl(QString relativePath, QString *erro
     {
         if (error)
             *error = resolveError.isEmpty()
-                ? tr("Файл не найден: %1").arg(relativePath)
+                ? tr("File not found: %1").arg(relativePath)
                 : resolveError;
         return QString();
     }
@@ -3901,7 +3902,7 @@ QString MainWindow::encodeProjectFileDataUrl(QString relativePath, QString *erro
     if (!file.open(QIODevice::ReadOnly))
     {
         if (error)
-            *error = tr("Не удалось прочитать %1: %2")
+            *error = tr("Failed to read %1: %2")
                          .arg(relativePath, file.errorString());
         return QString();
     }
@@ -3910,7 +3911,7 @@ QString MainWindow::encodeProjectFileDataUrl(QString relativePath, QString *erro
     if (bytes.isEmpty())
     {
         if (error)
-            *error = tr("Пустой файл: %1").arg(relativePath);
+            *error = tr("Empty file: %1").arg(relativePath);
         return QString();
     }
     QMimeDatabase mimeDb;
@@ -3953,7 +3954,7 @@ QString MainWindow::encodeProjectImageDataUrl(QString relativePath, QString *err
     if (!_workspace || !_workspace->isSet())
     {
         if (error)
-            *error = tr("Проект не открыт.");
+            *error = tr("No project is open.");
         return QString();
     }
     QString abs;
@@ -3963,7 +3964,7 @@ QString MainWindow::encodeProjectImageDataUrl(QString relativePath, QString *err
     {
         if (error)
             *error = resolveError.isEmpty()
-                ? tr("Файл не найден: %1").arg(relativePath)
+                ? tr("File not found: %1").arg(relativePath)
                 : resolveError;
         return QString();
     }
@@ -3971,7 +3972,7 @@ QString MainWindow::encodeProjectImageDataUrl(QString relativePath, QString *err
     if (!file.open(QIODevice::ReadOnly))
     {
         if (error)
-            *error = tr("Не удалось прочитать %1: %2")
+            *error = tr("Failed to read %1: %2")
                          .arg(relativePath, file.errorString());
         return QString();
     }
@@ -3980,7 +3981,7 @@ QString MainWindow::encodeProjectImageDataUrl(QString relativePath, QString *err
     if (bytes.isEmpty())
     {
         if (error)
-            *error = tr("Пустое изображение: %1").arg(relativePath);
+            *error = tr("Empty image: %1").arg(relativePath);
         return QString();
     }
 
@@ -4024,7 +4025,7 @@ QString MainWindow::encodeProjectImageDataUrl(QString relativePath, QString *err
     if (chatImageMime(mime).isEmpty())
     {
         if (error)
-            *error = tr("Формат изображения не поддерживается: %1").arg(relativePath);
+            *error = tr("Image format is not supported: %1").arg(relativePath);
         return QString();
     }
     mime = chatImageMime(mime);
@@ -4063,7 +4064,7 @@ QString MainWindow::importAttachmentIntoProject(QString absolutePath, QString *e
     if (!_workspace || !_workspace->isSet())
     {
         if (error)
-            *error = tr("Проект не открыт.");
+            *error = tr("No project is open.");
         return QString();
     }
     const QString abs = QFileInfo(absolutePath).absoluteFilePath();
@@ -4073,7 +4074,7 @@ QString MainWindow::importAttachmentIntoProject(QString absolutePath, QString *e
     if (!_workspace->ensureTempDir())
     {
         if (error)
-            *error = tr("Не удалось создать tmp проекта.");
+            *error = tr("Failed to create the project tmp.");
         return QString();
     }
     const QString uploads = _workspace->tempDir() + QString::fromUtf8("/uploads");
@@ -4089,7 +4090,7 @@ QString MainWindow::importAttachmentIntoProject(QString absolutePath, QString *e
     if (!QFile::copy(abs, dest))
     {
         if (error)
-            *error = tr("Не удалось скопировать файл в проект.");
+            *error = tr("Failed to copy the file into the project.");
         return QString();
     }
     return _workspace->toRelative(dest);
@@ -4187,39 +4188,39 @@ void MainWindow::setupUi()
     connect(AppSettings::instance(), SIGNAL(profilesChanged()),
             this, SLOT(sltProfilesChanged()));
 
-    QToolBar *toolbar = addToolBar(tr("Панель"));
+    QToolBar *toolbar = addToolBar(tr("Panel"));
     toolbar->setObjectName(QString::fromUtf8("mainToolBar"));
     toolbar->setMovable(false);
     toolbar->setIconSize(QSize(24, 24));
     toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
 
-    _clearAction = toolbar->addAction(AppIcons::clearAll(), tr("Очистить всё"));
-    _clearAction->setToolTip(tr("Сбросить проект до состояния только что созданного: чаты, воркеры, журнал, знания и настройки ___project___."));
+    _clearAction = toolbar->addAction(AppIcons::clearAll(), tr("Clear all"));
+    _clearAction->setToolTip(tr("Reset the project to a freshly created state: chats, workers, journal, knowledge, and ___project___ settings."));
     connect(_clearAction, SIGNAL(triggered()), this, SLOT(sltClear()));
 
-    _showChatAction = toolbar->addAction(AppIcons::mainChat(), tr("Главный чат"));
-    _showChatAction->setToolTip(tr("Открыть главный чат"));
+    _showChatAction = toolbar->addAction(AppIcons::mainChat(), tr("Main chat"));
+    _showChatAction->setToolTip(tr("Open main chat"));
     connect(_showChatAction, SIGNAL(triggered()), this, SLOT(sltShowChat()));
 
-    _showGraphAction = toolbar->addAction(AppIcons::workerGraph(), tr("Команда"));
-    _showGraphAction->setToolTip(tr("Открыть схему команды"));
+    _showGraphAction = toolbar->addAction(AppIcons::workerGraph(), tr("Team"));
+    _showGraphAction->setToolTip(tr("Open command diagram"));
     connect(_showGraphAction, SIGNAL(triggered()), this, SLOT(sltShowGraph()));
 
-    _showJournalAction = toolbar->addAction(AppIcons::journal(), tr("Журнал"));
-    _showJournalAction->setToolTip(tr("Открыть журнал: сводная лента чатов проекта (сохраняются последние 100 записей)"));
+    _showJournalAction = toolbar->addAction(AppIcons::journal(), tr("Journal"));
+    _showJournalAction->setToolTip(tr("Open the journal: a summary feed of the project's chats (the last 100 entries are kept)"));
     connect(_showJournalAction, SIGNAL(triggered()), this, SLOT(sltShowJournal()));
 
     toolbar->addSeparator();
 
     _prevConfirmAction = toolbar->addAction(AppIcons::prevConfirm(),
-                                            tr("Предыдущее подтверждение"));
-    _prevConfirmAction->setToolTip(tr("Перейти к предыдущему запросу на подтверждение"));
+                                            tr("Previous confirmation"));
+    _prevConfirmAction->setToolTip(tr("Go to the previous confirmation request"));
     _prevConfirmAction->setEnabled(false);
     connect(_prevConfirmAction, SIGNAL(triggered()), this, SLOT(sltPrevConfirmation()));
 
     _nextConfirmAction = toolbar->addAction(AppIcons::nextConfirm(),
-                                            tr("Следующее подтверждение"));
-    _nextConfirmAction->setToolTip(tr("Перейти к следующему запросу на подтверждение"));
+                                            tr("Next confirmation"));
+    _nextConfirmAction->setToolTip(tr("Go to the next confirmation request"));
     _nextConfirmAction->setEnabled(false);
     connect(_nextConfirmAction, SIGNAL(triggered()), this, SLOT(sltNextConfirmation()));
 
@@ -4247,7 +4248,7 @@ void MainWindow::setupUi()
     _composer = _composerBar->editor();
     if (_composer)
         _composer->installEventFilter(this);
-    _composerBar->setPlaceholder(tr("Сообщение в главный чат…  Enter — отправить, Shift+Enter — новая строка"));
+    _composerBar->setPlaceholder(tr("Message to the main chat…  Enter — send, Shift+Enter — new line"));
     connect(_composerBar, SIGNAL(sendClicked()), this, SLOT(sltComposerSend()));
     connect(_composerBar, SIGNAL(stopClicked()), this, SLOT(sltComposerStop()));
     connect(_composerBar, SIGNAL(plusClicked()), this, SLOT(sltComposerAttachPlus()));
@@ -4273,12 +4274,12 @@ void MainWindow::setupUi()
     _projectDock = new ProjectTreeDock(this);
     addDockWidget(Qt::LeftDockWidgetArea, _projectDock);
 
-    _graphThumbDock = new QDockWidget(tr("Команда"), this);
+    _graphThumbDock = new QDockWidget(tr("Team"), this);
     _graphThumbDock->setObjectName(QString::fromUtf8("graphThumbDock"));
     _graphThumbDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
     _graphThumbDock->setFeatures(QDockWidget::DockWidgetMovable
                                  | QDockWidget::DockWidgetFloatable);
-    DockTitleBar *graphTitle = new DockTitleBar(tr("Команда"), _graphThumbDock);
+    DockTitleBar *graphTitle = new DockTitleBar(tr("Team"), _graphThumbDock);
     graphTitle->setObjectName(QString::fromUtf8("graphThumbTitleBar"));
     _graphThumbDock->setTitleBarWidget(graphTitle);
     QWidget *graphHost = new QWidget(_graphThumbDock);
@@ -4370,9 +4371,9 @@ void MainWindow::setupCaption()
     _captionMin->setObjectName(QString::fromUtf8("captionMin"));
     _captionMax->setObjectName(QString::fromUtf8("captionMax"));
     _captionClose->setObjectName(QString::fromUtf8("captionClose"));
-    _captionMin->setToolTip(tr("Свернуть окно"));
-    _captionMax->setToolTip(tr("Развернуть окно"));
-    _captionClose->setToolTip(tr("Закрыть"));
+    _captionMin->setToolTip(tr("Minimize window"));
+    _captionMax->setToolTip(tr("Maximize window"));
+    _captionClose->setToolTip(tr("Close"));
     connect(_captionMin, SIGNAL(clicked()), this, SLOT(sltCaptionMin()));
     connect(_captionMax, SIGNAL(clicked()), this, SLOT(sltCaptionMax()));
     connect(_captionClose, SIGNAL(clicked()), this, SLOT(sltCaptionClose()));
@@ -4400,7 +4401,7 @@ void MainWindow::updateCaptionButtons()
     if (CaptionButton *button = static_cast<CaptionButton *>(_captionMax))
         button->setMaximized(maxed);
     if (_captionMax)
-        _captionMax->setToolTip(maxed ? tr("Восстановить окно") : tr("Развернуть окно"));
+        _captionMax->setToolTip(maxed ? tr("Restore window") : tr("Maximize window"));
 }
 
 //----------------------------------------------
@@ -4469,11 +4470,11 @@ void MainWindow::sltCaptionIcon()
         SendMessage(hwnd, WM_SYSCOMMAND, command, 0);
 #else
     QMenu menu(this);
-    menu.addAction(tr("Свернуть окно"), this, SLOT(sltCaptionMin()));
-    menu.addAction(_linuxMaximized ? tr("Восстановить окно") : tr("Развернуть окно"),
+    menu.addAction(tr("Minimize window"), this, SLOT(sltCaptionMin()));
+    menu.addAction(_linuxMaximized ? tr("Restore window") : tr("Maximize window"),
                    this, SLOT(sltCaptionMax()));
     menu.addSeparator();
-    menu.addAction(tr("Закрыть"), this, SLOT(sltCaptionClose()));
+    menu.addAction(tr("Close"), this, SLOT(sltCaptionClose()));
     menu.exec(pos);
 #endif
 }
@@ -4872,117 +4873,117 @@ void MainWindow::sltOpenShell()
 
 void MainWindow::setupMenus()
 {
-    _fileMenu = _menuBar->addMenu(tr("Файл"));
+    _fileMenu = _menuBar->addMenu(tr("File"));
 
-    _newProjectMenu = _fileMenu->addMenu(tr("Новый проект"));
-    _newProjectDirectoryAction = _newProjectMenu->addAction(tr("Новая директория"));
+    _newProjectMenu = _fileMenu->addMenu(tr("New project"));
+    _newProjectDirectoryAction = _newProjectMenu->addAction(tr("New directory"));
     connect(_newProjectDirectoryAction, SIGNAL(triggered()),
             this, SLOT(sltNewProjectDirectory()));
-    _newProjectExistingAction = _newProjectMenu->addAction(tr("Существующая директория"));
+    _newProjectExistingAction = _newProjectMenu->addAction(tr("Existing directory"));
     connect(_newProjectExistingAction, SIGNAL(triggered()),
             this, SLOT(sltNewProjectExisting()));
 
-    _openProjectAction = _fileMenu->addAction(tr("Открыть…"));
+    _openProjectAction = _fileMenu->addAction(tr("Open…"));
     _openProjectAction->setShortcut(QKeySequence::Open);
     connect(_openProjectAction, SIGNAL(triggered()), this, SLOT(sltOpenProject()));
 
-    _openLastAction = _fileMenu->addAction(tr("Открыть последний проект"));
+    _openLastAction = _fileMenu->addAction(tr("Open last project"));
     connect(_openLastAction, SIGNAL(triggered()), this, SLOT(sltOpenLastProject()));
 
-    _recentMenu = _fileMenu->addMenu(tr("Недавние проекты"));
+    _recentMenu = _fileMenu->addMenu(tr("Recent projects"));
     connect(_recentMenu, SIGNAL(aboutToShow()), this, SLOT(sltRebuildRecentMenu()));
     rebuildRecentProjectsMenu();
 
     _fileMenu->addSeparator();
 
-    _fileClearAction = _fileMenu->addAction(tr("Очистить всё"));
+    _fileClearAction = _fileMenu->addAction(tr("Clear all"));
     connect(_fileClearAction, SIGNAL(triggered()), this, SLOT(sltClear()));
 
     _fileMenu->addSeparator();
 
-    _balanceAction = _fileMenu->addAction(tr("Баланс…"));
+    _balanceAction = _fileMenu->addAction(tr("Balance…"));
     connect(_balanceAction, SIGNAL(triggered()), this, SLOT(sltShowBalance()));
 
     _fileMenu->addSeparator();
 
-    _windowSettingsAction = _fileMenu->addAction(tr("Настройки"));
+    _windowSettingsAction = _fileMenu->addAction(tr("Settings"));
     connect(_windowSettingsAction, SIGNAL(triggered()), this, SLOT(sltShowSettings()));
 
     _fileMenu->addSeparator();
 
-    _quitAction = _fileMenu->addAction(tr("Выход"));
+    _quitAction = _fileMenu->addAction(tr("Exit"));
     _quitAction->setShortcut(QKeySequence::Quit);
     connect(_quitAction, SIGNAL(triggered()), this, SLOT(close()));
 
-    _windowMenu = _menuBar->addMenu(tr("Окно"));
+    _windowMenu = _menuBar->addMenu(tr("Window"));
 
-    _windowChatAction = _windowMenu->addAction(tr("Главный чат"));
+    _windowChatAction = _windowMenu->addAction(tr("Main chat"));
     connect(_windowChatAction, SIGNAL(triggered()), this, SLOT(sltShowChat()));
 
-    _windowGraphAction = _windowMenu->addAction(tr("Команда"));
+    _windowGraphAction = _windowMenu->addAction(tr("Team"));
     connect(_windowGraphAction, SIGNAL(triggered()), this, SLOT(sltShowGraph()));
 
-    _windowJournalAction = _windowMenu->addAction(tr("Журнал"));
+    _windowJournalAction = _windowMenu->addAction(tr("Journal"));
     connect(_windowJournalAction, SIGNAL(triggered()), this, SLOT(sltShowJournal()));
 
-    _windowShellAction = _windowMenu->addAction(tr("Терминал"));
+    _windowShellAction = _windowMenu->addAction(tr("Terminal"));
     connect(_windowShellAction, SIGNAL(triggered()), this, SLOT(sltOpenShell()));
 
-    _workerMenu = _menuBar->addMenu(tr("Воркер"));
-    _workerCompactAction = _workerMenu->addAction(tr("Сжать контекст"));
+    _workerMenu = _menuBar->addMenu(tr("Worker"));
+    _workerCompactAction = _workerMenu->addAction(tr("Compress context"));
     _workerCompactAction->setToolTip(
-        tr("Свернуть старую историю в краткое содержание, "
-           "чтобы продолжить беседу в окне модели."));
+        tr("Condense the old history into a short summary, "
+           "so the conversation can continue within the model window."));
     connect(_workerCompactAction, SIGNAL(triggered()),
             this, SLOT(sltCompactRequested()));
-    _workerInterruptAction = _workerMenu->addAction(tr("Прервать"));
+    _workerInterruptAction = _workerMenu->addAction(tr("Abort"));
     _workerInterruptAction->setToolTip(
-        tr("Принудительно остановить этот воркер, включая зависшую команду."));
+        tr("Force-stop this worker, including a stuck command."));
     connect(_workerInterruptAction, SIGNAL(triggered()),
             this, SLOT(sltWorkerForceStop()));
-    _workerReportAction = _workerMenu->addAction(tr("Отчёт родителю"));
+    _workerReportAction = _workerMenu->addAction(tr("Report to parent"));
     _workerReportAction->setToolTip(
-        tr("Прервать работу и сразу отправить родителю текущий отчёт."));
+        tr("Abort the work and immediately send the current report to the parent."));
     connect(_workerReportAction, SIGNAL(triggered()),
             this, SLOT(sltWorkerForceReport()));
     updateWorkerMenu();
 
-    _projectMenu = _menuBar->addMenu(tr("Проект"));
+    _projectMenu = _menuBar->addMenu(tr("Project"));
 
-    _projectSchemaAction = _projectMenu->addAction(tr("Создать схему"));
+    _projectSchemaAction = _projectMenu->addAction(tr("Create diagram"));
     connect(_projectSchemaAction, SIGNAL(triggered()),
             this, SLOT(sltCreateTeamSchema()));
 
-    _projectMySchemaAction = _projectMenu->addAction(tr("Моя схема"));
+    _projectMySchemaAction = _projectMenu->addAction(tr("My diagram"));
     connect(_projectMySchemaAction, SIGNAL(triggered()),
             this, SLOT(sltShowMySchema()));
 
-    _projectSettingsAction = _projectMenu->addAction(tr("Настройки проекта…"));
+    _projectSettingsAction = _projectMenu->addAction(tr("Project settings…"));
     connect(_projectSettingsAction, SIGNAL(triggered()),
             this, SLOT(sltShowProjectSettings()));
 
-    _vcsMenu = _menuBar->addMenu(tr("Контроль версий"));
-    _vcsCommitAction = _vcsMenu->addAction(tr("Зафиксировать…"));
+    _vcsMenu = _menuBar->addMenu(tr("Version control"));
+    _vcsCommitAction = _vcsMenu->addAction(tr("Commit…"));
     connect(_vcsCommitAction, SIGNAL(triggered()), this, SLOT(sltVcsCommit()));
-    _vcsPushAction = _vcsMenu->addAction(tr("Отправить"));
+    _vcsPushAction = _vcsMenu->addAction(tr("Push"));
     connect(_vcsPushAction, SIGNAL(triggered()), this, SLOT(sltVcsPush()));
-    _vcsPullAction = _vcsMenu->addAction(tr("Получить"));
+    _vcsPullAction = _vcsMenu->addAction(tr("Pull"));
     connect(_vcsPullAction, SIGNAL(triggered()), this, SLOT(sltVcsPull()));
-    _vcsNewBranchAction = _vcsMenu->addAction(tr("Создать ветку…"));
+    _vcsNewBranchAction = _vcsMenu->addAction(tr("Create branch…"));
     connect(_vcsNewBranchAction, SIGNAL(triggered()), this, SLOT(sltVcsNewBranch()));
-    _vcsSwitchBranchAction = _vcsMenu->addAction(tr("Переключить ветку…"));
+    _vcsSwitchBranchAction = _vcsMenu->addAction(tr("Switch branch…"));
     connect(_vcsSwitchBranchAction, SIGNAL(triggered()), this, SLOT(sltVcsSwitchBranch()));
     _vcsMenu->addSeparator();
-    _vcsAddAction = _vcsMenu->addAction(tr("Добавить"));
+    _vcsAddAction = _vcsMenu->addAction(tr("Add"));
     connect(_vcsAddAction, SIGNAL(triggered()), this, SLOT(sltVcsAdd()));
 
-    _helpMenu = _menuBar->addMenu(tr("Справка"));
-    _helpStatsAction = _helpMenu->addAction(tr("Статистика"));
+    _helpMenu = _menuBar->addMenu(tr("Help"));
+    _helpStatsAction = _helpMenu->addAction(tr("Statistics"));
     connect(_helpStatsAction, SIGNAL(triggered()), this, SLOT(sltShowStatistics()));
     _helpMenu->addSeparator();
-    _helpUpdateAction = _helpMenu->addAction(tr("Проверить обновления"));
+    _helpUpdateAction = _helpMenu->addAction(tr("Check for updates"));
     connect(_helpUpdateAction, SIGNAL(triggered()), this, SLOT(sltCheckUpdates()));
-    _helpAboutAction = _helpMenu->addAction(tr("О программе…"));
+    _helpAboutAction = _helpMenu->addAction(tr("About…"));
     connect(_helpAboutAction, SIGNAL(triggered()), this, SLOT(sltShowAbout()));
     refreshVersionControl();
 }
@@ -4992,115 +4993,115 @@ void MainWindow::setupMenus()
 void MainWindow::retranslateUi()
 {
     if (_fileMenu)
-        _fileMenu->setTitle(tr("Файл"));
+        _fileMenu->setTitle(tr("File"));
     if (_openProjectAction)
-        _openProjectAction->setText(tr("Открыть…"));
+        _openProjectAction->setText(tr("Open…"));
     if (_newProjectMenu)
-        _newProjectMenu->setTitle(tr("Новый проект"));
+        _newProjectMenu->setTitle(tr("New project"));
     if (_newProjectDirectoryAction)
-        _newProjectDirectoryAction->setText(tr("Новая директория"));
+        _newProjectDirectoryAction->setText(tr("New directory"));
     if (_newProjectExistingAction)
-        _newProjectExistingAction->setText(tr("Существующая директория"));
+        _newProjectExistingAction->setText(tr("Existing directory"));
     if (_openLastAction)
-        _openLastAction->setText(tr("Открыть последний проект"));
+        _openLastAction->setText(tr("Open last project"));
     if (_recentMenu)
-        _recentMenu->setTitle(tr("Недавние проекты"));
+        _recentMenu->setTitle(tr("Recent projects"));
     if (_fileClearAction)
-        _fileClearAction->setText(tr("Очистить всё"));
+        _fileClearAction->setText(tr("Clear all"));
     if (_balanceAction)
-        _balanceAction->setText(tr("Баланс…"));
+        _balanceAction->setText(tr("Balance…"));
     if (_quitAction)
-        _quitAction->setText(tr("Выход"));
+        _quitAction->setText(tr("Exit"));
     if (_windowMenu)
-        _windowMenu->setTitle(tr("Окно"));
+        _windowMenu->setTitle(tr("Window"));
     if (_windowChatAction)
-        _windowChatAction->setText(tr("Главный чат"));
+        _windowChatAction->setText(tr("Main chat"));
     if (_windowGraphAction)
-        _windowGraphAction->setText(tr("Команда"));
+        _windowGraphAction->setText(tr("Team"));
     if (_windowJournalAction)
-        _windowJournalAction->setText(tr("Журнал"));
+        _windowJournalAction->setText(tr("Journal"));
     if (_workerMenu)
-        _workerMenu->setTitle(tr("Воркер"));
+        _workerMenu->setTitle(tr("Worker"));
     if (_workerCompactAction)
     {
-        _workerCompactAction->setText(tr("Сжать контекст"));
+        _workerCompactAction->setText(tr("Compress context"));
         _workerCompactAction->setToolTip(
-            tr("Свернуть старую историю в краткое содержание, "
-               "чтобы продолжить беседу в окне модели."));
+            tr("Condense the old history into a short summary, "
+               "so the conversation can continue within the model window."));
     }
     if (_workerInterruptAction)
     {
-        _workerInterruptAction->setText(tr("Прервать"));
+        _workerInterruptAction->setText(tr("Abort"));
         _workerInterruptAction->setToolTip(
-            tr("Принудительно остановить этот воркер, включая зависшую команду."));
+            tr("Force-stop this worker, including a stuck command."));
     }
     if (_windowSettingsAction)
-        _windowSettingsAction->setText(tr("Настройки"));
+        _windowSettingsAction->setText(tr("Settings"));
     if (_projectMenu)
-        _projectMenu->setTitle(tr("Проект"));
+        _projectMenu->setTitle(tr("Project"));
     if (_projectSchemaAction)
-        _projectSchemaAction->setText(tr("Создать схему"));
+        _projectSchemaAction->setText(tr("Create diagram"));
     if (_projectMySchemaAction)
-        _projectMySchemaAction->setText(tr("Моя схема"));
+        _projectMySchemaAction->setText(tr("My diagram"));
     if (_projectSettingsAction)
-        _projectSettingsAction->setText(tr("Настройки проекта…"));
+        _projectSettingsAction->setText(tr("Project settings…"));
     if (_vcsMenu)
-        _vcsMenu->setTitle(tr("Контроль версий"));
+        _vcsMenu->setTitle(tr("Version control"));
     if (_vcsCommitAction)
-        _vcsCommitAction->setText(tr("Зафиксировать…"));
+        _vcsCommitAction->setText(tr("Commit…"));
     if (_vcsPushAction)
-        _vcsPushAction->setText(tr("Отправить"));
+        _vcsPushAction->setText(tr("Push"));
     if (_vcsPullAction)
-        _vcsPullAction->setText(tr("Получить"));
+        _vcsPullAction->setText(tr("Pull"));
     if (_vcsNewBranchAction)
-        _vcsNewBranchAction->setText(tr("Создать ветку…"));
+        _vcsNewBranchAction->setText(tr("Create branch…"));
     if (_vcsSwitchBranchAction)
-        _vcsSwitchBranchAction->setText(tr("Переключить ветку…"));
+        _vcsSwitchBranchAction->setText(tr("Switch branch…"));
     if (_vcsAddAction)
-        _vcsAddAction->setText(tr("Добавить"));
+        _vcsAddAction->setText(tr("Add"));
     if (_helpMenu)
-        _helpMenu->setTitle(tr("Справка"));
+        _helpMenu->setTitle(tr("Help"));
     if (_helpStatsAction)
-        _helpStatsAction->setText(tr("Статистика"));
+        _helpStatsAction->setText(tr("Statistics"));
     if (_helpUpdateAction)
-        _helpUpdateAction->setText(tr("Проверить обновления"));
+        _helpUpdateAction->setText(tr("Check for updates"));
     if (_helpAboutAction)
-        _helpAboutAction->setText(tr("О программе…"));
+        _helpAboutAction->setText(tr("About…"));
     if (_clearAction)
     {
-        _clearAction->setText(tr("Очистить всё"));
-        _clearAction->setToolTip(tr("Сбросить проект до состояния только что созданного: чаты, воркеры, журнал, знания и настройки ___project___."));
+        _clearAction->setText(tr("Clear all"));
+        _clearAction->setToolTip(tr("Reset the project to a freshly created state: chats, workers, journal, knowledge, and ___project___ settings."));
     }
     if (_showChatAction)
     {
-        _showChatAction->setText(tr("Главный чат"));
-        _showChatAction->setToolTip(tr("Открыть главный чат"));
+        _showChatAction->setText(tr("Main chat"));
+        _showChatAction->setToolTip(tr("Open main chat"));
     }
     if (_showGraphAction)
     {
-        _showGraphAction->setText(tr("Команда"));
-        _showGraphAction->setToolTip(tr("Открыть схему команды"));
+        _showGraphAction->setText(tr("Team"));
+        _showGraphAction->setToolTip(tr("Open command diagram"));
     }
     if (_showJournalAction)
     {
-        _showJournalAction->setText(tr("Журнал"));
-        _showJournalAction->setToolTip(tr("Открыть журнал: сводная лента чатов проекта (сохраняются последние 100 записей)"));
+        _showJournalAction->setText(tr("Journal"));
+        _showJournalAction->setToolTip(tr("Open the journal: a summary feed of the project's chats (the last 100 entries are kept)"));
     }
     if (_prevConfirmAction)
     {
-        _prevConfirmAction->setText(tr("Предыдущее подтверждение"));
-        _prevConfirmAction->setToolTip(tr("Перейти к предыдущему запросу на подтверждение"));
+        _prevConfirmAction->setText(tr("Previous confirmation"));
+        _prevConfirmAction->setToolTip(tr("Go to the previous confirmation request"));
     }
     if (_nextConfirmAction)
     {
-        _nextConfirmAction->setText(tr("Следующее подтверждение"));
-        _nextConfirmAction->setToolTip(tr("Перейти к следующему запросу на подтверждение"));
+        _nextConfirmAction->setText(tr("Next confirmation"));
+        _nextConfirmAction->setToolTip(tr("Go to the next confirmation request"));
     }
     if (_composerBar)
         _composerBar->retranslateUi();
     QToolBar *toolbar = findChild<QToolBar *>(QString::fromUtf8("mainToolBar"));
     if (toolbar)
-        toolbar->setWindowTitle(tr("Панель"));
+        toolbar->setWindowTitle(tr("Panel"));
     if (_settingsPage)
         _settingsPage->retranslateUi();
     if (_projectSettingsPage)
@@ -5111,19 +5112,19 @@ void MainWindow::retranslateUi()
         {
             const int gi = _tabs->indexOf(_graph);
             if (gi >= 0)
-                _tabs->setTabText(gi, tr("Команда"));
+                _tabs->setTabText(gi, tr("Team"));
         }
         if (_settingsPage)
         {
             const int si = _tabs->indexOf(_settingsPage);
             if (si >= 0)
-                _tabs->setTabText(si, tr("Настройки"));
+                _tabs->setTabText(si, tr("Settings"));
         }
         if (_projectSettingsPage)
         {
             const int pi = _tabs->indexOf(_projectSettingsPage);
             if (pi >= 0)
-                _tabs->setTabText(pi, tr("Настройки проекта…"));
+                _tabs->setTabText(pi, tr("Project settings…"));
         }
     }
     foreach (ChatSession *session, _sessions)
@@ -5134,7 +5135,7 @@ void MainWindow::retranslateUi()
         if (worker)
         {
             session->widget()->setAuthorLabels(
-                tr("Вы"), workerWindowTitle(worker));
+                tr("You"), workerWindowTitle(worker));
             if (_journal && session->agent())
                 _journal->setAgentLabel(session->agent(), workerWindowTitle(worker));
         }
@@ -5148,18 +5149,18 @@ void MainWindow::retranslateUi()
         {
             const int ji = _tabs->indexOf(_journal);
             if (ji >= 0)
-                _tabs->setTabText(ji, tr("Журнал"));
+                _tabs->setTabText(ji, tr("Journal"));
         }
     }
     if (_projectDock)
         _projectDock->retranslateUi();
     if (_graphThumbDock)
     {
-        _graphThumbDock->setWindowTitle(tr("Команда"));
+        _graphThumbDock->setWindowTitle(tr("Team"));
         DockTitleBar *title = qobject_cast<DockTitleBar *>(
             _graphThumbDock->titleBarWidget());
         if (title)
-            title->setTitle(tr("Команда"));
+            title->setTitle(tr("Team"));
     }
     // Composer placeholder and buttons depend on the language and the session state.
     updateComposerState();
@@ -5279,16 +5280,16 @@ void MainWindow::sltRefreshProjectMeters()
     const qint64 ms = AppSettings::instance()->liveWorkMs(true);
     _workTimeLabel->setText(formatWorkClock(ms));
     _workTimeLabel->setToolTip(
-        tr("Время работы проекта: запросы к модели и вызовы функций"));
+        tr("Project work time: model requests and function calls"));
 
     const FileLineDelta delta = FileChangeStore::instance()->totals();
     const int files = FileChangeStore::instance()->changedFileCount();
     _changedFilesLabel->setText(QString::number(files));
-    _changedFilesLabel->setToolTip(tr("Изменённых файлов: %1").arg(files));
+    _changedFilesLabel->setToolTip(tr("Files changed: %1").arg(files));
     _addedLinesLabel->setText(QString::fromUtf8("+%1").arg(delta.added));
-    _addedLinesLabel->setToolTip(tr("Добавлено строк: %1").arg(delta.added));
+    _addedLinesLabel->setToolTip(tr("Lines added: %1").arg(delta.added));
     _removedLinesLabel->setText(QString::fromUtf8("−%1").arg(delta.removed));
-    _removedLinesLabel->setToolTip(tr("Удалено строк: %1").arg(delta.removed));
+    _removedLinesLabel->setToolTip(tr("Lines removed: %1").arg(delta.removed));
     refreshVersionControl();
 }
 
@@ -5520,7 +5521,7 @@ void MainWindow::loadOpenChats()
     _loadingProject = true;
     _pendingActiveId = activeId;
     const int total = shots.size();
-    beginStatusProgress(tr("Загрузка чатов"), total);
+    beginStatusProgress(tr("Loading chats"), total);
     int i = 0;
     foreach (const ChatSnapshot &shot, shots)
     {
@@ -5629,7 +5630,7 @@ void MainWindow::saveOpenChats(bool wait)
     if (wait || _closing)
     {
         if (statusBar())
-            statusBar()->showMessage(tr("Сохранение…"));
+            statusBar()->showMessage(tr("Saving…"));
         writeChatSaveJob(job);
         return;
     }
@@ -5646,7 +5647,7 @@ void MainWindow::saveOpenChats(bool wait)
             _progressBar->show();
         }
         if (statusBar())
-            statusBar()->showMessage(tr("Сохранение…"));
+            statusBar()->showMessage(tr("Saving…"));
     }
     _chatSaveThread->start();
 }
@@ -5872,7 +5873,7 @@ void MainWindow::updateStatusProgress(int current, int total, QString detail,
             _progressBar->setRange(0, 0);
         _progressBar->show();
     }
-    QString msg = _progressTitle.isEmpty() ? tr("Загрузка") : _progressTitle;
+    QString msg = _progressTitle.isEmpty() ? tr("Loading") : _progressTitle;
     if (showCounts && total > 0)
         msg += QString::fromUtf8(" %1/%2").arg(current).arg(total);
     if (!detail.isEmpty())
@@ -5922,7 +5923,7 @@ void MainWindow::sltFileChangeLoadProgress(int current, int total, const QString
             _progressBar->setRange(0, 0);
         _progressBar->show();
     }
-    QString msg = tr("Подсчёт изменений в файлах");
+    QString msg = tr("Counting file changes");
     if (total > 0)
         msg += QString::fromUtf8(" %1/%2").arg(current).arg(total);
     if (!path.isEmpty())
@@ -6018,33 +6019,33 @@ void MainWindow::openTabByKey(const QString &key, bool makeCurrent)
     {
         createJournalWindow();
         if (makeCurrent)
-            ensureTabVisible(_journal, tr("Журнал"), AppIcons::journal());
+            ensureTabVisible(_journal, tr("Journal"), AppIcons::journal());
         else if (_tabs && _tabs->indexOf(_journal) < 0)
-            _tabs->addTab(_journal, AppIcons::journal(), tr("Журнал"));
+            _tabs->addTab(_journal, AppIcons::journal(), tr("Journal"));
         return;
     }
     if (k == QString::fromUtf8("graph"))
     {
         if (makeCurrent)
-            ensureTabVisible(_graph, tr("Команда"), AppIcons::workerGraph());
+            ensureTabVisible(_graph, tr("Team"), AppIcons::workerGraph());
         else if (_tabs && _tabs->indexOf(_graph) < 0)
-            _tabs->addTab(_graph, AppIcons::workerGraph(), tr("Команда"));
+            _tabs->addTab(_graph, AppIcons::workerGraph(), tr("Team"));
         return;
     }
     if (k == QString::fromUtf8("settings"))
     {
         if (makeCurrent)
-            ensureTabVisible(_settingsPage, tr("Настройки"));
+            ensureTabVisible(_settingsPage, tr("Settings"));
         else if (_tabs && _tabs->indexOf(_settingsPage) < 0)
-            _tabs->addTab(_settingsPage, tr("Настройки"));
+            _tabs->addTab(_settingsPage, tr("Settings"));
         return;
     }
     if (k == QString::fromUtf8("projectSettings"))
     {
         if (makeCurrent)
-            ensureTabVisible(_projectSettingsPage, tr("Настройки проекта"));
+            ensureTabVisible(_projectSettingsPage, tr("Project settings"));
         else if (_tabs && _tabs->indexOf(_projectSettingsPage) < 0)
-            _tabs->addTab(_projectSettingsPage, tr("Настройки проекта"));
+            _tabs->addTab(_projectSettingsPage, tr("Project settings"));
         return;
     }
     if (k.startsWith(QString::fromUtf8("chat:")))
@@ -6216,7 +6217,7 @@ void MainWindow::restoreProjectUiState(bool preferJournalIfEmpty)
         if (preferJournalIfEmpty)
         {
             createJournalWindow();
-            ensureTabVisible(_journal, tr("Журнал"), AppIcons::journal());
+            ensureTabVisible(_journal, tr("Journal"), AppIcons::journal());
         }
         else
             applySessionGeometries();
@@ -6252,7 +6253,7 @@ void MainWindow::rememberChatNumber(QString title)
 QString MainWindow::nextChatTitle()
 {
     ++_nextChatNumber;
-    return tr("Чат %1").arg(_nextChatNumber);
+    return tr("Chat %1").arg(_nextChatNumber);
 }
 
 //----------------------------------------------
@@ -6317,7 +6318,7 @@ void MainWindow::applyProjectDirectory(bool loadFileChanges, bool bindTree)
     if (root.isEmpty())
     {
         if (_progressDepth <= 0)
-            statusBar()->showMessage(tr("Откройте или создайте проект"));
+            statusBar()->showMessage(tr("Open or create a project"));
         updateProjectActions();
         return;
     }
@@ -6342,13 +6343,13 @@ void MainWindow::promptOrphanProjectPresets()
                      .arg(typeName, preset.profileId);
     }
     const QString text = tr(
-        "В настройках проекта есть пресеты воркеров, ссылающиеся на профили "
-        "моделей, которых нет в настройках программы:\n\n%1\n\n"
-        "Удалить эти пресеты из настроек проекта?")
+        "The project settings have worker presets that reference model "
+        "profiles that do not exist in the program settings:\n\n%1\n\n"
+        "Delete these presets from the project settings?")
                              .arg(lines.join(QChar('\n')));
     const int answer = askStyledQuestion(
-        tr("Отсутствующие профили моделей"), text,
-        tr("Удалить"), tr("Оставить"));
+        tr("Missing model profiles"), text,
+        tr("Delete"), tr("Keep"));
     if (answer != QMessageBox::Yes)
         return;
     s->removeOrphanProjectPresets();
@@ -6445,7 +6446,7 @@ void MainWindow::rebuildRecentProjectsMenu()
     _recentMenu->clear();
     if (_recentProjects.isEmpty())
     {
-        QAction *empty = _recentMenu->addAction(tr("Нет недавних проектов"));
+        QAction *empty = _recentMenu->addAction(tr("No recent projects"));
         empty->setEnabled(false);
         return;
     }
@@ -6882,9 +6883,9 @@ void MainWindow::updateComposerState()
     QString hint = tr("Auto");
     if (!profile.model.trimmed().isEmpty())
         hint = profile.model.trimmed();
-    QString tip = tr("Модель: %1\nВходы: %2")
+    QString tip = tr("Model: %1\nInputs: %2")
                       .arg(profile.model.trimmed().isEmpty()
-                               ? tr("(не задана)")
+                               ? tr("(not set)")
                                : profile.model.trimmed(),
                            caps.inputModalities.isEmpty()
                                ? QString::fromUtf8("text")
@@ -6896,25 +6897,25 @@ void MainWindow::updateComposerState()
         foreach (const QString &cat, refCats)
         {
             if (cat == QString::fromUtf8("image"))
-                labels << tr("изображение");
+                labels << tr("image");
             else if (cat == QString::fromUtf8("audio"))
-                labels << tr("Аудио");
+                labels << tr("Audio");
             else if (cat == QString::fromUtf8("video"))
-                labels << tr("Видео");
+                labels << tr("Video");
         }
         if (!labels.isEmpty())
-            tip += tr("\nРеференсы: %1").arg(labels.join(QString::fromUtf8(", ")));
+            tip += tr("\nReferences: %1").arg(labels.join(QString::fromUtf8(", ")));
     }
     _composerBar->setCapsHint(hint, tip);
 
     updateComposerAttachmentsUi();
 
     if (!hasOpenProject())
-        _composerBar->setPlaceholder(tr("Откройте или создайте проект"));
+        _composerBar->setPlaceholder(tr("Open or create a project"));
     else if (!session)
-        _composerBar->setPlaceholder(tr("Нет главного менеджера — отправка создаст чат"));
+        _composerBar->setPlaceholder(tr("No chief manager — sending will create a chat"));
     else
-        _composerBar->setPlaceholder(tr("Сообщение главному менеджеру… Enter — отправить, Shift+Enter — строка, перетащите файлы сюда"));
+        _composerBar->setPlaceholder(tr("Message to the chief manager… Enter — send, Shift+Enter — line, drop files here"));
     refreshVersionControl();
 }
 
@@ -6933,7 +6934,7 @@ void MainWindow::stopAllWork()
         if (session && session->widget())
             session->widget()->hidePermissionRequest();
     }
-    statusBar()->showMessage(tr("Остановлено во всех чатах"));
+    statusBar()->showMessage(tr("Stopped in all chats"));
     updateComposerState();
     updateBusyTabs();
 }
@@ -7213,10 +7214,10 @@ void MainWindow::showVcsResult(bool ok, QString text, bool canceled)
         return;
     QString shown = text.trimmed();
     if (shown.isEmpty())
-        shown = ok ? tr("Готово.") : tr("Команда Git завершилась с ошибкой.");
+        shown = ok ? tr("Done.") : tr("The Git command finished with an error.");
 
     QDialog dialog(this);
-    dialog.setWindowTitle(tr("Контроль версий"));
+    dialog.setWindowTitle(tr("Version control"));
     dialog.resize(720, 480);
     QPlainTextEdit *view = new QPlainTextEdit(&dialog);
     view->setReadOnly(true);
@@ -7224,7 +7225,7 @@ void MainWindow::showVcsResult(bool ok, QString text, bool canceled)
     view->setPlainText(shown);
     QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
     if (QPushButton *closeButton = buttons->button(QDialogButtonBox::Close))
-        closeButton->setText(tr("Закрыть"));
+        closeButton->setText(tr("Close"));
     connect(buttons, SIGNAL(rejected()), &dialog, SLOT(reject()));
     QVBoxLayout *layout = new QVBoxLayout(&dialog);
     layout->addWidget(view, 1);
@@ -7258,7 +7259,7 @@ bool MainWindow::askVcsText(QString title, QString label, QString okText, bool m
         ok->setEnabled(false);
     }
     if (cancel)
-        cancel->setText(tr("Отмена"));
+        cancel->setText(tr("Cancel"));
     if (multiline && ok)
     {
         connect(edit, &QPlainTextEdit::textChanged, ok, [edit, ok]()
@@ -7310,7 +7311,7 @@ bool MainWindow::askVcsChoice(QString title, QString label, QString okText,
         ok->setEnabled(!options.isEmpty());
     }
     if (cancel)
-        cancel->setText(tr("Отмена"));
+        cancel->setText(tr("Cancel"));
     connect(buttons, SIGNAL(accepted()), &dialog, SLOT(accept()));
     connect(buttons, SIGNAL(rejected()), &dialog, SLOT(reject()));
     QVBoxLayout *layout = new QVBoxLayout(&dialog);
@@ -7350,10 +7351,10 @@ void MainWindow::sltVcsCommit()
     if (root.isEmpty() || !VcsRepo::isRepository(root))
         return;
     QString message;
-    if (!askVcsText(tr("Зафиксировать"),
-                    tr("Будут записаны изменения файлов, которые Git уже отслеживает. "
-                       "Новые неотслеживаемые файлы в эту фиксацию не входят."),
-                    tr("Зафиксировать"), true, &message))
+    if (!askVcsText(tr("Commit"),
+                    tr("Changes to files that Git already tracks will be recorded. "
+                       "New untracked files are not included in this commit."),
+                    tr("Commit"), true, &message))
         return;
     _vcsBusy = true;
     refreshVersionControl();
@@ -7368,7 +7369,7 @@ void MainWindow::sltVcsCommit()
     {
         _vcsBusy = false;
         refreshVersionControl();
-        showVcsResult(false, tr("Не удалось записать сообщение фиксации."), false);
+        showVcsResult(false, tr("Failed to write the commit message."), false);
         return;
     }
     messageFile.flush();
@@ -7383,10 +7384,10 @@ void MainWindow::sltVcsCommit()
     {
         _vcsBusy = false;
         refreshVersionControl();
-        QMessageBox box(QMessageBox::Information, tr("Зафиксировать"),
-                        tr("Нечего фиксировать."), QMessageBox::Ok, this);
+        QMessageBox box(QMessageBox::Information, tr("Commit"),
+                        tr("Nothing to commit."), QMessageBox::Ok, this);
         if (QAbstractButton *button = box.button(QMessageBox::Ok))
-            button->setText(tr("Закрыть"));
+            button->setText(tr("Close"));
         box.exec();
         return;
     }
@@ -7411,13 +7412,13 @@ void MainWindow::sltVcsPush()
     bool ok = VcsRepo::run(this, root, args, QByteArray(), &text, &canceled);
     if (!ok && !canceled && pushNeedsUpstream(text))
     {
-        QMessageBox box(QMessageBox::Question, tr("Контроль версий"),
-                        tr("У ветки нет удалённой копии. Отправить её в origin и запомнить связь?"),
+        QMessageBox box(QMessageBox::Question, tr("Version control"),
+                        tr("The branch has no remote copy. Push it to origin and remember the link?"),
                         QMessageBox::Yes | QMessageBox::No, this);
         if (QAbstractButton *yes = box.button(QMessageBox::Yes))
-            yes->setText(tr("Отправить в origin"));
+            yes->setText(tr("Push to origin"));
         if (QAbstractButton *no = box.button(QMessageBox::No))
-            no->setText(tr("Отмена"));
+            no->setText(tr("Cancel"));
         if (box.exec() == QMessageBox::Yes)
         {
             QStringList upstream;
@@ -7463,14 +7464,14 @@ void MainWindow::sltVcsNewBranch()
     if (root.isEmpty() || !VcsRepo::isRepository(root))
         return;
     QString name;
-    if (!askVcsText(tr("Создать ветку"), tr("Имя ветки:"), tr("Создать"), false, &name))
+    if (!askVcsText(tr("Create branch"), tr("Branch name:"), tr("Create"), false, &name))
         return;
     if (!validBranchName(name))
     {
-        QMessageBox box(QMessageBox::Warning, tr("Создать ветку"),
-                        tr("Недопустимое имя ветки."), QMessageBox::Ok, this);
+        QMessageBox box(QMessageBox::Warning, tr("Create branch"),
+                        tr("Invalid branch name."), QMessageBox::Ok, this);
         if (QAbstractButton *button = box.button(QMessageBox::Ok))
-            button->setText(tr("Закрыть"));
+            button->setText(tr("Close"));
         box.exec();
         return;
     }
@@ -7514,15 +7515,15 @@ void MainWindow::sltVcsSwitchBranch()
     refreshVersionControl();
     if (others.isEmpty())
     {
-        QMessageBox box(QMessageBox::Information, tr("Переключить ветку"),
-                        tr("Других веток нет."), QMessageBox::Ok, this);
+        QMessageBox box(QMessageBox::Information, tr("Switch branch"),
+                        tr("No other branches."), QMessageBox::Ok, this);
         if (QAbstractButton *button = box.button(QMessageBox::Ok))
-            button->setText(tr("Закрыть"));
+            button->setText(tr("Close"));
         box.exec();
         return;
     }
     QString chosen;
-    if (!askVcsChoice(tr("Переключить ветку"), tr("Ветка:"), tr("Переключить"),
+    if (!askVcsChoice(tr("Switch branch"), tr("Branch:"), tr("Switch"),
                      others, &chosen))
         return;
     _vcsBusy = true;
@@ -7542,14 +7543,14 @@ void MainWindow::sltVcsAdd()
     const QString root = projectRootPath();
     if (root.isEmpty() || VcsRepo::isRepository(root))
         return;
-    QMessageBox box(QMessageBox::Question, tr("Добавить репозиторий"),
-                    tr("В каталоге проекта нет репозитория. Создать репозиторий Git в этой папке?"),
+    QMessageBox box(QMessageBox::Question, tr("Add repository"),
+                    tr("There is no repository in the project directory. Create a Git repository in this folder?"),
                     QMessageBox::Yes | QMessageBox::No, this);
     box.setDefaultButton(QMessageBox::No);
     if (QAbstractButton *yes = box.button(QMessageBox::Yes))
-        yes->setText(tr("Добавить"));
+        yes->setText(tr("Add"));
     if (QAbstractButton *no = box.button(QMessageBox::No))
-        no->setText(tr("Отмена"));
+        no->setText(tr("Cancel"));
     if (box.exec() != QMessageBox::Yes)
         return;
     _vcsBusy = true;

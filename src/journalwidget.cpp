@@ -277,7 +277,7 @@ void JournalWidget::attachAgent(Agent *agent, QString label, QString workerId)
             this, SLOT(sltAgentDestroyed(QObject*)));
 
     if (agent->isBusy())
-        setAgentLiveAction(agent, tr("Думаю . . ."));
+        setAgentLiveAction(agent, tr("Thinking . . ."));
 }
 
 //----------------------------------------------
@@ -319,7 +319,7 @@ QString JournalWidget::labelFor(QObject *sender) const
 {
     const QString label = _labels.value(sender);
     if (label.isEmpty())
-        return tr("Чат");
+        return tr("Chat");
     return label;
 }
 
@@ -401,46 +401,46 @@ QString JournalWidget::actionTitleForTool(const QString &name)
 {
     const QString n = name.trimmed();
     if (n == QString::fromUtf8("read_file"))
-        return JournalWidget::tr("чтение файла");
+        return JournalWidget::tr("reading file");
     if (n == QString::fromUtf8("write_file") || n == QString::fromUtf8("create_file"))
-        return JournalWidget::tr("запись файла");
+        return JournalWidget::tr("writing file");
     if (n == QString::fromUtf8("replace_in_file"))
-        return JournalWidget::tr("замена в файле");
+        return JournalWidget::tr("replacing in file");
     if (n == QString::fromUtf8("delete_file") || n == QString::fromUtf8("rename_file"))
-        return JournalWidget::tr("файл");
+        return JournalWidget::tr("file");
     if (n == QString::fromUtf8("list_dir") || n == QString::fromUtf8("list_directory"))
-        return JournalWidget::tr("обзор каталога");
+        return JournalWidget::tr("listing directory");
     if (n == QString::fromUtf8("search_files"))
-        return JournalWidget::tr("поиск в проекте");
+        return JournalWidget::tr("searching the project");
     if (n == QString::fromUtf8("find_in_files"))
-        return JournalWidget::tr("поиск в файлах");
+        return JournalWidget::tr("searching in files");
     if (n == QString::fromUtf8("web_search"))
-        return JournalWidget::tr("поиск в сети");
+        return JournalWidget::tr("web search");
     if (n == QString::fromUtf8("read_page"))
-        return JournalWidget::tr("чтение страницы");
+        return JournalWidget::tr("reading page");
     if (n == QString::fromUtf8("read_pdf"))
-        return JournalWidget::tr("текст PDF");
+        return JournalWidget::tr("PDF text");
     if (n == QString::fromUtf8("pdf_page_image"))
-        return JournalWidget::tr("картинка страницы PDF");
+        return JournalWidget::tr("PDF page image");
     if (n == QString::fromUtf8("run_command"))
-        return JournalWidget::tr("команда");
+        return JournalWidget::tr("command");
     if (n == QString::fromUtf8("complete_task"))
-        return JournalWidget::tr("завершение задачи");
+        return JournalWidget::tr("completing task");
     if (n == QString::fromUtf8("plan_work"))
-        return JournalWidget::tr("план");
+        return JournalWidget::tr("plan");
     if (n == QString::fromUtf8("ask_user"))
-        return JournalWidget::tr("уточнение");
+        return JournalWidget::tr("clarification");
     if (n == QString::fromUtf8("list_tools"))
-        return JournalWidget::tr("список инструментов");
+        return JournalWidget::tr("listing tools");
     if (n == QString::fromUtf8("list_worker_presets"))
-        return JournalWidget::tr("список воркеров");
+        return JournalWidget::tr("listing workers");
     if (n == QString::fromUtf8("spawn_worker") || n == QString::fromUtf8("create_worker")
         || n == QString::fromUtf8("delegate_task"))
-        return JournalWidget::tr("поручение");
+        return JournalWidget::tr("delegation");
     if (n == QString::fromUtf8("group_speak"))
-        return JournalWidget::tr("реплика в группе");
+        return JournalWidget::tr("group message");
     if (n.isEmpty())
-        return JournalWidget::tr("функция");
+        return JournalWidget::tr("function");
     return n;
 }
 
@@ -584,14 +584,14 @@ QString JournalWidget::friendlyIngressBody(const QString &text, int ingress)
     if (ingress == AgentUserIngressGroup)
     {
         if (t.startsWith(QString::fromUtf8("[Your turn as narrator]")))
-            return JournalWidget::tr("Ход в обсуждении группы");
+            return JournalWidget::tr("Turn in the group discussion");
         if (t.startsWith(QString::fromUtf8("[Group VOTE required]")))
-            return JournalWidget::tr("Голосование в группе");
+            return JournalWidget::tr("Vote in the group");
         if (t.startsWith(QString::fromUtf8("[Group dialogue DONE]")))
-            return JournalWidget::tr("Группа пришла к решению");
+            return JournalWidget::tr("The group reached a decision");
         if (t.startsWith(QString::fromUtf8("[Waiting]"))
             || t.startsWith(QString::fromUtf8("[Waiting for other votes]")))
-            return JournalWidget::tr("Ожидание хода в группе");
+            return JournalWidget::tr("Waiting for a turn in the group");
     }
     if (t.startsWith(QString::fromUtf8("Follow-up from your parent worker.")))
     {
@@ -619,7 +619,7 @@ static QString shortNameFromLabel(const QString &label)
     const int dot = name.indexOf(QString::fromUtf8(" \xC2\xB7 "));
     if (dot > 0)
         return name.left(dot).trimmed();
-    const QString toolPrefix = JournalWidget::tr("Инструмент: ");
+    const QString toolPrefix = JournalWidget::tr("Tool: ");
     const QString toolPrefixRu = QString::fromUtf8("Инструмент: ");
     if (name.startsWith(toolPrefix))
         name = name.mid(toolPrefix.size()).trimmed();
@@ -652,10 +652,10 @@ static QString firstJournalLine(const QString &text)
 static QString exchangeTitle(const QString &from, const QString &to, const QString &heading)
 {
     const QString author = from.trimmed().isEmpty()
-                           ? JournalWidget::tr("воркер")
+                           ? JournalWidget::tr("worker")
                            : from.trimmed();
     const QString dest = to.trimmed().isEmpty()
-                         ? JournalWidget::tr("воркер")
+                         ? JournalWidget::tr("worker")
                          : to.trimmed();
     const QString title = heading.trimmed();
     if (title.isEmpty())
@@ -838,7 +838,7 @@ void JournalWidget::addPermanent(const QString &author, const QString &text, boo
 {
     // A permanent record: the previous temporary one stays in the feed as it is.
     _transient = 0;
-    const QString who = author.trimmed().isEmpty() ? tr("Чат") : author.trimmed();
+    const QString who = author.trimmed().isEmpty() ? tr("Chat") : author.trimmed();
     QString colorKey = who;
     const int arrowAt = who.indexOf(QString::fromUtf8(" \xE2\x86\x92 "));
     if (arrowAt > 0)
@@ -907,7 +907,7 @@ void JournalWidget::addTransient(const QString &author, const QString &title,
     QString objectName = kind;
     if (objectName.isEmpty())
         objectName = QString::fromUtf8("noticeMsg");
-    const QString who = author.trimmed().isEmpty() ? tr("Чат") : author.trimmed();
+    const QString who = author.trimmed().isEmpty() ? tr("Chat") : author.trimmed();
     _transient = addPlainBubble(caption(who, title), text, objectName, false, true, false, who);
     bindTitleLink(_transient, workerId);
 }
@@ -924,11 +924,11 @@ void JournalWidget::sltJournalUser(const QString &text)
     if (from.isEmpty())
     {
         if (ingress == AgentUserIngressHuman)
-            from = tr("Пользователь");
+            from = tr("User");
         else if (ingress == AgentUserIngressGroup)
-            from = tr("Группа");
+            from = tr("Group");
         else
-            from = tr("Родитель");
+            from = tr("Parent");
     }
     const QString to = shortNameFromLabel(labelFor(sender()));
     const QString body = friendlyIngressBody(text, ingress);
@@ -964,7 +964,7 @@ void JournalWidget::sltJournalAssistant(const QString &text)
     const QString from = shortNameFromLabel(labelFor(sender()));
     QString to = agent ? agent->journalReplyTo() : QString();
     if (to.isEmpty())
-        to = tr("Пользователь");
+        to = tr("User");
     const QString body = text.trimmed();
     if (body.isEmpty())
         return;
@@ -976,7 +976,7 @@ void JournalWidget::sltJournalAssistant(const QString &text)
 
 void JournalWidget::sltJournalNotice(const QString &text)
 {
-    addTransient(labelFor(sender()), tr("Заметка"), text,
+    addTransient(labelFor(sender()), tr("Note"), text,
                  QString::fromUtf8("noticeMsg"), workerIdFor(sender()));
 }
 
@@ -993,7 +993,7 @@ void JournalWidget::sltJournalForwarded(const QString &text)
 
 void JournalWidget::sltJournalFailed(const QString &error)
 {
-    addTransient(labelFor(sender()), tr("Ошибка"), error,
+    addTransient(labelFor(sender()), tr("Error"), error,
                  QString::fromUtf8("errorMsg"), workerIdFor(sender()));
 }
 
@@ -1024,7 +1024,7 @@ void JournalWidget::sltToolCallFinished(const QString &name, const QString &resu
             const QString from = shortNameFromLabel(labelFor(sender()));
             QString to = planAgent ? planAgent->journalReplyTo() : QString();
             if (to.isEmpty())
-                to = tr("Пользователь");
+                to = tr("User");
             QString heading = firstJournalLine(plan);
             while (heading.startsWith(QLatin1Char('#')))
                 heading = heading.mid(1).trimmed();
@@ -1034,7 +1034,7 @@ void JournalWidget::sltToolCallFinished(const QString &name, const QString &resu
     }
     Agent *agent = qobject_cast<Agent *>(sender());
     if (agent && agent->isBusy())
-        setAgentLiveAction(agent, tr("Думаю . . ."));
+        setAgentLiveAction(agent, tr("Thinking . . ."));
     else
         clearAgentLiveAction(sender());
 }
@@ -1049,9 +1049,9 @@ void JournalWidget::sltJournalBusyChanged(bool busy)
     if (busy)
     {
         if (!_agentActions.contains(agent)
-            || _agentActions.value(agent) == tr("Думаю . . .")
+            || _agentActions.value(agent) == tr("Thinking . . .")
             || _agentActions.value(agent).isEmpty())
-            setAgentLiveAction(agent, tr("Думаю . . ."));
+            setAgentLiveAction(agent, tr("Thinking . . ."));
         return;
     }
     clearAgentLiveAction(agent);
@@ -1062,12 +1062,12 @@ void JournalWidget::sltJournalBusyChanged(bool busy)
 void JournalWidget::sltJournalCompactingChanged(bool compacting)
 {
     if (compacting)
-        setAgentLiveAction(sender(), tr("сжатие контекста"));
+        setAgentLiveAction(sender(), tr("compressing context"));
     else
     {
         Agent *agent = qobject_cast<Agent *>(sender());
         if (agent && agent->isBusy())
-            setAgentLiveAction(agent, tr("Думаю . . ."));
+            setAgentLiveAction(agent, tr("Thinking . . ."));
         else
             clearAgentLiveAction(sender());
     }

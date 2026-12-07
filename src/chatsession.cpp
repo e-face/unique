@@ -100,7 +100,7 @@ void ChatSession::finishWithLastText()
         }
     }
     if (text.isEmpty())
-        text = tr("Работа остановлена: лимит вызовов функций исчерпан.");
+        text = tr("Work stopped: the function call limit is exhausted.");
     _worker->complete(text, true);
 }
 

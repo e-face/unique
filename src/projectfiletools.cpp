@@ -301,7 +301,7 @@ QString CreateFileAgentTool::createOne(QString relPath, QString content, bool *o
         return error;
     }
     if (!confirmIfOutside(_owner, _workspace, absolute,
-                          QObject::tr("Создать файл вне проекта:\n%1").arg(absolute),
+                          QObject::tr("Create file outside the project:\n%1").arg(absolute),
                           &error))
     {
         if (ok)
@@ -454,7 +454,7 @@ QString WriteFileAgentTool::writeOne(QString relPath, QString content, bool *ok)
         return error;
     }
     if (!confirmIfOutside(_owner, _workspace, absolute,
-                          QObject::tr("Изменить файл вне проекта:\n%1").arg(absolute),
+                          QObject::tr("Modify file outside the project:\n%1").arg(absolute),
                           &error))
     {
         if (ok)
@@ -634,7 +634,7 @@ QString ReplaceInFileAgentTool::invoke(QString argumentsJson, bool *ok)
         return error;
     }
     if (!confirmIfOutside(_owner, _workspace, absolute,
-                          QObject::tr("Изменить файл вне проекта:\n%1").arg(absolute),
+                          QObject::tr("Modify file outside the project:\n%1").arg(absolute),
                           &error))
     {
         if (ok)
@@ -1106,7 +1106,7 @@ QString DeleteFileAgentTool::invoke(QString argumentsJson, bool *ok)
         return error;
     }
     if (!confirmIfOutside(_owner, _workspace, absolute,
-                          QObject::tr("Удалить файл вне проекта:\n%1").arg(absolute),
+                          QObject::tr("Delete file outside the project:\n%1").arg(absolute),
                           &error))
     {
         if (ok)
@@ -1225,11 +1225,11 @@ QString RenameFileAgentTool::invoke(QString argumentsJson, bool *ok)
         return error;
     }
     if (!confirmIfOutside(_owner, _workspace, fromAbs,
-                          QObject::tr("Переименовать или переместить вне проекта:\n%1\n→ %2")
+                          QObject::tr("Rename or move outside the project:\n%1\n→ %2")
                               .arg(fromAbs, toAbs),
                           &error)
         || !confirmIfOutside(_owner, _workspace, toAbs,
-                             QObject::tr("Создать файл вне проекта:\n%1").arg(toAbs),
+                             QObject::tr("Create file outside the project:\n%1").arg(toAbs),
                              &error))
     {
         if (ok)

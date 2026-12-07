@@ -126,7 +126,7 @@ bool VcsRepo::run(QWidget *parent, const QString &root, const QStringList &args,
     if (program.isEmpty())
     {
         if (text)
-            *text = QObject::tr("Git не найден. Установите Git и перезапустите программу.");
+            *text = QObject::tr("Git not found. Install Git and restart the program.");
         return false;
     }
 
@@ -143,16 +143,16 @@ bool VcsRepo::run(QWidget *parent, const QString &root, const QStringList &args,
     if (!proc.waitForStarted(8000))
     {
         if (text)
-            *text = QObject::tr("Не удалось запустить Git.");
+            *text = QObject::tr("Failed to start Git.");
         return false;
     }
     if (!input.isEmpty())
         proc.write(input);
     proc.closeWriteChannel();
 
-    QProgressDialog progress(QObject::tr("Выполняется Git…"),
-                             QObject::tr("Отмена"), 0, 0, parent);
-    progress.setWindowTitle(QObject::tr("Контроль версий"));
+    QProgressDialog progress(QObject::tr("Running Git…"),
+                             QObject::tr("Cancel"), 0, 0, parent);
+    progress.setWindowTitle(QObject::tr("Version control"));
     progress.setWindowModality(Qt::WindowModal);
     progress.setMinimumDuration(0);
     progress.setAutoClose(false);
@@ -199,14 +199,14 @@ bool VcsRepo::run(QWidget *parent, const QString &root, const QStringList &args,
             if (canceled)
                 *canceled = true;
             if (text)
-                *text = QObject::tr("Отменено.");
+                *text = QObject::tr("Canceled.");
             return false;
         }
         if (timer.elapsed() >= 120000)
         {
             proc.kill();
             proc.waitForFinished(2000);
-            QString message = QObject::tr("Команда Git не завершилась вовремя.");
+            QString message = QObject::tr("The Git command did not finish in time.");
             const QString partial = QString::fromUtf8(errBytes.isEmpty() ? outBytes : errBytes).trimmed();
             if (!partial.isEmpty())
                 message += QString::fromUtf8("\n") + partial.right(1500);
@@ -232,7 +232,7 @@ bool VcsRepo::run(QWidget *parent, const QString &root, const QStringList &args,
         }
         combined = cleanGitOutput(combined);
         if (combined.isEmpty() && !ok)
-            combined = QObject::tr("Команда Git завершилась с ошибкой.");
+            combined = QObject::tr("The Git command finished with an error.");
         *text = combined;
     }
     return ok;

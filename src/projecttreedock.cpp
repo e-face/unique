@@ -627,14 +627,14 @@ ProjectTreeDock::ProjectTreeDock(QWidget *parent)
     , _emptyLabel(new QLabel(_contentHost))
     , _tree(new ProjectTreeView(this, _contentHost))
     , _delegate(0)
-    , _titleBar(new DockTitleBar(tr("Проект"), this))
+    , _titleBar(new DockTitleBar(tr("Project"), this))
     , _osWatch(0)
     , _watchThread(0)
     , _watchWorker(0)
     , _flashTimer(new QTimer(this))
     , _ready(false)
 {
-    setWindowTitle(tr("Проект"));
+    setWindowTitle(tr("Project"));
     setObjectName(QString::fromUtf8("projectDock"));
     setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
     setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
@@ -646,7 +646,7 @@ ProjectTreeDock::ProjectTreeDock(QWidget *parent)
 
     _emptyLabel->setAlignment(Qt::AlignCenter);
     _emptyLabel->setWordWrap(true);
-    _emptyLabel->setText(tr("Проект не открыт"));
+    _emptyLabel->setText(tr("No project open"));
     _emptyLabel->setMargin(16);
 
     _proxy->setSourceModel(_model);
@@ -752,7 +752,7 @@ void ProjectTreeDock::setProjectRoot(QString path)
                 .arg(_proxy ? _proxy->rowCount() : -1));
     if (_stack)
         _stack->setCurrentWidget(_tree);
-    setDockTitle(tr("Проект — %1").arg(QDir(root).dirName()));
+    setDockTitle(tr("Project — %1").arg(QDir(root).dirName()));
     QTimer::singleShot(0, this, SLOT(sltStartWatch()));
 }
 
@@ -763,7 +763,7 @@ void ProjectTreeDock::showEmptyState()
     _root.clear();
     if (_stack)
         _stack->setCurrentWidget(_emptyLabel);
-    setDockTitle(tr("Проект"));
+    setDockTitle(tr("Project"));
 }
 
 //----------------------------------------------
@@ -772,12 +772,12 @@ void ProjectTreeDock::retranslateUi()
 {
     if (_root.isEmpty())
     {
-        setDockTitle(tr("Проект"));
+        setDockTitle(tr("Project"));
         if (_emptyLabel)
-            _emptyLabel->setText(tr("Проект не открыт"));
+            _emptyLabel->setText(tr("No project open"));
     }
     else
-        setDockTitle(tr("Проект — %1").arg(QDir(_root).dirName()));
+        setDockTitle(tr("Project — %1").arg(QDir(_root).dirName()));
 }
 
 //----------------------------------------------
@@ -1206,12 +1206,12 @@ static int askReplaceFile(QWidget *parent, const QString &name, int *mode)
         return *mode;
     QMessageBox box(parent);
     box.setIcon(QMessageBox::Question);
-    box.setWindowTitle(ProjectTreeDock::tr("Копирование"));
-    box.setText(ProjectTreeDock::tr("«%1» уже есть. Заменить?").arg(name));
-    QPushButton *yes = box.addButton(ProjectTreeDock::tr("Заменить"), QMessageBox::YesRole);
-    QPushButton *all = box.addButton(ProjectTreeDock::tr("Заменить все"), QMessageBox::YesRole);
-    QPushButton *skip = box.addButton(ProjectTreeDock::tr("Пропустить"), QMessageBox::NoRole);
-    QPushButton *cancel = box.addButton(ProjectTreeDock::tr("Отмена"), QMessageBox::RejectRole);
+    box.setWindowTitle(ProjectTreeDock::tr("Copying"));
+    box.setText(ProjectTreeDock::tr("«%1» already exists. Replace it?").arg(name));
+    QPushButton *yes = box.addButton(ProjectTreeDock::tr("Replace"), QMessageBox::YesRole);
+    QPushButton *all = box.addButton(ProjectTreeDock::tr("Replace all"), QMessageBox::YesRole);
+    QPushButton *skip = box.addButton(ProjectTreeDock::tr("Skip"), QMessageBox::NoRole);
+    QPushButton *cancel = box.addButton(ProjectTreeDock::tr("Cancel"), QMessageBox::RejectRole);
     box.setDefaultButton(skip);
     box.exec();
     if (box.clickedButton() == cancel)
@@ -1241,7 +1241,7 @@ static bool copyEntryInto(QWidget *parent, const QString &source, const QString 
     if (!info.exists())
     {
         if (error)
-            *error = ProjectTreeDock::tr("Не удалось скопировать: %1").arg(source);
+            *error = ProjectTreeDock::tr("Could not copy: %1").arg(source);
         return false;
     }
     const QString srcClean = QDir::cleanPath(info.absoluteFilePath());
@@ -1251,7 +1251,7 @@ static bool copyEntryInto(QWidget *parent, const QString &source, const QString 
     if (pathIsInside(srcClean, dest))
     {
         if (error && error->isEmpty())
-            *error = ProjectTreeDock::tr("Нельзя скопировать каталог внутрь самого себя.");
+            *error = ProjectTreeDock::tr("Cannot copy a directory into itself.");
         return false;
     }
     if (info.isDir())
@@ -1266,14 +1266,14 @@ static bool copyEntryInto(QWidget *parent, const QString &source, const QString 
             if (!QFile::remove(dest))
             {
                 if (error)
-                    *error = ProjectTreeDock::tr("Не удалось скопировать: %1").arg(info.fileName());
+                    *error = ProjectTreeDock::tr("Could not copy: %1").arg(info.fileName());
                 return false;
             }
         }
         if (!QDir().mkpath(dest))
         {
             if (error)
-                *error = ProjectTreeDock::tr("Не удалось скопировать: %1").arg(dest);
+                *error = ProjectTreeDock::tr("Could not copy: %1").arg(dest);
             return false;
         }
         const QFileInfoList entries = QDir(srcClean).entryInfoList(
@@ -1297,21 +1297,21 @@ static bool copyEntryInto(QWidget *parent, const QString &source, const QString 
             if (!QDir(dest).removeRecursively())
             {
                 if (error)
-                    *error = ProjectTreeDock::tr("Не удалось скопировать: %1").arg(info.fileName());
+                    *error = ProjectTreeDock::tr("Could not copy: %1").arg(info.fileName());
                 return false;
             }
         }
         else if (!QFile::remove(dest))
         {
             if (error)
-                *error = ProjectTreeDock::tr("Не удалось скопировать: %1").arg(info.fileName());
+                *error = ProjectTreeDock::tr("Could not copy: %1").arg(info.fileName());
             return false;
         }
     }
     if (!QFile::copy(srcClean, dest))
     {
         if (error)
-            *error = ProjectTreeDock::tr("Не удалось скопировать: %1").arg(info.fileName());
+            *error = ProjectTreeDock::tr("Could not copy: %1").arg(info.fileName());
         return false;
     }
     return true;
@@ -1346,8 +1346,8 @@ void ProjectTreeDock::copyDroppedLocalFiles(const QStringList &absolutePaths,
         return;
     if (isServicePath(destDir))
     {
-        QMessageBox::information(this, tr("Копирование"),
-                                 tr("Сюда копировать нельзя."));
+        QMessageBox::information(this, tr("Copying"),
+                                 tr("Cannot copy here."));
         return;
     }
     int mode = 0;
@@ -1361,7 +1361,7 @@ void ProjectTreeDock::copyDroppedLocalFiles(const QStringList &absolutePaths,
         copyEntryInto(this, path, destDir, &mode, &error);
     }
     if (!error.isEmpty() && mode != 3)
-        QMessageBox::warning(this, tr("Копирование"), error);
+        QMessageBox::warning(this, tr("Copying"), error);
 }
 
 //----------------------------------------------
@@ -1378,15 +1378,15 @@ void ProjectTreeDock::sltContextMenu(const QPoint &pos)
     QMenu menu(this);
     if (!isDir)
     {
-        QAction *openAction = menu.addAction(tr("Открыть"));
+        QAction *openAction = menu.addAction(tr("Open"));
         connect(openAction, SIGNAL(triggered()), this, SLOT(sltOpenFile()));
         menu.addSeparator();
     }
 
-    QAction *revealAction = menu.addAction(tr("Показать в проводнике"));
+    QAction *revealAction = menu.addAction(tr("Show in Explorer"));
     connect(revealAction, SIGNAL(triggered()), this, SLOT(sltRevealInExplorer()));
 
-    QAction *copyAction = menu.addAction(tr("Копировать путь"));
+    QAction *copyAction = menu.addAction(tr("Copy path"));
     connect(copyAction, SIGNAL(triggered()), this, SLOT(sltCopyPath()));
 
     const bool canDelete = normalizePath(_contextPath) != normalizePath(_root)
@@ -1394,7 +1394,7 @@ void ProjectTreeDock::sltContextMenu(const QPoint &pos)
     if (canDelete)
     {
         menu.addSeparator();
-        QAction *deleteAction = menu.addAction(tr("Удалить"));
+        QAction *deleteAction = menu.addAction(tr("Delete"));
         connect(deleteAction, SIGNAL(triggered()), this, SLOT(sltDeleteSelected()));
     }
 
@@ -1449,8 +1449,8 @@ void ProjectTreeDock::sltDeleteSelected()
     }
     if (victims.isEmpty())
     {
-        QMessageBox::information(this, tr("Удаление"),
-                                 tr("Нельзя удалить корень проекта."));
+        QMessageBox::information(this, tr("Deleting"),
+                                 tr("Cannot delete the project root."));
         return;
     }
 
@@ -1459,19 +1459,19 @@ void ProjectTreeDock::sltDeleteSelected()
     {
         const QString name = QFileInfo(victims.first()).fileName();
         if (QFileInfo(victims.first()).isDir())
-            question = tr("Удалить каталог «%1» и всё его содержимое?").arg(name);
+            question = tr("Delete the directory «%1» and all of its contents?").arg(name);
         else
-            question = tr("Удалить «%1»?").arg(name);
+            question = tr("Delete «%1»?").arg(name);
     }
     else
-        question = tr("Удалить выбранное (%1)?").arg(victims.size());
+        question = tr("Delete the selection (%1)?").arg(victims.size());
 
     QMessageBox box(this);
     box.setIcon(QMessageBox::Question);
-    box.setWindowTitle(tr("Удаление"));
+    box.setWindowTitle(tr("Deleting"));
     box.setText(question);
-    QPushButton *yes = box.addButton(tr("Удалить"), QMessageBox::YesRole);
-    QPushButton *no = box.addButton(tr("Отмена"), QMessageBox::RejectRole);
+    QPushButton *yes = box.addButton(tr("Delete"), QMessageBox::YesRole);
+    QPushButton *no = box.addButton(tr("Cancel"), QMessageBox::RejectRole);
     box.setDefaultButton(no);
     box.exec();
     if (box.clickedButton() != yes)
@@ -1487,8 +1487,8 @@ void ProjectTreeDock::sltDeleteSelected()
             ok = QFile::remove(path);
         if (!ok)
         {
-            QMessageBox::warning(this, tr("Удаление"),
-                                 tr("Не удалось удалить: %1").arg(info.fileName()));
+            QMessageBox::warning(this, tr("Deleting"),
+                                 tr("Could not delete: %1").arg(info.fileName()));
             return;
         }
     }
