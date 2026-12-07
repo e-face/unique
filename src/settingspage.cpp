@@ -843,12 +843,8 @@ void SettingsPage::loadProfiles()
         if (unreadable > 0)
         {
             warnedUnreadableKeys = true;
-            QMessageBox::warning(
-                this, tr("Ключи моделей"),
-                tr("Этот компьютер не смог расшифровать ключей: %1.\n"
-                   "Они сохранены на другой машине или другой сборкой программы. "
-                   "Введите ключи заново в профилях моделей.")
-                    .arg(unreadable));
+            QMessageBox::warning(this, L("settings.warning.sealed.title"),
+                                 L("settings.warning.sealed.text").arg(unreadable));
         }
     }
     const QStringList keepIds = selectedProfileIds();
