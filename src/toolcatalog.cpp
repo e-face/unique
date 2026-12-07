@@ -132,176 +132,176 @@ struct BuiltinRow
 };
 
 const BuiltinRow kBuiltins[] = {
-    { "read_file", "Чтение файла",
-      "Читает текстовые файлы проекта. За один вызов можно передать несколько путей. "
-      "Для длинного файла задаются первая строка и число строк; ответ подсказывает, как читать дальше.",
+    { "read_file", "Read file",
+      "Reads project text files. One call can pass several paths. "
+      "For a long file the first line and the line count are set; the reply hints how to continue reading.",
       false },
-    { "list_directory", "Список каталога",
-      "Показывает файлы и папки одного каталога проекта, без входа во вложенные. "
-      "Пустой путь или точка — корень проекта.",
+    { "list_directory", "List directory",
+      "Shows the files and folders of one project directory, without entering subfolders. "
+      "An empty path or a dot means the project root.",
       false },
-    { "search_files", "Поиск в проекте",
-      "Ищет точную подстроку по файлам проекта. Можно указать папку, маску имён "
-      "(например *.cpp;*.h) и до восьми строк сразу. Возвращает до 200 совпадений "
-      "с несколькими строками вокруг. PDF не просматривает.",
+    { "search_files", "Search in project",
+      "Searches an exact substring across project files. You can set a folder, a name mask "
+      "(for example *.cpp;*.h) and up to eight patterns at once. Returns up to 200 hits "
+      "with several lines around. Skips PDF.",
       false },
-    { "find_in_files", "Поиск в файлах",
-      "Ищет в явно названных файлах (не больше 32) точную подстроку или регулярное выражение. "
-      "Выражение применяется к каждой строке отдельно. До 200 совпадений.",
+    { "find_in_files", "Search in files",
+      "Searches explicitly named files (no more than 32) for an exact substring or a regular expression. "
+      "The expression is applied to each line separately. Up to 200 hits.",
       false },
-    { "create_file", "Создание файла",
-      "Создаёт новые текстовые файлы в проекте. За один вызов можно передать несколько пар "
-      "«путь и содержимое». Путь вне проекта требует подтверждения. Черновики кладутся в ___project___/tmp.",
+    { "create_file", "Create file",
+      "Creates new text files in the project. One call can pass several path-and-content pairs. "
+      "A path outside the project needs confirmation. Scratch files go to ___project___/tmp.",
       false },
-    { "write_file", "Запись файла",
-      "Записывает или полностью перезаписывает текстовые файлы проекта. "
-      "Несколько файлов за один вызов. Путь вне проекта требует подтверждения.",
+    { "write_file", "Write file",
+      "Writes or fully overwrites project text files. "
+      "Several files in one call. A path outside the project needs confirmation.",
       false },
-    { "replace_in_file", "Замена в файле",
-      "Заменяет точный фрагмент в одном файле проекта. Если фрагмент встречается больше одного раза, "
-      "файл не меняется, пока не включена замена всех вхождений. Пустая новая строка удаляет фрагмент. "
-      "Если фрагмента нет, файл остаётся как был.",
+    { "replace_in_file", "Replace in file",
+      "Replaces an exact fragment in one project file. If the fragment occurs more than once, "
+      "the file is not changed until replacing all occurrences is enabled. Empty new text deletes the fragment. "
+      "If the fragment is missing, the file stays as it was.",
       false },
-    { "delete_file", "Удаление файла",
-      "Удаляет файл. Каталог не удаляет. Путь вне проекта требует подтверждения.",
+    { "delete_file", "Delete file",
+      "Deletes a file. Does not delete a directory. A path outside the project needs confirmation.",
       false },
-    { "rename_file", "Переименование файла",
-      "Переименовывает или перемещает файл. Существующий файл не перезаписывает. "
-      "Каталоги не переименовывает.",
+    { "rename_file", "Rename file",
+      "Renames or moves a file. Does not overwrite an existing file. "
+      "Does not rename directories.",
       false },
-    { "read_pdf", "Текст PDF",
-      "Достаёт текст из PDF в проекте или по адресу http(s). Понимает сжатие Flate и LZW. "
-      "Можно взять кусок: с какого символа и сколько. Скачивание по адресу спрашивает разрешение "
-      "так же, как поиск в сети.",
+    { "read_pdf", "PDF text",
+      "Extracts text from a PDF in the project or from an http(s) address. Decodes Flate and LZW compression. "
+      "A slice can be taken: from which character and how many. A download by address asks permission "
+      "the same way as a web search.",
       false },
-    { "pdf_page_image", "Картинка страницы PDF",
-      "Рисует страницы PDF в PNG с разрешением от 36 до 300 точек на дюйм. "
-      "Страницы задаются номером, диапазоном 1-3 или списком 1,4; за раз не больше 12. "
-      "Файлы попадают в указанную папку или в ___project___/tmp, и их можно показать в чате картинкой.",
+    { "pdf_page_image", "PDF page image",
+      "Renders PDF pages to PNG at 36 to 300 dots per inch. "
+      "Pages are set by number, by range 1-3 or by list 1,4; at most 12 at a time. "
+      "The files go to the given folder or to ___project___/tmp, and they can be shown in chat as a picture.",
       false },
-    { "run_command", "Команда",
-      "Запускает команды оболочки. Несколько независимых команд можно передать за один вызов. "
-      "Программу и пути вне проекта подтверждает пользователь. Если программа ждёт строку ввода, "
-      "последние строки показываются пользователю, и его ответ уходит ей на вход. "
-      "Для оконных программ и серверов включается фоновый режим.",
+    { "run_command", "Command",
+      "Runs shell commands. Several independent commands can be passed in one call. "
+      "The user confirms a program and paths outside the project. If the program waits for an input line, "
+      "the last lines are shown to the user and the answer is written to its stdin. "
+      "For window programs and servers the background mode is used.",
       false },
-    { "request_permission", "Запрос разрешения",
-      "Спрашивает у пользователя разрешение до действия: поиск в сети, если его выполняет не сам "
-      "инструмент, а также удаление, переименование, перезапись и другие опасные изменения файлов. "
-      "Ответ — разрешено или отклонено. Вариант «Всегда» запоминает программу.",
+    { "request_permission", "Ask permission",
+      "Asks the user for permission before an action: a web search when the tool does not run it itself, "
+      "and also deletion, renaming, overwriting and other destructive file changes. "
+      "The answer is approved or rejected. The Always option remembers the program.",
       false },
-    { "web_search", "Поиск в сети",
-      "Ищет в интернете и возвращает заголовки, адреса и короткие выдержки. "
-      "Выдержка без числа, даты или факта страницу не заменяет: её читают отдельным вызовом. "
-      "Поисковик задаётся вызовом: DuckDuckGo, Bing, Google или Яндекс. Результатов от 1 до 30. "
-      "Первый вызов подтверждает пользователь. Если выдача не разобрана, это не значит, что в сети пусто.",
+    { "web_search", "Web search",
+      "Searches the internet and returns titles, addresses and short snippets. "
+      "A snippet without a number, date or fact does not replace the page: the page is read in a separate call. "
+      "The engine is set by the call: DuckDuckGo, Bing, Google or Yandex. Results from 1 to 30. "
+      "The first call is confirmed by the user. If the result list was not parsed, that does not mean the web is empty.",
       false },
-    { "read_page", "Текст страницы",
-      "Читает страницы http(s) как текст. Один адрес передаётся в url, до 30 адресов — в urls одним вызовом. "
-      "Адреса берут из выдачи поиска, а не саму страницу выдачи. "
-      "Первый вызов подтверждает пользователь, и вариант «Всегда» затем покрывает поиск, это чтение и скачивание PDF. "
-      "Можно указать, с какого символа читать каждую страницу и сколько. Пакет делит общий объём текста, поэтому при многих адресах каждая страница короче. "
-      "Заголовок и короткий отрывок фактом не являются.",
+    { "read_page", "Read page text",
+      "Reads http(s) pages as text. One address goes to url, up to 30 addresses go to urls in one call. "
+      "The addresses come from search results, not the search result page itself. "
+      "The first call is confirmed by the user, and the Always option then covers the search, this reading and PDF downloads. "
+      "You can set from which character each page is read and how much. The batch shares the total text volume, so with many addresses each page is shorter. "
+      "A title and a short excerpt are not a fact.",
       false },
-    { "plan_work", "План работы",
-      "Записывает план текущей задачи, после чего план выполняется. Для каждой части указывается, "
-      "делать её самому, отдать дочернему воркеру или оформить повторяющийся шаг инструментом. "
-      "Если этого вызова нет в специализации, шаг плана пропускается.",
+    { "plan_work", "Work plan",
+      "Records the plan of the current task, then the plan is carried out. For each part it is stated "
+      "whether to do it itself, hand it to a child worker or make a repeating step a tool. "
+      "If this call is not in the specialization, the plan step is skipped.",
       false },
-    { "delegate_task", "Делегирование",
-      "Создаёт дочернего воркера для части, которую дешевле вести отдельным чатом: большой "
-      "независимый кусок, нехватка контекста, другая модальность (картинка, речь, звук, видео) "
-      "или независимая проверка, если её просил пользователь. Короткий поиск остаётся здесь. "
-      "Уже завершённого дочернего можно вызвать снова.",
+    { "delegate_task", "Delegate task",
+      "Creates a child worker for a part that is cheaper as its own chat: a large "
+      "independent piece, a lack of context, another modality (image, speech, audio, video) "
+      "or an independent check when the user asked for it. A short lookup stays here. "
+      "An already finished child can be called again.",
       false },
-    { "list_child_workers", "Дочерние воркеры",
-      "Список прямых дочерних воркеров: идентификатор, тип, состояние и задача. "
-      "Идентификатор нужен, чтобы продолжить того же воркера, в том числе уже завершившего работу.",
+    { "list_child_workers", "Child workers",
+      "A list of direct child workers: identifier, type, state and task. "
+      "The identifier is needed to continue the same worker, including one that has already finished.",
       false },
-    { "get_child_result", "Результат дочернего",
-      "Полный отчёт одного прямого дочернего воркера. Краткий отчёт приходит и сам, "
-      "но может быть обрезан; этот вызов читает его целиком.",
+    { "get_child_result", "Child result",
+      "The full report of one direct child worker. A short report also arrives by itself "
+      "but may be clipped; this call reads it in full.",
       false },
-    { "dismiss_child_worker", "Закрытие дочернего",
-      "Убирает завершённого или временного прямого дочернего воркера вместе с его потомками. "
-      "Воркер с ещё идущим заданием не закрывается.",
+    { "dismiss_child_worker", "Dismiss child worker",
+      "Removes a finished or temporary direct child worker together with its descendants. "
+      "A worker with a still running assignment is not dismissed.",
       false },
-    { "create_tool", "Создать инструмент",
-      "Создаёт общий инструмент для узкой работы, которая будет повторяться: скачать, разобрать, "
-      "собрать, проверить, преобразовать, массово поправить. Одноразовый шаг так не оформляется. "
-      "Удалить созданный инструмент можно функцией delete_tool.",
+    { "create_tool", "Create tool",
+      "Creates a shared tool for a narrow job that will repeat: fetch, parse, "
+      "build, lint, convert, batch edit. A one-off step is not made a tool. "
+      "A created tool can be deleted with the delete_tool function.",
       false },
-    { "delete_tool", "Удаление инструмента",
-      "Удаляет общий инструмент по tool_id или точному имени. Занятый инструмент удалить нельзя — "
-      "сначала должен завершиться его текущий запуск. Удаляет только инструменты, не воркеров.",
+    { "delete_tool", "Delete tool",
+      "Deletes a shared tool by tool_id or by its exact name. A busy tool cannot be deleted — "
+      "its current run must finish first. Deletes tools only, not workers.",
       false },
-    { "run_tool", "Запуск инструмента",
-      "Запускает общий инструмент и ждёт его отчёт. Одновременно его вызывает один воркер, "
-      "остальные ждут в очереди. Текстовому инструменту передаётся задача словами. "
-      "Инструменту картинки, звука, видео, речи или эмбеддингов передаётся один объект JSON "
-      "с его параметрами, а не инструкция чата.",
+    { "run_tool", "Run tool",
+      "Runs a shared tool and waits for its report. One worker calls it at a time, "
+      "the others wait in a queue. A text tool receives the task in plain language. "
+      "An image, audio, video, speech or embedding tool receives one JSON object "
+      "with its parameters, not a chat instruction.",
       false },
-    { "complete_task", "Завершение задачи",
-      "Дочерний воркер сообщает родителю, что его часть сделана. У корневого воркера этого вызова нет: "
-      "пользователю он отвечает сообщением в чате. Для независимой проверки в отчёт входят команда, "
-      "вывод и признак, что проект не менялся.",
+    { "complete_task", "Complete task",
+      "A child worker tells the parent that its part is done. The root worker does not have this call: "
+      "it answers the user with a chat message. For an independent check the report includes the command, "
+      "the output and the flag that the project was not changed.",
       false },
-    { "finish_task", "Завершить задачу с отчётом",
-      "Задача считается завершённой только этим вызовом, и отчёт обязателен: полный текст "
-      "отчёта для пользователя передаётся в аргументе report. Отчёт доставляется один раз — "
-      "этим вызовом; не дублируй его отдельным текстом ответа. Вызов без отчёта отклоняется, "
-      "задача остаётся незавершённой.",
+    { "finish_task", "Finish task with report",
+      "The task counts as finished only with this call, and the report is required: the full "
+      "report text for the user goes into the report argument. The report is delivered once — "
+      "by this call; do not repeat it as separate reply text. A call without a report is rejected "
+      "and the task stays unfinished.",
       false },
-    { "add_group_member", "Добавить в группу",
-      "Добавляет собеседника в группу обсуждения и создаёт группу, если её ещё нет. "
-      "У каждого участника должен быть свой профиль модели. Участники говорят по очереди "
-      "и не создают дочерних воркеров.",
+    { "add_group_member", "Add group member",
+      "Adds an interlocutor to the discussion group and creates the group if it does not exist yet. "
+      "Each member must have its own model profile. Members speak in turn "
+      "and do not create child workers.",
       false },
-    { "list_group_members", "Участники группы",
-      "Список участников своей группы: имя, тип, роль, идентификатор и состояние.",
+    { "list_group_members", "Group members",
+      "The list of the members of your group: name, type, role, identifier and state.",
       false },
-    { "group_speak", "Реплика в группе",
-      "Ведущий отвечает фактами из проекта или со страницы, открытой после поиска. "
-      "Заголовок и короткий отрывок фактом не считаются. Не повторяй себя.",
+    { "group_speak", "Speak in group",
+      "The narrator answers with facts from the project or from a page opened after a search. "
+      "A title and a short excerpt do not count as a fact. Do not repeat yourself.",
       false },
-    { "group_await", "Ожидание группы",
-      "Участник, которому сейчас не нужно говорить или голосовать, ждёт своего хода. "
-      "Остальных это не останавливает. Ведущий и тот, кто должен голосовать, этим вызовом не паркуются.",
+    { "group_await", "Await the group",
+      "A member who does not need to speak or vote right now waits for its turn. "
+      "This does not stop the others. The narrator and the one who must vote do not park with this call.",
       false },
-    { "group_end_turn", "Конец хода",
-      "Передаёт ход другой стороне. Обсуждение продолжается до согласия. "
-      "После единогласного голосования новый круг не открывается.",
+    { "group_end_turn", "End turn",
+      "Passes the floor to the other side. The discussion continues until agreement. "
+      "After a unanimous vote no new round is opened.",
       false },
-    { "group_propose", "Предложение группе",
-      "Главный ставит общий ответ на голосование, когда согласие уже есть. "
-      "Отказ продолжает обсуждение. После единогласного решения новый круг не открывается.",
+    { "group_propose", "Propose to group",
+      "The chief puts the shared answer to a vote when agreement already exists. "
+      "A rejection continues the discussion. After a unanimous decision no new round is opened.",
       false },
-    { "group_vote", "Голос в группе",
-      "Голос по текущему предложению. Согласие всех завершает обсуждение. "
-      "Отказ возвращает ход к спору, пока не будет согласия.",
+    { "group_vote", "Vote in group",
+      "A vote on the current proposal. Everyone approving ends the discussion. "
+      "A rejection returns the floor to the debate until there is agreement.",
       false },
-    { "ask_user", "Вопрос пользователю",
-      "Задаёт пользователю один вопрос и ждёт ответ. Несколько неизвестных перечисляются "
-      "в этом же вопросе. Пустой ответ или отмена значит, что деталь всё ещё неизвестна: "
-      "эту часть не заполняют догадкой.",
+    { "ask_user", "Ask the user",
+      "Asks the user one question and waits for the answer. Several unknowns are listed "
+      "in that same question. An empty answer or a cancel means the detail is still unknown: "
+      "that part is not filled in with a guess.",
       false },
-    { "read_settings", "Чтение настроек",
-      "Читает настройки программы или проекта: лимиты воркеров, флаги контроля действий, "
-      "всегда разрешённые команды, профили моделей, пресеты и серверы MCP. "
-      "Ключ API не показывается, только факт, что он задан. "
-      "Серверы MCP (их могут назвать NCP) — это серверы инструментов программы, не профили моделей. "
-      "Каждое чтение подтверждает пользователь.",
+    { "read_settings", "Read settings",
+      "Reads the program or project settings: worker limits, action control flags, "
+      "always allowed commands, model profiles, presets and MCP servers. "
+      "The API key is not shown, only the fact that it is set. "
+      "MCP servers (a user may write NCP) are program tool servers, not model profiles. "
+      "Every read is confirmed by the user.",
       false },
-    { "edit_settings", "Правка настроек",
-      "Меняет настройки программы или проекта, если профиль или параметр не подходит задаче. "
-      "Сначала настройки читаются. Пользователь видит каждое поле как старое значение и новое "
-      "и подтверждает запись. Ключ API прочитать и записать нельзя. "
-      "Серверы MCP правятся только в настройках программы: их не выдумывают и порты не сканируют.",
+    { "edit_settings", "Edit settings",
+      "Changes the program or project settings when a profile or a setting does not fit the task. "
+      "The settings are read first. The user sees every field as an old value and a new value "
+      "and confirms the write. The API key cannot be read or written. "
+      "MCP servers are edited only in the program settings: they are not invented and ports are not scanned.",
       false },
-    { "propose_decision", "Предложение решения",
-      "Записывает структурированное решение: какие варианты рассмотрены, какой выбран, "
-      "почему и с какой уверенностью. Результат сохраняется в проекте. "
-      "Вызов есть только у воркера класса Decisions; галочка на обычном текстовом воркере его не добавляет.",
+    { "propose_decision", "Propose decision",
+      "Records a structured decision: which options were considered, which one was chosen, "
+      "why and with what confidence. The result is saved in the project. "
+      "The call exists only for a worker of the Decisions class; a checkbox on an ordinary text worker does not add it.",
       true }
 };
 

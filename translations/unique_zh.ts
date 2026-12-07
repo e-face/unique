@@ -4891,4 +4891,295 @@ Continue working or finish the task?</source>
             <translation>浅色主题</translation>
         </message>
     </context>
+    <context>
+        <name>ToolCatalog</name>
+        <message>
+            <source>Read file</source>
+            <translation>读取文件</translation>
+        </message>
+        <message>
+            <source>Reads project text files. One call can pass several paths. For a long file the first line and the line count are set; the reply hints how to continue reading.</source>
+            <translation>读取项目中的文本文件。一次调用可以传入多个路径。长文件需设置起始行和行数；回复会提示如何继续读取。</translation>
+        </message>
+        <message>
+            <source>List directory</source>
+            <translation>目录列表</translation>
+        </message>
+        <message>
+            <source>Shows the files and folders of one project directory, without entering subfolders. An empty path or a dot means the project root.</source>
+            <translation>显示项目某一个目录中的文件和文件夹，不进入子目录。空路径或点表示项目根目录。</translation>
+        </message>
+        <message>
+            <source>Search in project</source>
+            <translation>项目内搜索</translation>
+        </message>
+        <message>
+            <source>Searches an exact substring across project files. You can set a folder, a name mask (for example *.cpp;*.h) and up to eight patterns at once. Returns up to 200 hits with several lines around. Skips PDF.</source>
+            <translation>在项目文件中搜索精确子串。可以指定文件夹、文件名掩码（例如 *.cpp;*.h）以及一次最多八个字符串。返回最多 200 个匹配及前后若干行。不扫描 PDF。</translation>
+        </message>
+        <message>
+            <source>Search in files</source>
+            <translation>文件内搜索</translation>
+        </message>
+        <message>
+            <source>Searches explicitly named files (no more than 32) for an exact substring or a regular expression. The expression is applied to each line separately. Up to 200 hits.</source>
+            <translation>在明确指定的文件（不超过 32 个）中搜索精确子串或正则表达式。表达式逐行应用。最多 200 个匹配。</translation>
+        </message>
+        <message>
+            <source>Create file</source>
+            <translation>创建文件</translation>
+        </message>
+        <message>
+            <source>Creates new text files in the project. One call can pass several path-and-content pairs. A path outside the project needs confirmation. Scratch files go to ___project___/tmp.</source>
+            <translation>在项目中创建新的文本文件。一次调用可以传入多组路径和内容。项目之外的路径需要确认。草稿文件放在 ___project___/tmp。</translation>
+        </message>
+        <message>
+            <source>Write file</source>
+            <translation>写入文件</translation>
+        </message>
+        <message>
+            <source>Writes or fully overwrites project text files. Several files in one call. A path outside the project needs confirmation.</source>
+            <translation>写入或完全重写项目的文本文件。一次调用可处理多个文件。项目之外的路径需要确认。</translation>
+        </message>
+        <message>
+            <source>Replace in file</source>
+            <translation>文件内替换</translation>
+        </message>
+        <message>
+            <source>Replaces an exact fragment in one project file. If the fragment occurs more than once, the file is not changed until replacing all occurrences is enabled. Empty new text deletes the fragment. If the fragment is missing, the file stays as it was.</source>
+            <translation>替换项目某个文件中的精确片段。若该片段出现多次，在未开启替换全部出现时文件不会改动。新的内容为空则删除该片段。若没有该片段，文件保持原样。</translation>
+        </message>
+        <message>
+            <source>Delete file</source>
+            <translation>删除文件</translation>
+        </message>
+        <message>
+            <source>Deletes a file. Does not delete a directory. A path outside the project needs confirmation.</source>
+            <translation>删除文件。不删除目录。项目之外的路径需要确认。</translation>
+        </message>
+        <message>
+            <source>Rename file</source>
+            <translation>重命名文件</translation>
+        </message>
+        <message>
+            <source>Renames or moves a file. Does not overwrite an existing file. Does not rename directories.</source>
+            <translation>重命名或移动文件。不覆盖已存在的文件。不重命名目录。</translation>
+        </message>
+        <message>
+            <source>PDF text</source>
+            <translation>PDF 文本</translation>
+        </message>
+        <message>
+            <source>Extracts text from a PDF in the project or from an http(s) address. Decodes Flate and LZW compression. A slice can be taken: from which character and how many. A download by address asks permission the same way as a web search.</source>
+            <translation>从项目中的 PDF 或 http(s) 地址提取文本。支持 Flate 和 LZW 压缩。可以只取片段：从哪个字符开始、取多少。按地址下载与网络搜索一样需要用户许可。</translation>
+        </message>
+        <message>
+            <source>PDF page image</source>
+            <translation>PDF 页面图片</translation>
+        </message>
+        <message>
+            <source>Renders PDF pages to PNG at 36 to 300 dots per inch. Pages are set by number, by range 1-3 or by list 1,4; at most 12 at a time. The files go to the given folder or to ___project___/tmp, and they can be shown in chat as a picture.</source>
+            <translation>将 PDF 页面渲染为 PNG，分辨率为每英寸 36 到 300 点。页面可用编号、1-3 这样的范围或 1,4 这样的列表指定；单次最多 12 页。文件保存到指定文件夹或 ___project___/tmp，并可在聊天中以图片形式显示。</translation>
+        </message>
+        <message>
+            <source>Command</source>
+            <translation>命令</translation>
+        </message>
+        <message>
+            <source>Runs shell commands. Several independent commands can be passed in one call. The user confirms a program and paths outside the project. If the program waits for an input line, the last lines are shown to the user and the answer is written to its stdin. For window programs and servers the background mode is used.</source>
+            <translation>运行 shell 命令。一次调用可以传入多条相互独立的命令。程序以及项目之外的路径由用户确认。若程序等待输入一行，最后几行会显示给用户，用户的回答写入其标准输入。窗口程序和服务器以后台模式启动。</translation>
+        </message>
+        <message>
+            <source>Ask permission</source>
+            <translation>请求许可</translation>
+        </message>
+        <message>
+            <source>Asks the user for permission before an action: a web search when the tool does not run it itself, and also deletion, renaming, overwriting and other destructive file changes. The answer is approved or rejected. The Always option remembers the program.</source>
+            <translation>在执行动作前询问用户许可：由非工具本身执行的网络搜索，以及删除、重命名、覆盖文件和其他危险的文件改动。回答为已允许或已拒绝。“总是”选项会记住该程序。</translation>
+        </message>
+        <message>
+            <source>Web search</source>
+            <translation>网络搜索</translation>
+        </message>
+        <message>
+            <source>Searches the internet and returns titles, addresses and short snippets. A snippet without a number, date or fact does not replace the page: the page is read in a separate call. The engine is set by the call: DuckDuckGo, Bing, Google or Yandex. Results from 1 to 30. The first call is confirmed by the user. If the result list was not parsed, that does not mean the web is empty.</source>
+            <translation>搜索互联网并返回标题、地址和简短摘要。没有数字、日期或事实的摘要不能代替网页：网页需另一次调用读取。搜索引擎由调用指定：DuckDuckGo、Bing、Google 或 Yandex。结果数量 1 到 30。首次调用由用户确认。结果未被解析并不代表网上没有内容。</translation>
+        </message>
+        <message>
+            <source>Read page text</source>
+            <translation>网页文本</translation>
+        </message>
+        <message>
+            <source>Reads http(s) pages as text. One address goes to url, up to 30 addresses go to urls in one call. The addresses come from search results, not the search result page itself. The first call is confirmed by the user, and the Always option then covers the search, this reading and PDF downloads. You can set from which character each page is read and how much. The batch shares the total text volume, so with many addresses each page is shorter. A title and a short excerpt are not a fact.</source>
+            <translation>以文本方式读取 http(s) 页面。一个地址传给 url，最多 30 个地址放在 urls 中一次调用传入。地址取自搜索结果的链接，而不是搜索结果页本身。首次调用由用户确认，“总是”选项随后覆盖搜索、本次读取和 PDF 下载。可以为每个页面指定从哪个字符开始读取以及读取多少。一次批量请求共享总文本量，因此地址越多每页越短。标题和简短摘录不是事实。</translation>
+        </message>
+        <message>
+            <source>Work plan</source>
+            <translation>工作计划</translation>
+        </message>
+        <message>
+            <source>Records the plan of the current task, then the plan is carried out. For each part it is stated whether to do it itself, hand it to a child worker or make a repeating step a tool. If this call is not in the specialization, the plan step is skipped.</source>
+            <translation>记录当前任务的计划，随后执行该计划。对每个部分需说明：自己做、交给子工作者，还是把重复的步骤做成工具。若该调用不在专长范围内，计划中的这一步会被跳过。</translation>
+        </message>
+        <message>
+            <source>Delegate task</source>
+            <translation>委派任务</translation>
+        </message>
+        <message>
+            <source>Creates a child worker for a part that is cheaper as its own chat: a large independent piece, a lack of context, another modality (image, speech, audio, video) or an independent check when the user asked for it. A short lookup stays here. An already finished child can be called again.</source>
+            <translation>为更适合单独对话的部分创建子工作者：大的独立片段、上下文不足、其他模态（图片、语音、音频、视频），或用户要求的独立检查。简短的查找留在这里。已完成的子工作者可以再次调用。</translation>
+        </message>
+        <message>
+            <source>Child workers</source>
+            <translation>子工作者列表</translation>
+        </message>
+        <message>
+            <source>A list of direct child workers: identifier, type, state and task. The identifier is needed to continue the same worker, including one that has already finished.</source>
+            <translation>直接子工作者列表：标识、类型、状态和任务。标识用于继续同一个工作者，包括已经完成工作的那一个。</translation>
+        </message>
+        <message>
+            <source>Child result</source>
+            <translation>子工作者结果</translation>
+        </message>
+        <message>
+            <source>The full report of one direct child worker. A short report also arrives by itself but may be clipped; this call reads it in full.</source>
+            <translation>某个直接子工作者的完整报告。简短报告也会自动送达，但可能被截断；该调用可完整读取。</translation>
+        </message>
+        <message>
+            <source>Dismiss child worker</source>
+            <translation>关闭子工作者</translation>
+        </message>
+        <message>
+            <source>Removes a finished or temporary direct child worker together with its descendants. A worker with a still running assignment is not dismissed.</source>
+            <translation>移除已完成或临时的直接子工作者及其后代。仍在执行任务的工作者不会被关闭。</translation>
+        </message>
+        <message>
+            <source>Create tool</source>
+            <translation>创建工具</translation>
+        </message>
+        <message>
+            <source>Creates a shared tool for a narrow job that will repeat: fetch, parse, build, lint, convert, batch edit. A one-off step is not made a tool. A created tool can be deleted with the delete_tool function.</source>
+            <translation>为会重复的专门工作创建共享工具：下载、解析、构建、检查、转换、批量修改。一次性的步骤不这样做。创建的工具可用 delete_tool 函数删除。</translation>
+        </message>
+        <message>
+            <source>Delete tool</source>
+            <translation>删除工具</translation>
+        </message>
+        <message>
+            <source>Deletes a shared tool by tool_id or by its exact name. A busy tool cannot be deleted — its current run must finish first. Deletes tools only, not workers.</source>
+            <translation>按 tool_id 或准确的名称删除共享工具。正在使用的工具无法删除——必须先结束它当前的运行。只删除工具，不删除工作者。</translation>
+        </message>
+        <message>
+            <source>Run tool</source>
+            <translation>运行工具</translation>
+        </message>
+        <message>
+            <source>Runs a shared tool and waits for its report. One worker calls it at a time, the others wait in a queue. A text tool receives the task in plain language. An image, audio, video, speech or embedding tool receives one JSON object with its parameters, not a chat instruction.</source>
+            <translation>运行共享工具并等待其报告。同一时刻只有一个工作者调用它，其余排队等待。文本工具以文字形式接收任务。图片、音频、视频、语音或嵌入工具接收一个包含其参数的 JSON 对象，而不是聊天指令。</translation>
+        </message>
+        <message>
+            <source>Complete task</source>
+            <translation>完成任务</translation>
+        </message>
+        <message>
+            <source>A child worker tells the parent that its part is done. The root worker does not have this call: it answers the user with a chat message. For an independent check the report includes the command, the output and the flag that the project was not changed.</source>
+            <translation>子工作者告知父级它的部分已完成。根工作者没有该调用：它以聊天消息回复用户。独立检查时，报告需包含命令、输出以及项目未被改动的标记。</translation>
+        </message>
+        <message>
+            <source>Finish task with report</source>
+            <translation>完成任务并提交报告</translation>
+        </message>
+        <message>
+            <source>The task counts as finished only with this call, and the report is required: the full report text for the user goes into the report argument. The report is delivered once — by this call; do not repeat it as separate reply text. A call without a report is rejected and the task stays unfinished.</source>
+            <translation>只有通过该调用任务才算完成，并且报告是必需的：给用户的完整报告文本放在 report 参数中。报告只送达一次——通过该调用；不要再以单独的回复文本重复它。没有报告的调用会被拒绝，任务仍为未完成。</translation>
+        </message>
+        <message>
+            <source>Add group member</source>
+            <translation>添加群成员</translation>
+        </message>
+        <message>
+            <source>Adds an interlocutor to the discussion group and creates the group if it does not exist yet. Each member must have its own model profile. Members speak in turn and do not create child workers.</source>
+            <translation>将对话者加入讨论群，若群还不存在则创建它。每个成员必须使用各自的模型配置。成员轮流发言，且不创建子工作者。</translation>
+        </message>
+        <message>
+            <source>Group members</source>
+            <translation>群成员</translation>
+        </message>
+        <message>
+            <source>The list of the members of your group: name, type, role, identifier and state.</source>
+            <translation>自己所在群的成员列表：名称、类型、角色、标识和状态。</translation>
+        </message>
+        <message>
+            <source>Speak in group</source>
+            <translation>群内发言</translation>
+        </message>
+        <message>
+            <source>The narrator answers with facts from the project or from a page opened after a search. A title and a short excerpt do not count as a fact. Do not repeat yourself.</source>
+            <translation>主持人用项目中的事实或搜索结果打开的页面中的事实回答。标题和简短摘录不算事实。不要重复自己。</translation>
+        </message>
+        <message>
+            <source>Await the group</source>
+            <translation>等待群组</translation>
+        </message>
+        <message>
+            <source>A member who does not need to speak or vote right now waits for its turn. This does not stop the others. The narrator and the one who must vote do not park with this call.</source>
+            <translation>当前不需要发言或投票的成员等待自己的回合。这不会阻止其他人。主持人和必须投票的成员不通过该调用挂起。</translation>
+        </message>
+        <message>
+            <source>End turn</source>
+            <translation>结束回合</translation>
+        </message>
+        <message>
+            <source>Passes the floor to the other side. The discussion continues until agreement. After a unanimous vote no new round is opened.</source>
+            <translation>将发言权交给另一方。讨论持续到达成一致。一致投票通过后不会开启新的一轮。</translation>
+        </message>
+        <message>
+            <source>Propose to group</source>
+            <translation>向群组提议</translation>
+        </message>
+        <message>
+            <source>The chief puts the shared answer to a vote when agreement already exists. A rejection continues the discussion. After a unanimous decision no new round is opened.</source>
+            <translation>在已达成一致时，首席将共同结论提交投票。被拒绝则继续讨论。一致通过的决定之后不会开启新的一轮。</translation>
+        </message>
+        <message>
+            <source>Vote in group</source>
+            <translation>群内投票</translation>
+        </message>
+        <message>
+            <source>A vote on the current proposal. Everyone approving ends the discussion. A rejection returns the floor to the debate until there is agreement.</source>
+            <translation>对当前提案投票。全体同意则结束讨论。拒绝则回到争论，直到达成一致。</translation>
+        </message>
+        <message>
+            <source>Ask the user</source>
+            <translation>询问用户</translation>
+        </message>
+        <message>
+            <source>Asks the user one question and waits for the answer. Several unknowns are listed in that same question. An empty answer or a cancel means the detail is still unknown: that part is not filled in with a guess.</source>
+            <translation>向用户提出一个问题并等待回答。多个未知项在同一条问题中列出。空回答或取消表示该细节仍然未知：不要用猜测填补这一部分。</translation>
+        </message>
+        <message>
+            <source>Read settings</source>
+            <translation>读取设置</translation>
+        </message>
+        <message>
+            <source>Reads the program or project settings: worker limits, action control flags, always allowed commands, model profiles, presets and MCP servers. The API key is not shown, only the fact that it is set. MCP servers (a user may write NCP) are program tool servers, not model profiles. Every read is confirmed by the user.</source>
+            <translation>读取程序或项目的设置：工作者限制、操作控制开关、始终允许的命令、模型配置、预设和 MCP 服务器。API 密钥不显示，只显示是否已设置。MCP 服务器（也可能写作 NCP）是程序的工具服务器，不是模型配置。每次读取都由用户确认。</translation>
+        </message>
+        <message>
+            <source>Edit settings</source>
+            <translation>修改设置</translation>
+        </message>
+        <message>
+            <source>Changes the program or project settings when a profile or a setting does not fit the task. The settings are read first. The user sees every field as an old value and a new value and confirms the write. The API key cannot be read or written. MCP servers are edited only in the program settings: they are not invented and ports are not scanned.</source>
+            <translation>当配置或参数不适合任务时，修改程序或项目的设置。先读取设置。用户看到每个字段的旧值和新值并确认写入。API 密钥无法读取和写入。MCP 服务器只能在程序设置中修改：不要臆造它们，也不要扫描端口。</translation>
+        </message>
+        <message>
+            <source>Propose decision</source>
+            <translation>提出决策</translation>
+        </message>
+        <message>
+            <source>Records a structured decision: which options were considered, which one was chosen, why and with what confidence. The result is saved in the project. The call exists only for a worker of the Decisions class; a checkbox on an ordinary text worker does not add it.</source>
+            <translation>记录结构化的决策：考虑了哪些选项、选择了哪一个、原因以及把握程度。结果保存在项目中。只有 Decisions 类的工作者才有该调用；在普通文本工作者上勾选不会添加它。</translation>
+        </message>
+    </context>
 </TS>
