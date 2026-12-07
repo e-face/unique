@@ -4733,4 +4733,162 @@ Continue working or finish the task?</source>
       <translation>© %1 %2。保留所有权利。· %3</translation>
     </message>
   </context>
+    <context>
+        <name>ToolCatalog</name>
+        <message>
+            <source>Чтение файла</source>
+            <translation>读取文件</translation>
+        </message>
+        <message>
+            <source>Список каталога</source>
+            <translation>列出目录</translation>
+        </message>
+        <message>
+            <source>Поиск в проекте</source>
+            <translation>项目内搜索</translation>
+        </message>
+        <message>
+            <source>Поиск в файлах</source>
+            <translation>文件内搜索</translation>
+        </message>
+        <message>
+            <source>Создание файла</source>
+            <translation>创建文件</translation>
+        </message>
+        <message>
+            <source>Запись файла</source>
+            <translation>写入文件</translation>
+        </message>
+        <message>
+            <source>Замена в файле</source>
+            <translation>替换文件内容</translation>
+        </message>
+        <message>
+            <source>Удаление файла</source>
+            <translation>删除文件</translation>
+        </message>
+        <message>
+            <source>Переименование файла</source>
+            <translation>重命名文件</translation>
+        </message>
+        <message>
+            <source>Текст PDF</source>
+            <translation>PDF 文本</translation>
+        </message>
+        <message>
+            <source>Картинка страницы PDF</source>
+            <translation>PDF 页面图片</translation>
+        </message>
+        <message>
+            <source>Команда</source>
+            <translation>运行命令</translation>
+        </message>
+        <message>
+            <source>Запрос разрешения</source>
+            <translation>请求权限</translation>
+        </message>
+        <message>
+            <source>Поиск в сети</source>
+            <translation>网络搜索</translation>
+        </message>
+        <message>
+            <source>Текст страницы</source>
+            <translation>读取网页</translation>
+        </message>
+        <message>
+            <source>План работы</source>
+            <translation>工作计划</translation>
+        </message>
+        <message>
+            <source>Делегирование</source>
+            <translation>委派任务</translation>
+        </message>
+        <message>
+            <source>Дочерние воркеры</source>
+            <translation>子工作器列表</translation>
+        </message>
+        <message>
+            <source>Результат дочернего</source>
+            <translation>子工作器报告</translation>
+        </message>
+        <message>
+            <source>Закрытие дочернего</source>
+            <translation>关闭子工作器</translation>
+        </message>
+        <message>
+            <source>Создать инструмент</source>
+            <translation>创建工具</translation>
+        </message>
+        <message>
+            <source>Удаление инструмента</source>
+            <translation>删除工具</translation>
+        </message>
+        <message>
+            <source>Запуск инструмента</source>
+            <translation>运行工具</translation>
+        </message>
+        <message>
+            <source>Завершение задачи</source>
+            <translation>完成任务</translation>
+        </message>
+        <message>
+            <source>Завершить задачу с отчётом</source>
+            <translation>完成任务并提交报告</translation>
+        </message>
+        <message>
+            <source>Добавить в группу</source>
+            <translation>添加小组成员</translation>
+        </message>
+        <message>
+            <source>Участники группы</source>
+            <translation>小组成员</translation>
+        </message>
+        <message>
+            <source>Реплика в группе</source>
+            <translation>小组发言</translation>
+        </message>
+        <message>
+            <source>Ожидание группы</source>
+            <translation>等待小组</translation>
+        </message>
+        <message>
+            <source>Конец хода</source>
+            <translation>结束回合</translation>
+        </message>
+        <message>
+            <source>Предложение группе</source>
+            <translation>小组提议</translation>
+        </message>
+        <message>
+            <source>Голос в группе</source>
+            <translation>小组投票</translation>
+        </message>
+        <message>
+            <source>Вопрос пользователю</source>
+            <translation>询问用户</translation>
+        </message>
+        <message>
+            <source>Чтение настроек</source>
+            <translation>读取设置</translation>
+        </message>
+        <message>
+            <source>Правка настроек</source>
+            <translation>修改设置</translation>
+        </message>
+        <message>
+            <source>Предложение решения</source>
+            <translation>提出决策</translation>
+        </message>
+    </context>
+    <context>
+        <name>AppLocale</name>
+        <message>
+            <source>Dark</source>
+            <translation>深色主题</translation>
+        </message>
+        <message>
+            <source>Light</source>
+            <translation>浅色主题</translation>
+        </message>
+    </context>
 </TS>

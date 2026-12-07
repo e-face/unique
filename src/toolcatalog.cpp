@@ -4,6 +4,7 @@
 #include "agenttool.h"
 #include "mcphub.h"
 #include "toolplugin.h"
+#include "applocale.h"
 //----------------------------------------------
 #include <QCoreApplication>
 #include <QDir>
@@ -457,8 +458,10 @@ void ToolCatalog::ensureLoaded()
     {
         ToolOffer offer;
         offer.id = QString::fromUtf8(kBuiltins[i].id);
-        offer.title = QString::fromUtf8(kBuiltins[i].title);
-        offer.description = QString::fromUtf8(kBuiltins[i].description);
+        offer.title = QCoreApplication::translate("ToolCatalog", kBuiltins[i].title);
+        offer.description = AppLocale::instance()->toolText(
+            offer.id, QString::fromUtf8("description"), QString(),
+            QCoreApplication::translate("ToolCatalog", kBuiltins[i].description));
         offer.builtin = true;
         offer.decisionsOnly = kBuiltins[i].decisionsOnly;
         _offers.append(offer);

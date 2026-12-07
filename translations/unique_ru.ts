@@ -4733,4 +4733,15 @@ Continue working or finish the task?</source>
       <translation>© %1 %2. Все права защищены. · %3</translation>
     </message>
   </context>
+    <context>
+        <name>AppLocale</name>
+        <message>
+            <source>Dark</source>
+            <translation>Тёмная тема</translation>
+        </message>
+        <message>
+            <source>Light</source>
+            <translation>Светлая тема</translation>
+        </message>
+    </context>
 </TS>
