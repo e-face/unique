@@ -1,4 +1,5 @@
 #include "composerinput.h"
+#include <QCoreApplication>
 #include "commandregistry.h"
 #include "commandsession.h"
 #include <QAction>
@@ -291,7 +292,7 @@ ComposerInput::ComposerInput(QWidget *parent)
     _commandsButton->setObjectName(QString::fromUtf8("composerCommands"));
     _commandsButton->setCursor(Qt::PointingHandCursor);
     _commandsButton->setFixedHeight(32);
-    _commandsButton->setToolTip(QString::fromUtf8("Выполняющиеся команды"));
+    _commandsButton->setToolTip(QCoreApplication::translate("UserInterface", "Running commands"));
     _commandsButton->setIcon(AppIcons::terminal());
     _commandsButton->setIconSize(QSize(20, 20));
     _commandsButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -518,7 +519,7 @@ void ComposerInput::retranslateUi()
         const QString cur = _capsHint->text().trimmed();
         if (cur.isEmpty()
             || cur == QString::fromUtf8("Auto")
-            || cur == QString::fromUtf8("Авто")
+            || cur == QString::fromUtf8("Auto")
             || cur == QString::fromUtf8("自动"))
             _capsHint->setText(tr("Auto"));
     }

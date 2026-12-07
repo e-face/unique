@@ -888,7 +888,7 @@ private:
         const bool maxed = _window->isMaximized() || _window->property("linuxMaximized").toBool();
         _max->setMaximized(maxed);
         _max->setToolTip(QCoreApplication::translate(
-            "MainWindow", maxed ? "Восстановить окно" : "Развернуть окно"));
+            "MainWindow", maxed ? "Restore window" : "Maximize window"));
     }
 
     void updateMaximizeStyle()
@@ -984,7 +984,7 @@ private:
         {
             const bool maxed = _window->property("linuxMaximized").toBool();
             QAction *action = menu.addAction(QCoreApplication::translate(
-                "MainWindow", maxed ? "Восстановить окно" : "Развернуть окно"));
+                "MainWindow", maxed ? "Restore window" : "Maximize window"));
             QObject::connect(action, triggered, this, [this](bool) { toggleMaximized(); });
         }
         menu.addSeparator();

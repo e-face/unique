@@ -1,4 +1,5 @@
 #include "shellwindow.h"
+#include <QCoreApplication>
 //----------------------------------------------
 #include "ptyprocess.h"
 #include "terminalscreen.h"
@@ -17,7 +18,7 @@ ShellWindow::ShellWindow(const QString &workDir, QWidget *parent)
 {
     setAttribute(Qt::WA_DeleteOnClose, true);
     setObjectName(QString::fromUtf8("shellWindow"));
-    setWindowTitle(QString::fromUtf8("Терминал — %1")
+    setWindowTitle(QCoreApplication::translate("UserInterface", "Terminal — %1")
                    .arg(QDir::toNativeSeparators(workDir)));
     resize(900, 520);
 
@@ -110,7 +111,7 @@ void ShellWindow::sltSizeChanged()
 void ShellWindow::sltRunning(bool running)
 {
     if (!running && _screen)
-        _screen->feed(QString::fromUtf8("\r\n[оболочка завершена]\r\n").toUtf8());
+        _screen->feed(QCoreApplication::translate("UserInterface", "\r\n[shell finished]\r\n").toUtf8());
 }
 
 //----------------------------------------------

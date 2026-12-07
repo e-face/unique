@@ -1,4 +1,5 @@
 #include "worker.h"
+#include <QCoreApplication>
 //----------------------------------------------
 #include "agent.h"
 #include "appsettings.h"
@@ -1615,12 +1616,12 @@ void Worker::complete(QString result, bool ok)
     // worker just stops and nobody can tell whether complete_task happened.
     if (!isRoot() && _session && _session->agent())
     {
-        QString title = QString::fromUtf8("родителю");
+        QString title = QCoreApplication::translate("UserInterface", "to parent");
         if (_parentWorker)
         {
             const QString parentTitle = _parentWorker->title().trimmed();
             if (!parentTitle.isEmpty())
-                title = QString::fromUtf8("родителю «%1»").arg(parentTitle);
+                title = QCoreApplication::translate("UserInterface", "to parent «%1»").arg(parentTitle);
         }
         _session->agent()->postNotice(
             tr("Report sent to %1: %2 characters.").arg(title).arg(text.size()));

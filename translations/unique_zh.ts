@@ -5182,4 +5182,23 @@ Continue working or finish the task?</source>
             <translation>记录结构化的决策：考虑了哪些选项、选择了哪一个、原因以及把握程度。结果保存在项目中。只有 Decisions 类的工作者才有该调用；在普通文本工作者上勾选不会添加它。</translation>
         </message>
     </context>
+    <context>
+        <name>UserInterface</name>
+        <message>
+            <source>Running commands</source>
+            <translation>正在执行的命令</translation>
+        </message>
+        <message>
+            <source>Terminal — %1</source>
+            <translation>终端 — %1</translation>
+        </message>
+        <message>
+            <source>to parent</source>
+            <translation>发给父级</translation>
+        </message>
+        <message>
+            <source>to parent «%1»</source>
+            <translation>发给父级「%1」</translation>
+        </message>
+    </context>
 </TS>

@@ -5035,4 +5035,23 @@ Continue working or finish the task?</source>
             <translation>Записывает структурированное решение: какие варианты рассмотрены, какой выбран, почему и с какой уверенностью. Результат сохраняется в проекте. Вызов есть только у воркера класса Decisions; галочка на обычном текстовом воркере его не добавляет.</translation>
         </message>
     </context>
+    <context>
+        <name>UserInterface</name>
+        <message>
+            <source>Running commands</source>
+            <translation>Выполняющиеся команды</translation>
+        </message>
+        <message>
+            <source>Terminal — %1</source>
+            <translation>Терминал — %1</translation>
+        </message>
+        <message>
+            <source>to parent</source>
+            <translation>родителю</translation>
+        </message>
+        <message>
+            <source>to parent «%1»</source>
+            <translation>родителю «%1»</translation>
+        </message>
+    </context>
 </TS>

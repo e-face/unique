@@ -1,4 +1,5 @@
 #include "terminalwindow.h"
+#include <QCoreApplication>
 //----------------------------------------------
 #include "commandsession.h"
 #include "appsettings.h"
@@ -18,7 +19,7 @@ TerminalWindow::TerminalWindow(CommandSession *session, QWidget *parent)
 {
     setAttribute(Qt::WA_DeleteOnClose, true);
     setObjectName(QString::fromUtf8("terminalWindow"));
-    setWindowTitle(QString::fromUtf8("Терминал — %1").arg(session ? session->label() : QString()));
+    setWindowTitle(QCoreApplication::translate("UserInterface", "Terminal — %1").arg(session ? session->label() : QString()));
     resize(780, 440);
 
     QVBoxLayout *root = new QVBoxLayout(this);
@@ -65,7 +66,7 @@ void TerminalWindow::sltFinished()
     if (!_view)
         return;
     const int code = _session ? _session->exitCode() : -1;
-    _view->appendPlainText(QString::fromUtf8("\n[команда завершена, код %1]").arg(code));
+    _view->appendPlainText(QString::fromUtf8("\n[command finished, code %1]").arg(code));
 }
 
 //----------------------------------------------
@@ -149,6 +150,6 @@ void TerminalWindow::syncFromSession()
     // put it back so a re-shown window does not lose the exit code.
     if (_session->startedOk() && !_session->isRunning()
         && !_view->toPlainText().contains(QString::fromUtf8("[команда завершена")))
-        _view->appendPlainText(QString::fromUtf8("\n[команда завершена, код %1]")
+        _view->appendPlainText(QString::fromUtf8("\n[command finished, code %1]")
                                    .arg(_session->exitCode()));
 }
