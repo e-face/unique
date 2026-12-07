@@ -56,8 +56,8 @@
       <location filename="../src/agent.cpp" line="1395" />
       <source>The dialog with the model was interrupted: %1.
 Continue working or finish the task?</source>
-      <translation>
-      </translation>
+      <translation>与模型的对话已中断：%1。
+继续工作还是结束任务？</translation>
     </message>
     <message>
       <location filename="../src/agent.cpp" line="1474" />
@@ -584,22 +584,22 @@ Continue working or finish the task?</source>
       <location filename="../src/conversationwidget.cpp" line="1415" />
       <source>Allow this action?
 %1</source>
-      <translation>
-      </translation>
+      <translation>允许此操作？
+%1</translation>
     </message>
     <message>
       <location filename="../src/conversationwidget.cpp" line="1451" />
       <source>The command is waiting for console input:
 %1</source>
-      <translation>
-      </translation>
+      <translation>命令正在等待控制台输入：
+%1</translation>
     </message>
     <message>
       <location filename="../src/conversationwidget.cpp" line="1475" />
       <source>Clarification:
 %1</source>
-      <translation>
-      </translation>
+      <translation>补充说明：
+%1</translation>
     </message>
     <message>
       <location filename="../src/conversationwidget.cpp" line="1479" />
@@ -620,8 +620,8 @@ Continue working or finish the task?</source>
       <location filename="../src/conversationwidget.cpp" line="1500" />
       <source>Work was interrupted. You can continue or finish this worker.
 %1</source>
-      <translation>
-      </translation>
+      <translation>工作已中断。可以继续或结束此工作器。
+%1</translation>
     </message>
     <message>
       <location filename="../src/conversationwidget.cpp" line="1503" />
@@ -640,8 +640,8 @@ Continue working or finish the task?</source>
       <location filename="../src/conversationwidget.cpp" line="1525" />
       <source>Function call budget exhausted (%1).
 Reset the limits and continue or finish?</source>
-      <translation>
-      </translation>
+      <translation>函数调用预算已用尽（%1）。
+要重置限制并继续，还是结束？</translation>
     </message>
     <message>
       <location filename="../src/conversationwidget.cpp" line="1529" />
@@ -979,8 +979,11 @@ Chats, workers, session log, knowledge base, token statistics, and project setti
 will be deleted (presets and permissions will be taken again
 from the program settings). The working folder sources and
 API keys will not change.</source>
-      <translation>
-      </translation>
+      <translation>将项目清除到刚创建的状态？
+___project___ 中的聊天、工作器、会话日志、知识库、token 统计和项目设置
+将被删除（预设和权限将重新取自
+程序设置）。工作文件夹的源码和
+API 密钥不会改变。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="910" />
@@ -1006,8 +1009,8 @@ API keys will not change.</source>
       <location filename="../src/mainwindow.cpp" line="978" />
       <source>Could not remove the ___project___ folder.
 Close programs that are holding the project files and try again.</source>
-      <translation>
-      </translation>
+      <translation>无法删除 ___project___ 文件夹。
+请关闭占用项目文件的程序后重试。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="981" />
@@ -1065,8 +1068,9 @@ Close programs that are holding the project files and try again.</source>
       <source>The project is no longer available:
 %1
 The folder was deleted or has no ___project___.</source>
-      <translation>
-      </translation>
+      <translation>项目已不可用：
+%1
+文件夹已删除或其中没有 ___project___。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1279" />
@@ -1130,8 +1134,8 @@ The folder was deleted or has no ___project___.</source>
       <location filename="../src/mainwindow.cpp" line="1422" />
       <source>This folder already has a project (___project___).
 Delete it and start over? Chats and project settings will be lost.</source>
-      <translation>
-      </translation>
+      <translation>此文件夹中已有一个项目（___project___）。
+删除它并重新开始？聊天和项目设置将丢失。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1424" />
@@ -1150,8 +1154,8 @@ Delete it and start over? Chats and project settings will be lost.</source>
       <location filename="../src/mainwindow.cpp" line="1512" />
       <source>Failed to remove the ___project___ folder.
 Close programs that hold the project files, then try again.</source>
-      <translation>
-      </translation>
+      <translation>无法删除 ___project___ 文件夹。
+请关闭占用项目文件的程序后重试。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1675" />
@@ -1190,8 +1194,8 @@ Close programs that hold the project files, then try again.</source>
       <location filename="../src/mainwindow.cpp" line="1806" />
       <source>Reset the token, request, and work-time counters of this project?
 The overall app statistics will not change.</source>
-      <translation>
-      </translation>
+      <translation>重置此项目的 token、请求和工作时间计数？
+程序的整体统计不会改变。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1808" />
@@ -1203,8 +1207,8 @@ The overall app statistics will not change.</source>
       <location filename="../src/mainwindow.cpp" line="1819" />
       <source>Reset the overall statistics across all projects, including work time?
 The counters of the open project will not change.</source>
-      <translation>
-      </translation>
+      <translation>重置所有项目的整体统计（包括工作时间）？
+当前打开项目的计数不会改变。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1838" />
@@ -1342,7 +1346,8 @@ The counters of the open project will not change.</source>
 
 The tool is currently busy or has a queue: waiting workers will be rejected.</source>
       <translation>
-      </translation>
+
+工具当前忙或队列未空：等待中的工作器将被拒绝。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2528" />
@@ -1364,8 +1369,8 @@ The tool is currently busy or has a queue: waiting workers will be rejected.</so
       <location filename="../src/mainwindow.cpp" line="2549" />
       <source>Remove worker "%1" from the graph?
 Child workers will be removed and the chat will close.</source>
-      <translation>
-      </translation>
+      <translation>从图中移除工作器 “%1”？
+子工作器将被移除，聊天将关闭。</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="2552" />
@@ -1957,8 +1962,11 @@ Child workers will be removed and the chat will close.</source>
 %1
 
 Delete these presets from the project settings?</source>
-      <translation>
-      </translation>
+      <translation>项目设置中的工作器预设引用了程序设置中不存在的模型配置：
+
+%1
+
+要从项目设置中删除这些预设吗？</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6351" />
@@ -1984,8 +1992,8 @@ Delete these presets from the project settings?</source>
       <location filename="../src/mainwindow.cpp" line="6886" />
       <source>Model: %1
 Inputs: %2</source>
-      <translation>
-      </translation>
+      <translation>模型：%1
+输入：%2</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6888" />
@@ -2012,7 +2020,7 @@ Inputs: %2</source>
       <source>
 References: %1</source>
       <translation>
-      </translation>
+参考：%1</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="6916" />
@@ -2458,31 +2466,32 @@ References: %1</source>
       <location filename="../src/projectfiletools.cpp" line="1232" />
       <source>Create file outside the project:
 %1</source>
-      <translation>
-      </translation>
+      <translation>在项目外创建文件：
+%1</translation>
     </message>
     <message>
       <location filename="../src/projectfiletools.cpp" line="457" />
       <location filename="../src/projectfiletools.cpp" line="637" />
       <source>Modify file outside the project:
 %1</source>
-      <translation>
-      </translation>
+      <translation>在项目外修改文件：
+%1</translation>
     </message>
     <message>
       <location filename="../src/projectfiletools.cpp" line="1109" />
       <source>Delete file outside the project:
 %1</source>
-      <translation>
-      </translation>
+      <translation>在项目外删除文件：
+%1</translation>
     </message>
     <message>
       <location filename="../src/projectfiletools.cpp" line="1228" />
       <source>Rename or move outside the project:
 %1
 → %2</source>
-      <translation>
-      </translation>
+      <translation>在项目外重命名或移动：
+%1
+→ %2</translation>
     </message>
     <message>
       <location filename="../src/settingstools.cpp" line="70" />
@@ -2530,7 +2539,7 @@ References: %1</source>
       <source>
 Why: %1</source>
       <translation>
-      </translation>
+原因：%1</translation>
     </message>
     <message>
       <location filename="../src/settingstools.cpp" line="462" />
@@ -3456,8 +3465,9 @@ Why: %1</source>
       <source>Delete selected workers (%1)?
 
 %2</source>
-      <translation>
-      </translation>
+      <translation>删除选中的工作器（%1）？
+
+%2</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1290" />
@@ -3522,22 +3532,24 @@ Why: %1</source>
 Class: %2
 URL: %3
 Model: %4</source>
-      <translation>
-      </translation>
+      <translation>提供方：%1
+类别：%2
+URL：%3
+模型：%4</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1450" />
       <source>
 Balance: %1</source>
       <translation>
-      </translation>
+余额：%1</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1452" />
       <source>
 Purpose: %1</source>
       <translation>
-      </translation>
+用途：%1</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1467" />
@@ -3558,8 +3570,9 @@ Purpose: %1</source>
       <source>Delete selected profiles (%1)?
 
 %2</source>
-      <translation>
-      </translation>
+      <translation>删除选中的配置（%1）？
+
+%2</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1544" />
@@ -3567,7 +3580,8 @@ Purpose: %1</source>
 
 This also deletes worker presets that reference these profiles, and live workers of the current project with these models.</source>
       <translation>
-      </translation>
+
+这也会删除引用这些配置的工作器预设，以及当前项目中使用这些模型的运行中工作器。</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1550" />
@@ -3575,7 +3589,8 @@ This also deletes worker presets that reference these profiles, and live workers
 
 Live workers: %1.</source>
       <translation>
-      </translation>
+
+运行中的工作器：%1。</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1553" />
@@ -3583,7 +3598,8 @@ Live workers: %1.</source>
 
 The last profile cannot be deleted.</source>
       <translation>
-      </translation>
+
+最后一个配置无法删除。</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1555" />
@@ -3838,8 +3854,8 @@ The last profile cannot be deleted.</source>
       <location filename="../src/settingspage.cpp" line="2193" />
       <source>A JSON object of the form {"key": value} is required.
 %1</source>
-      <translation>
-      </translation>
+      <translation>需要形如 {"key": value} 的 JSON 对象。
+%1</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="2239" />
@@ -4457,8 +4473,9 @@ The last profile cannot be deleted.</source>
       <source>Subtree budget exhausted.
 Tool batches: %1 / %2. Time: ≈%3 / %4 min.
 Reset the limits (+%5 batches, +%6 min) and continue creating children?</source>
-      <translation>
-      </translation>
+      <translation>子树预算已用尽。
+工具批次：%1 / %2。时间：≈%3 / %4 分钟。
+要重置限制（+%5 批次，+%6 分钟）并继续创建子级吗？</translation>
     </message>
     <message>
       <location filename="../src/worker.cpp" line="1384" />
@@ -4479,8 +4496,8 @@ Reset the limits (+%5 batches, +%6 min) and continue creating children?</source>
       <location filename="../src/worker.cpp" line="2712" />
       <source>The child worker ended its turn and did not send a report to the parent (complete_task was not called).
 Continue working or finish the task?</source>
-      <translation>
-      </translation>
+      <translation>子工作器结束了回合且未向父级发送报告（未调用 complete_task）。
+继续工作还是结束任务？</translation>
     </message>
     <message>
       <location filename="../src/worker.cpp" line="2726" />
@@ -4674,6 +4691,41 @@ Continue working or finish the task?</source>
       <location filename="../src/workermanager.cpp" line="1732" />
       <source>Group</source>
       <translation>群组</translation>
+    </message>
+  </context>
+  <context>
+    <name>AboutDialog</name>
+    <message>
+      <source>About</source>
+      <translation>关于</translation>
+    </message>
+    <message>
+      <source>Version %1</source>
+      <translation>版本 %1</translation>
+    </message>
+    <message>
+      <source>Built: %1</source>
+      <translation>构建时间：%1</translation>
+    </message>
+    <message>
+      <source>Check for updates</source>
+      <translation>检查更新</translation>
+    </message>
+    <message>
+      <source>Copy version info</source>
+      <translation>复制版本信息</translation>
+    </message>
+    <message>
+      <source>Copied</source>
+      <translation>已复制</translation>
+    </message>
+    <message>
+      <source>Checking for updates…</source>
+      <translation>正在检查更新…</translation>
+    </message>
+    <message>
+      <source>© %1 %2. All rights reserved. · %3</source>
+      <translation>© %1 %2。保留所有权利。· %3</translation>
     </message>
   </context>
 </TS>
