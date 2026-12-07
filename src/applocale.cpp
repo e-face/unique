@@ -14,52 +14,10 @@ static const char *kKnownLanguages[] = { "en", "ru", "zh" };
 
 //----------------------------------------------
 
-void IniSourceTranslator::setMap(const QHash<QString, QString> &map)
-{
-    _map = map;
-}
-
-//----------------------------------------------
-
-bool IniSourceTranslator::isEmpty() const
-{
-    // Without false, Qt treats the translator as empty and never calls translate().
-    return _map.isEmpty();
-}
-
-//----------------------------------------------
-
-QString IniSourceTranslator::translate(const char *context, const char *sourceText,
-                                         const char *disambiguation, int n) const
-{
-    Q_UNUSED(disambiguation);
-    Q_UNUSED(n);
-    if (!sourceText)
-        return QString();
-    const QString source = QString::fromUtf8(sourceText);
-    // "Context<TAB>source" overrides the plain source for that context.
-    // One source is both the team-tab title and the shell-command tool name.
-    if (context && context[0])
-    {
-        const QString scoped = QString::fromUtf8(context)
-                               + QLatin1Char('\t')
-                               + source;
-        const QHash<QString, QString>::const_iterator scopedIt = _map.constFind(scoped);
-        if (scopedIt != _map.constEnd() && !scopedIt.value().isEmpty())
-            return scopedIt.value();
-    }
-    const QHash<QString, QString>::const_iterator it = _map.constFind(source);
-    if (it != _map.constEnd() && !it.value().isEmpty())
-        return it.value();
-    return QString();
-}
-
-//----------------------------------------------
-
 AppLocale::AppLocale(QObject *parent)
     : QObject(parent)
     , _language(QString::fromUtf8("en"))
-    , _legacyInstalled(false)
+    , _qtInstalled(false)
 {
 }
 
@@ -143,54 +101,6 @@ QString AppLocale::languageDisplayName(QString code) const
 
 //----------------------------------------------
 
-void AppLocale::loadGuiIni(const QString &dir, QHash<QString, QString> *target)
-{
-    QHash<QString, QString> &out = target ? *target : _gui;
-    out.clear();
-    const QString path = dir + QString::fromUtf8("/gui.ini");
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return;
-    // Not QSettings: it splits dots in keys (settings.hint.presets) into groups,
-    // and L() starts returning the key itself instead of the text.
-    QTextStream stream(&file);
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    stream.setCodec("UTF-8");
-#endif
-    bool inGui = false;
-    while (!stream.atEnd())
-    {
-        QString line = stream.readLine();
-        if (!line.isEmpty() && line.at(0) == QChar(0xFEFF))
-            line.remove(0, 1);
-        const QString trimmed = line.trimmed();
-        if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char(';'))
-            || trimmed.startsWith(QLatin1Char('#')))
-            continue;
-        if (trimmed.startsWith(QLatin1Char('[')) && trimmed.endsWith(QLatin1Char(']')))
-        {
-            inGui = (trimmed == QString::fromUtf8("[gui]"));
-            continue;
-        }
-        if (!inGui)
-            continue;
-        const int eq = line.indexOf(QLatin1Char('='));
-        if (eq <= 0)
-            continue;
-        const QString key = line.left(eq).trimmed();
-        QString value = line.mid(eq + 1);
-        if (value.endsWith(QLatin1Char('\r')))
-            value.chop(1);
-        if ((value.startsWith(QLatin1Char('"')) && value.endsWith(QLatin1Char('"')))
-            || (value.startsWith(QLatin1Char('\'')) && value.endsWith(QLatin1Char('\''))))
-            value = value.mid(1, value.size() - 2);
-        if (!key.isEmpty())
-            out.insert(key, value);
-    }
-}
-
-//----------------------------------------------
-
 void AppLocale::loadModelFiles(const QString &dir, QHash<QString, QString> *target)
 {
     if (!target)
@@ -229,70 +139,27 @@ QString AppLocale::sourceText(const QString &source) const
 
 //----------------------------------------------
 
-void AppLocale::loadLegacyTranslator(const QString &dir)
-{
-    QHash<QString, QString> map;
-    const QString path = dir + QString::fromUtf8("/gui_by_source.ini");
-    if (!QFileInfo::exists(path))
-    {
-        _legacyTranslator.setMap(map);
-        return;
-    }
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-    {
-        _legacyTranslator.setMap(map);
-        return;
-    }
-    QTextStream stream(&file);
-    stream.setCodec("UTF-8");
-    while (!stream.atEnd())
-    {
-        QString line = stream.readLine();
-        if (line.endsWith(QLatin1Char('\r')))
-            line.chop(1);
-        const QString trimmed = line.trimmed();
-        if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char('#'))
-            || trimmed.startsWith(QLatin1Char(';')))
-            continue;
-        const int sep = line.indexOf(QLatin1Char('|'));
-        if (sep <= 0)
-            continue;
-        QString source = line.left(sep);
-        QString translation = line.mid(sep + 1);
-        // In the file, a newline is the two characters backslash-n, and a backslash is doubled.
-        source.replace(QString::fromUtf8("\\\\"), QString::fromUtf8("\x01"));
-        translation.replace(QString::fromUtf8("\\\\"), QString::fromUtf8("\x01"));
-        source.replace(QString::fromUtf8("\\n"), QString::fromUtf8("\n"));
-        translation.replace(QString::fromUtf8("\\n"), QString::fromUtf8("\n"));
-        source.replace(QString::fromUtf8("\x01"), QString::fromUtf8("\\"));
-        translation.replace(QString::fromUtf8("\x01"), QString::fromUtf8("\\"));
-        // Spaces at the edges are part of the tr() key.
-        if (!source.isEmpty() && !translation.isEmpty())
-            map.insert(source, translation);
-    }
-    _legacyTranslator.setMap(map);
-}
-
-//----------------------------------------------
-
-void AppLocale::installLegacyTranslator()
+void AppLocale::loadQtTranslator(const QString &dir)
 {
     QCoreApplication *app = QCoreApplication::instance();
     if (!app)
         return;
-    if (_legacyInstalled)
+    if (_qtInstalled)
     {
-        app->removeTranslator(&_legacyTranslator);
-        _legacyInstalled = false;
+        app->removeTranslator(&_qtTranslator);
+        _qtInstalled = false;
     }
-    // The compiled source strings are English, so every language, Russian
-    // included, needs the translator installed.
-    app->installTranslator(&_legacyTranslator);
-    _legacyInstalled = true;
-    // Do not broadcast LanguageChange to every widget: chat bubbles are widgets
-    // too, and a full walk recalculates the whole feed. Texts are
-    // updated by retranslateUi on the languageChanged signal.
+    // English is the source language: its literals need no .qm file.
+    if (normalizeLanguageCode(_language) == QString::fromUtf8("en"))
+        return;
+    const QString path = dir + QString::fromUtf8("/unique.qm");
+    if (!QFileInfo::exists(path))
+        return;
+    if (_qtTranslator.load(path))
+    {
+        app->installTranslator(&_qtTranslator);
+        _qtInstalled = true;
+    }
 }
 
 //----------------------------------------------
@@ -300,18 +167,12 @@ void AppLocale::installLegacyTranslator()
 void AppLocale::reload()
 {
     const QString dir = langDir(_language);
-    loadGuiIni(dir);
-    if (normalizeLanguageCode(_language) != QString::fromUtf8("en"))
-        loadGuiIni(stringsRoot() + QString::fromUtf8("/en"), &_guiFallback);
-    else
-        _guiFallback.clear();
     // The hidden model layer is always English: it is instruction text for the
     // model, and English costs about half the tokens of Russian. The answer
     // language stays the user's, so nothing user-visible changes.
     loadModelFiles(stringsRoot() + QString::fromUtf8("/en"), &_model);
     _modelFallback.clear();
-    loadLegacyTranslator(dir);
-    installLegacyTranslator();
+    loadQtTranslator(dir);
 }
 
 //----------------------------------------------
@@ -329,21 +190,6 @@ bool AppLocale::setLanguage(QString code)
     if (changed)
         emit languageChanged(code);
     return true;
-}
-
-//----------------------------------------------
-
-QString AppLocale::text(const QString &key, const QString &fallback) const
-{
-    const QHash<QString, QString>::const_iterator it = _gui.constFind(key);
-    if (it != _gui.constEnd() && !it.value().isEmpty())
-        return it.value();
-    const QHash<QString, QString>::const_iterator reserve = _guiFallback.constFind(key);
-    if (reserve != _guiFallback.constEnd() && !reserve.value().isEmpty())
-        return reserve.value();
-    if (!fallback.isEmpty())
-        return fallback;
-    return key;
 }
 
 //----------------------------------------------

@@ -23,7 +23,11 @@
 
 static QString aboutText(const char *key, const char *fallback)
 {
-    return AppLocale::instance()->text(QString::fromUtf8(key), QString::fromUtf8(fallback));}
+    Q_UNUSED(key);
+    // gui.ini is gone: the compiled literal is the source text and the installed
+    // .qm translation is applied here.
+    return QCoreApplication::translate("AboutDialog", fallback);
+}
 
 //----------------------------------------------
 
