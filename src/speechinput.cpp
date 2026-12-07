@@ -297,7 +297,7 @@ protected:
         if (!ensureVoskLoaded())
         {
             QMetaObject::invokeMethod(_owner, "sltEngineFailed", Qt::QueuedConnection,
-                                      Q_ARG(QString, L("composer.micNoLibrary")));
+                                      Q_ARG(QString, tr("Распознавание речи недоступно: нет локальной библиотеки Vosk.")));
             QMetaObject::invokeMethod(_owner, "sltEngineEnded", Qt::QueuedConnection);
             return;
         }
@@ -387,7 +387,7 @@ private:
     {
         if (!modelReady(language))
         {
-            return L("composer.micNoModel")
+            return tr("Нет модели распознавания для языка %1. Положите её в %2.")
                    .arg(language, QDir::toNativeSeparators(modelDir(language)));
         }
         if (_modelLang != language)
@@ -400,13 +400,13 @@ private:
         }
         if (!_model)
         {
-            return L("composer.micNoModel")
+            return tr("Нет модели распознавания для языка %1. Положите её в %2.")
                    .arg(language, QDir::toNativeSeparators(modelDir(language)));
         }
 
         VoskRecognizer *recognizer = g_vosk.recNew(_model, float(kSampleRate));
         if (!recognizer)
-            return L("composer.micNoLibrary");
+            return tr("Распознавание речи недоступно: нет локальной библиотеки Vosk.");
 
         QString committed;
         QString lastPiece;
@@ -563,7 +563,7 @@ QString SpeechInput::Engine::capture(VoskRecognizer *recognizer, QString *commit
                                      QString *lastPiece)
 {
     if (waveInGetNumDevs() == 0)
-        return L("composer.micNoDevice");
+        return tr("Микрофон не найден.");
 
     WinMic mic;
     mic.wave = 0;
@@ -573,7 +573,7 @@ QString SpeechInput::Engine::capture(VoskRecognizer *recognizer, QString *commit
     mic.stopping.store(0);
     mic.event = CreateEventW(0, FALSE, FALSE, 0);
     if (!mic.event)
-        return L("composer.micOpenFailed");
+        return tr("Не удалось открыть микрофон.");
 
     // The default device rarely accepts 16 kHz mono as is: USB and Bluetooth
     // headsets often offer only 32/44.1/48 kHz, and mono may be missing too.
@@ -602,7 +602,7 @@ QString SpeechInput::Engine::capture(VoskRecognizer *recognizer, QString *commit
     if (chosenRate == 0)
     {
         CloseHandle(mic.event);
-        return L("composer.micOpenFailed") + QString::fromLatin1(": ")
+        return tr("Не удалось открыть микрофон.") + QString::fromLatin1(": ")
                + waveInErrorText(probe);
     }
     mic.resampler.channels = chosenChannels;
@@ -617,7 +617,7 @@ QString SpeechInput::Engine::capture(VoskRecognizer *recognizer, QString *commit
     if (opened != MMSYSERR_NOERROR)
     {
         CloseHandle(mic.event);
-        return L("composer.micOpenFailed") + QString::fromLatin1(": ")
+        return tr("Не удалось открыть микрофон.") + QString::fromLatin1(": ")
                + waveInErrorText(opened);
     }
 
@@ -644,7 +644,7 @@ QString SpeechInput::Engine::capture(VoskRecognizer *recognizer, QString *commit
             waveInUnprepareHeader(mic.wave, &mic.header[i], sizeof(WAVEHDR));
         waveInClose(mic.wave);
         CloseHandle(mic.event);
-        return L("composer.micOpenFailed") + QString::fromLatin1(": ")
+        return tr("Не удалось открыть микрофон.") + QString::fromLatin1(": ")
                + waveInErrorText(startCode);
     }
 
@@ -732,7 +732,7 @@ QString SpeechInput::Engine::capture(VoskRecognizer *recognizer, QString *commit
                                      QString *lastPiece)
 {
     if (!ensureAlsaLoaded())
-        return L("composer.micNoDevice");
+        return tr("Микрофон не найден.");
 
     // ALSA enum values are stable: capture, S16_LE, interleaved.
     const int streamCapture = 1;
@@ -747,11 +747,11 @@ QString SpeechInput::Engine::capture(VoskRecognizer *recognizer, QString *commit
     AlsaClose closeFn = g_alsa.closeFn;
 
     if (openFn(&pcm, "default", streamCapture, 0) < 0 || !pcm)
-        return L("composer.micNoDevice");
+        return tr("Микрофон не найден.");
     if (setFn(pcm, formatS16Le, accessInterleaved, 1, kSampleRate, 1, 100000) < 0)
     {
         closeFn(pcm);
-        return L("composer.micOpenFailed");
+        return tr("Не удалось открыть микрофон.");
     }
 
     char buf[kChunkBytes];
@@ -779,7 +779,7 @@ QString SpeechInput::Engine::capture(VoskRecognizer *recognizer, QString *commit
     Q_UNUSED(recognizer);
     Q_UNUSED(committed);
     Q_UNUSED(lastPiece);
-    return L("composer.micNoDevice");
+    return tr("Микрофон не найден.");
 }
 
 #endif
@@ -815,11 +815,11 @@ bool SpeechInput::isListening() const
 QString SpeechInput::availabilityError() const
 {
     if (!QFileInfo::exists(voskLibraryFile()))
-        return L("composer.micNoLibrary");
+        return tr("Распознавание речи недоступно: нет локальной библиотеки Vosk.");
     const QString language = speechLanguage();
     if (!modelReady(language))
     {
-        return L("composer.micNoModel")
+        return tr("Нет модели распознавания для языка %1. Положите её в %2.")
                .arg(language, QDir::toNativeSeparators(modelDir(language)));
     }
     return QString();

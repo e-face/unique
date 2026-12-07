@@ -4187,39 +4187,39 @@ void MainWindow::setupUi()
     connect(AppSettings::instance(), SIGNAL(profilesChanged()),
             this, SLOT(sltProfilesChanged()));
 
-    QToolBar *toolbar = addToolBar(L("toolbar.title"));
+    QToolBar *toolbar = addToolBar(tr("Панель"));
     toolbar->setObjectName(QString::fromUtf8("mainToolBar"));
     toolbar->setMovable(false);
     toolbar->setIconSize(QSize(24, 24));
     toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
 
-    _clearAction = toolbar->addAction(AppIcons::clearAll(), L("toolbar.clear"));
-    _clearAction->setToolTip(L("toolbar.clearTip"));
+    _clearAction = toolbar->addAction(AppIcons::clearAll(), tr("Очистить всё"));
+    _clearAction->setToolTip(tr("Сбросить проект до состояния только что созданного: чаты, воркеры, журнал, знания и настройки ___project___."));
     connect(_clearAction, SIGNAL(triggered()), this, SLOT(sltClear()));
 
-    _showChatAction = toolbar->addAction(AppIcons::mainChat(), L("menu.window.mainChat"));
-    _showChatAction->setToolTip(L("toolbar.mainChatTip"));
+    _showChatAction = toolbar->addAction(AppIcons::mainChat(), tr("Главный чат"));
+    _showChatAction->setToolTip(tr("Открыть главный чат"));
     connect(_showChatAction, SIGNAL(triggered()), this, SLOT(sltShowChat()));
 
-    _showGraphAction = toolbar->addAction(AppIcons::workerGraph(), L("menu.window.team"));
-    _showGraphAction->setToolTip(L("toolbar.teamTip"));
+    _showGraphAction = toolbar->addAction(AppIcons::workerGraph(), tr("Команда"));
+    _showGraphAction->setToolTip(tr("Открыть схему команды"));
     connect(_showGraphAction, SIGNAL(triggered()), this, SLOT(sltShowGraph()));
 
-    _showJournalAction = toolbar->addAction(AppIcons::journal(), L("menu.window.journal"));
-    _showJournalAction->setToolTip(L("toolbar.journalTip"));
+    _showJournalAction = toolbar->addAction(AppIcons::journal(), tr("Журнал"));
+    _showJournalAction->setToolTip(tr("Открыть журнал: сводная лента чатов проекта (сохраняются последние 100 записей)"));
     connect(_showJournalAction, SIGNAL(triggered()), this, SLOT(sltShowJournal()));
 
     toolbar->addSeparator();
 
     _prevConfirmAction = toolbar->addAction(AppIcons::prevConfirm(),
-                                            L("toolbar.prevConfirm"));
-    _prevConfirmAction->setToolTip(L("toolbar.prevConfirmTip"));
+                                            tr("Предыдущее подтверждение"));
+    _prevConfirmAction->setToolTip(tr("Перейти к предыдущему запросу на подтверждение"));
     _prevConfirmAction->setEnabled(false);
     connect(_prevConfirmAction, SIGNAL(triggered()), this, SLOT(sltPrevConfirmation()));
 
     _nextConfirmAction = toolbar->addAction(AppIcons::nextConfirm(),
-                                            L("toolbar.nextConfirm"));
-    _nextConfirmAction->setToolTip(L("toolbar.nextConfirmTip"));
+                                            tr("Следующее подтверждение"));
+    _nextConfirmAction->setToolTip(tr("Перейти к следующему запросу на подтверждение"));
     _nextConfirmAction->setEnabled(false);
     connect(_nextConfirmAction, SIGNAL(triggered()), this, SLOT(sltNextConfirmation()));
 
@@ -4247,7 +4247,7 @@ void MainWindow::setupUi()
     _composer = _composerBar->editor();
     if (_composer)
         _composer->installEventFilter(this);
-    _composerBar->setPlaceholder(L("composer.placeholder"));
+    _composerBar->setPlaceholder(tr("Сообщение в главный чат…  Enter — отправить, Shift+Enter — новая строка"));
     connect(_composerBar, SIGNAL(sendClicked()), this, SLOT(sltComposerSend()));
     connect(_composerBar, SIGNAL(stopClicked()), this, SLOT(sltComposerStop()));
     connect(_composerBar, SIGNAL(plusClicked()), this, SLOT(sltComposerAttachPlus()));
@@ -4872,117 +4872,117 @@ void MainWindow::sltOpenShell()
 
 void MainWindow::setupMenus()
 {
-    _fileMenu = _menuBar->addMenu(L("menu.file"));
+    _fileMenu = _menuBar->addMenu(tr("Файл"));
 
-    _newProjectMenu = _fileMenu->addMenu(L("menu.file.new"));
-    _newProjectDirectoryAction = _newProjectMenu->addAction(L("menu.file.new.directory"));
+    _newProjectMenu = _fileMenu->addMenu(tr("Новый проект"));
+    _newProjectDirectoryAction = _newProjectMenu->addAction(tr("Новая директория"));
     connect(_newProjectDirectoryAction, SIGNAL(triggered()),
             this, SLOT(sltNewProjectDirectory()));
-    _newProjectExistingAction = _newProjectMenu->addAction(L("menu.file.new.existing"));
+    _newProjectExistingAction = _newProjectMenu->addAction(tr("Существующая директория"));
     connect(_newProjectExistingAction, SIGNAL(triggered()),
             this, SLOT(sltNewProjectExisting()));
 
-    _openProjectAction = _fileMenu->addAction(L("menu.file.open"));
+    _openProjectAction = _fileMenu->addAction(tr("Открыть…"));
     _openProjectAction->setShortcut(QKeySequence::Open);
     connect(_openProjectAction, SIGNAL(triggered()), this, SLOT(sltOpenProject()));
 
-    _openLastAction = _fileMenu->addAction(L("menu.file.openLast"));
+    _openLastAction = _fileMenu->addAction(tr("Открыть последний проект"));
     connect(_openLastAction, SIGNAL(triggered()), this, SLOT(sltOpenLastProject()));
 
-    _recentMenu = _fileMenu->addMenu(L("menu.file.recent"));
+    _recentMenu = _fileMenu->addMenu(tr("Недавние проекты"));
     connect(_recentMenu, SIGNAL(aboutToShow()), this, SLOT(sltRebuildRecentMenu()));
     rebuildRecentProjectsMenu();
 
     _fileMenu->addSeparator();
 
-    _fileClearAction = _fileMenu->addAction(L("menu.file.clear"));
+    _fileClearAction = _fileMenu->addAction(tr("Очистить всё"));
     connect(_fileClearAction, SIGNAL(triggered()), this, SLOT(sltClear()));
 
     _fileMenu->addSeparator();
 
-    _balanceAction = _fileMenu->addAction(L("menu.file.balance"));
+    _balanceAction = _fileMenu->addAction(tr("Баланс…"));
     connect(_balanceAction, SIGNAL(triggered()), this, SLOT(sltShowBalance()));
 
     _fileMenu->addSeparator();
 
-    _windowSettingsAction = _fileMenu->addAction(L("menu.window.settings"));
+    _windowSettingsAction = _fileMenu->addAction(tr("Настройки"));
     connect(_windowSettingsAction, SIGNAL(triggered()), this, SLOT(sltShowSettings()));
 
     _fileMenu->addSeparator();
 
-    _quitAction = _fileMenu->addAction(L("menu.file.quit"));
+    _quitAction = _fileMenu->addAction(tr("Выход"));
     _quitAction->setShortcut(QKeySequence::Quit);
     connect(_quitAction, SIGNAL(triggered()), this, SLOT(close()));
 
-    _windowMenu = _menuBar->addMenu(L("menu.window"));
+    _windowMenu = _menuBar->addMenu(tr("Окно"));
 
-    _windowChatAction = _windowMenu->addAction(L("menu.window.mainChat"));
+    _windowChatAction = _windowMenu->addAction(tr("Главный чат"));
     connect(_windowChatAction, SIGNAL(triggered()), this, SLOT(sltShowChat()));
 
-    _windowGraphAction = _windowMenu->addAction(L("menu.window.team"));
+    _windowGraphAction = _windowMenu->addAction(tr("Команда"));
     connect(_windowGraphAction, SIGNAL(triggered()), this, SLOT(sltShowGraph()));
 
-    _windowJournalAction = _windowMenu->addAction(L("menu.window.journal"));
+    _windowJournalAction = _windowMenu->addAction(tr("Журнал"));
     connect(_windowJournalAction, SIGNAL(triggered()), this, SLOT(sltShowJournal()));
 
-    _windowShellAction = _windowMenu->addAction(L("menu.window.terminal"));
+    _windowShellAction = _windowMenu->addAction(tr("Терминал"));
     connect(_windowShellAction, SIGNAL(triggered()), this, SLOT(sltOpenShell()));
 
-    _workerMenu = _menuBar->addMenu(L("menu.worker"));
-    _workerCompactAction = _workerMenu->addAction(L("menu.worker.compact"));
+    _workerMenu = _menuBar->addMenu(tr("Воркер"));
+    _workerCompactAction = _workerMenu->addAction(tr("Сжать контекст"));
     _workerCompactAction->setToolTip(
         tr("Свернуть старую историю в краткое содержание, "
            "чтобы продолжить беседу в окне модели."));
     connect(_workerCompactAction, SIGNAL(triggered()),
             this, SLOT(sltCompactRequested()));
-    _workerInterruptAction = _workerMenu->addAction(L("menu.worker.interrupt"));
+    _workerInterruptAction = _workerMenu->addAction(tr("Прервать"));
     _workerInterruptAction->setToolTip(
         tr("Принудительно остановить этот воркер, включая зависшую команду."));
     connect(_workerInterruptAction, SIGNAL(triggered()),
             this, SLOT(sltWorkerForceStop()));
-    _workerReportAction = _workerMenu->addAction(L("menu.worker.report"));
+    _workerReportAction = _workerMenu->addAction(tr("Отчёт родителю"));
     _workerReportAction->setToolTip(
         tr("Прервать работу и сразу отправить родителю текущий отчёт."));
     connect(_workerReportAction, SIGNAL(triggered()),
             this, SLOT(sltWorkerForceReport()));
     updateWorkerMenu();
 
-    _projectMenu = _menuBar->addMenu(L("menu.project"));
+    _projectMenu = _menuBar->addMenu(tr("Проект"));
 
-    _projectSchemaAction = _projectMenu->addAction(L("menu.project.schema"));
+    _projectSchemaAction = _projectMenu->addAction(tr("Создать схему"));
     connect(_projectSchemaAction, SIGNAL(triggered()),
             this, SLOT(sltCreateTeamSchema()));
 
-    _projectMySchemaAction = _projectMenu->addAction(L("menu.project.mySchema"));
+    _projectMySchemaAction = _projectMenu->addAction(tr("Моя схема"));
     connect(_projectMySchemaAction, SIGNAL(triggered()),
             this, SLOT(sltShowMySchema()));
 
-    _projectSettingsAction = _projectMenu->addAction(L("menu.project.settings"));
+    _projectSettingsAction = _projectMenu->addAction(tr("Настройки проекта…"));
     connect(_projectSettingsAction, SIGNAL(triggered()),
             this, SLOT(sltShowProjectSettings()));
 
-    _vcsMenu = _menuBar->addMenu(L("menu.vcs"));
-    _vcsCommitAction = _vcsMenu->addAction(L("vcs.commit"));
+    _vcsMenu = _menuBar->addMenu(tr("Контроль версий"));
+    _vcsCommitAction = _vcsMenu->addAction(tr("Зафиксировать…"));
     connect(_vcsCommitAction, SIGNAL(triggered()), this, SLOT(sltVcsCommit()));
-    _vcsPushAction = _vcsMenu->addAction(L("vcs.push"));
+    _vcsPushAction = _vcsMenu->addAction(tr("Отправить"));
     connect(_vcsPushAction, SIGNAL(triggered()), this, SLOT(sltVcsPush()));
-    _vcsPullAction = _vcsMenu->addAction(L("vcs.pull"));
+    _vcsPullAction = _vcsMenu->addAction(tr("Получить"));
     connect(_vcsPullAction, SIGNAL(triggered()), this, SLOT(sltVcsPull()));
-    _vcsNewBranchAction = _vcsMenu->addAction(L("vcs.newBranch"));
+    _vcsNewBranchAction = _vcsMenu->addAction(tr("Создать ветку…"));
     connect(_vcsNewBranchAction, SIGNAL(triggered()), this, SLOT(sltVcsNewBranch()));
-    _vcsSwitchBranchAction = _vcsMenu->addAction(L("vcs.switchBranch"));
+    _vcsSwitchBranchAction = _vcsMenu->addAction(tr("Переключить ветку…"));
     connect(_vcsSwitchBranchAction, SIGNAL(triggered()), this, SLOT(sltVcsSwitchBranch()));
     _vcsMenu->addSeparator();
-    _vcsAddAction = _vcsMenu->addAction(L("menu.vcs.add"));
+    _vcsAddAction = _vcsMenu->addAction(tr("Добавить"));
     connect(_vcsAddAction, SIGNAL(triggered()), this, SLOT(sltVcsAdd()));
 
-    _helpMenu = _menuBar->addMenu(L("menu.help"));
-    _helpStatsAction = _helpMenu->addAction(L("menu.help.stats"));
+    _helpMenu = _menuBar->addMenu(tr("Справка"));
+    _helpStatsAction = _helpMenu->addAction(tr("Статистика"));
     connect(_helpStatsAction, SIGNAL(triggered()), this, SLOT(sltShowStatistics()));
     _helpMenu->addSeparator();
-    _helpUpdateAction = _helpMenu->addAction(L("menu.help.checkUpdates"));
+    _helpUpdateAction = _helpMenu->addAction(tr("Проверить обновления"));
     connect(_helpUpdateAction, SIGNAL(triggered()), this, SLOT(sltCheckUpdates()));
-    _helpAboutAction = _helpMenu->addAction(L("menu.help.about"));
+    _helpAboutAction = _helpMenu->addAction(tr("О программе…"));
     connect(_helpAboutAction, SIGNAL(triggered()), this, SLOT(sltShowAbout()));
     refreshVersionControl();
 }
@@ -4992,115 +4992,115 @@ void MainWindow::setupMenus()
 void MainWindow::retranslateUi()
 {
     if (_fileMenu)
-        _fileMenu->setTitle(L("menu.file"));
+        _fileMenu->setTitle(tr("Файл"));
     if (_openProjectAction)
-        _openProjectAction->setText(L("menu.file.open"));
+        _openProjectAction->setText(tr("Открыть…"));
     if (_newProjectMenu)
-        _newProjectMenu->setTitle(L("menu.file.new"));
+        _newProjectMenu->setTitle(tr("Новый проект"));
     if (_newProjectDirectoryAction)
-        _newProjectDirectoryAction->setText(L("menu.file.new.directory"));
+        _newProjectDirectoryAction->setText(tr("Новая директория"));
     if (_newProjectExistingAction)
-        _newProjectExistingAction->setText(L("menu.file.new.existing"));
+        _newProjectExistingAction->setText(tr("Существующая директория"));
     if (_openLastAction)
-        _openLastAction->setText(L("menu.file.openLast"));
+        _openLastAction->setText(tr("Открыть последний проект"));
     if (_recentMenu)
-        _recentMenu->setTitle(L("menu.file.recent"));
+        _recentMenu->setTitle(tr("Недавние проекты"));
     if (_fileClearAction)
-        _fileClearAction->setText(L("menu.file.clear"));
+        _fileClearAction->setText(tr("Очистить всё"));
     if (_balanceAction)
-        _balanceAction->setText(L("menu.file.balance"));
+        _balanceAction->setText(tr("Баланс…"));
     if (_quitAction)
-        _quitAction->setText(L("menu.file.quit"));
+        _quitAction->setText(tr("Выход"));
     if (_windowMenu)
-        _windowMenu->setTitle(L("menu.window"));
+        _windowMenu->setTitle(tr("Окно"));
     if (_windowChatAction)
-        _windowChatAction->setText(L("menu.window.mainChat"));
+        _windowChatAction->setText(tr("Главный чат"));
     if (_windowGraphAction)
-        _windowGraphAction->setText(L("menu.window.team"));
+        _windowGraphAction->setText(tr("Команда"));
     if (_windowJournalAction)
-        _windowJournalAction->setText(L("menu.window.journal"));
+        _windowJournalAction->setText(tr("Журнал"));
     if (_workerMenu)
-        _workerMenu->setTitle(L("menu.worker"));
+        _workerMenu->setTitle(tr("Воркер"));
     if (_workerCompactAction)
     {
-        _workerCompactAction->setText(L("menu.worker.compact"));
+        _workerCompactAction->setText(tr("Сжать контекст"));
         _workerCompactAction->setToolTip(
             tr("Свернуть старую историю в краткое содержание, "
                "чтобы продолжить беседу в окне модели."));
     }
     if (_workerInterruptAction)
     {
-        _workerInterruptAction->setText(L("menu.worker.interrupt"));
+        _workerInterruptAction->setText(tr("Прервать"));
         _workerInterruptAction->setToolTip(
             tr("Принудительно остановить этот воркер, включая зависшую команду."));
     }
     if (_windowSettingsAction)
-        _windowSettingsAction->setText(L("menu.window.settings"));
+        _windowSettingsAction->setText(tr("Настройки"));
     if (_projectMenu)
-        _projectMenu->setTitle(L("menu.project"));
+        _projectMenu->setTitle(tr("Проект"));
     if (_projectSchemaAction)
-        _projectSchemaAction->setText(L("menu.project.schema"));
+        _projectSchemaAction->setText(tr("Создать схему"));
     if (_projectMySchemaAction)
-        _projectMySchemaAction->setText(L("menu.project.mySchema"));
+        _projectMySchemaAction->setText(tr("Моя схема"));
     if (_projectSettingsAction)
-        _projectSettingsAction->setText(L("menu.project.settings"));
+        _projectSettingsAction->setText(tr("Настройки проекта…"));
     if (_vcsMenu)
-        _vcsMenu->setTitle(L("menu.vcs"));
+        _vcsMenu->setTitle(tr("Контроль версий"));
     if (_vcsCommitAction)
-        _vcsCommitAction->setText(L("vcs.commit"));
+        _vcsCommitAction->setText(tr("Зафиксировать…"));
     if (_vcsPushAction)
-        _vcsPushAction->setText(L("vcs.push"));
+        _vcsPushAction->setText(tr("Отправить"));
     if (_vcsPullAction)
-        _vcsPullAction->setText(L("vcs.pull"));
+        _vcsPullAction->setText(tr("Получить"));
     if (_vcsNewBranchAction)
-        _vcsNewBranchAction->setText(L("vcs.newBranch"));
+        _vcsNewBranchAction->setText(tr("Создать ветку…"));
     if (_vcsSwitchBranchAction)
-        _vcsSwitchBranchAction->setText(L("vcs.switchBranch"));
+        _vcsSwitchBranchAction->setText(tr("Переключить ветку…"));
     if (_vcsAddAction)
-        _vcsAddAction->setText(L("menu.vcs.add"));
+        _vcsAddAction->setText(tr("Добавить"));
     if (_helpMenu)
-        _helpMenu->setTitle(L("menu.help"));
+        _helpMenu->setTitle(tr("Справка"));
     if (_helpStatsAction)
-        _helpStatsAction->setText(L("menu.help.stats"));
+        _helpStatsAction->setText(tr("Статистика"));
     if (_helpUpdateAction)
-        _helpUpdateAction->setText(L("menu.help.checkUpdates"));
+        _helpUpdateAction->setText(tr("Проверить обновления"));
     if (_helpAboutAction)
-        _helpAboutAction->setText(L("menu.help.about"));
+        _helpAboutAction->setText(tr("О программе…"));
     if (_clearAction)
     {
-        _clearAction->setText(L("toolbar.clear"));
-        _clearAction->setToolTip(L("toolbar.clearTip"));
+        _clearAction->setText(tr("Очистить всё"));
+        _clearAction->setToolTip(tr("Сбросить проект до состояния только что созданного: чаты, воркеры, журнал, знания и настройки ___project___."));
     }
     if (_showChatAction)
     {
-        _showChatAction->setText(L("menu.window.mainChat"));
-        _showChatAction->setToolTip(L("toolbar.mainChatTip"));
+        _showChatAction->setText(tr("Главный чат"));
+        _showChatAction->setToolTip(tr("Открыть главный чат"));
     }
     if (_showGraphAction)
     {
-        _showGraphAction->setText(L("menu.window.team"));
-        _showGraphAction->setToolTip(L("toolbar.teamTip"));
+        _showGraphAction->setText(tr("Команда"));
+        _showGraphAction->setToolTip(tr("Открыть схему команды"));
     }
     if (_showJournalAction)
     {
-        _showJournalAction->setText(L("menu.window.journal"));
-        _showJournalAction->setToolTip(L("toolbar.journalTip"));
+        _showJournalAction->setText(tr("Журнал"));
+        _showJournalAction->setToolTip(tr("Открыть журнал: сводная лента чатов проекта (сохраняются последние 100 записей)"));
     }
     if (_prevConfirmAction)
     {
-        _prevConfirmAction->setText(L("toolbar.prevConfirm"));
-        _prevConfirmAction->setToolTip(L("toolbar.prevConfirmTip"));
+        _prevConfirmAction->setText(tr("Предыдущее подтверждение"));
+        _prevConfirmAction->setToolTip(tr("Перейти к предыдущему запросу на подтверждение"));
     }
     if (_nextConfirmAction)
     {
-        _nextConfirmAction->setText(L("toolbar.nextConfirm"));
-        _nextConfirmAction->setToolTip(L("toolbar.nextConfirmTip"));
+        _nextConfirmAction->setText(tr("Следующее подтверждение"));
+        _nextConfirmAction->setToolTip(tr("Перейти к следующему запросу на подтверждение"));
     }
     if (_composerBar)
         _composerBar->retranslateUi();
     QToolBar *toolbar = findChild<QToolBar *>(QString::fromUtf8("mainToolBar"));
     if (toolbar)
-        toolbar->setWindowTitle(L("toolbar.title"));
+        toolbar->setWindowTitle(tr("Панель"));
     if (_settingsPage)
         _settingsPage->retranslateUi();
     if (_projectSettingsPage)
@@ -5111,19 +5111,19 @@ void MainWindow::retranslateUi()
         {
             const int gi = _tabs->indexOf(_graph);
             if (gi >= 0)
-                _tabs->setTabText(gi, L("menu.window.team"));
+                _tabs->setTabText(gi, tr("Команда"));
         }
         if (_settingsPage)
         {
             const int si = _tabs->indexOf(_settingsPage);
             if (si >= 0)
-                _tabs->setTabText(si, L("menu.window.settings"));
+                _tabs->setTabText(si, tr("Настройки"));
         }
         if (_projectSettingsPage)
         {
             const int pi = _tabs->indexOf(_projectSettingsPage);
             if (pi >= 0)
-                _tabs->setTabText(pi, L("menu.project.settings"));
+                _tabs->setTabText(pi, tr("Настройки проекта…"));
         }
     }
     foreach (ChatSession *session, _sessions)
@@ -5148,7 +5148,7 @@ void MainWindow::retranslateUi()
         {
             const int ji = _tabs->indexOf(_journal);
             if (ji >= 0)
-                _tabs->setTabText(ji, L("journal.title"));
+                _tabs->setTabText(ji, tr("Журнал"));
         }
     }
     if (_projectDock)
@@ -6910,11 +6910,11 @@ void MainWindow::updateComposerState()
     updateComposerAttachmentsUi();
 
     if (!hasOpenProject())
-        _composerBar->setPlaceholder(L("composer.placeholder.noProject"));
+        _composerBar->setPlaceholder(tr("Откройте или создайте проект"));
     else if (!session)
-        _composerBar->setPlaceholder(L("composer.placeholder.noRoot"));
+        _composerBar->setPlaceholder(tr("Нет главного менеджера — отправка создаст чат"));
     else
-        _composerBar->setPlaceholder(L("composer.placeholder.ready"));
+        _composerBar->setPlaceholder(tr("Сообщение главному менеджеру… Enter — отправить, Shift+Enter — строка, перетащите файлы сюда"));
     refreshVersionControl();
 }
 

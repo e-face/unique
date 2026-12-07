@@ -353,7 +353,7 @@ void SettingsPage::sltProjectSettingsChanged()
 
 QWidget *SettingsPage::buildLanguageBox()
 {
-    _languageGroup = new QGroupBox(L("settings.language.title"), this);
+    _languageGroup = new QGroupBox(tr("Язык"), this);
     _languageForm = new QFormLayout(_languageGroup);
     _languageCombo = new QComboBox(_languageGroup);
     AppLocale *locale = AppLocale::instance();
@@ -370,7 +370,7 @@ QWidget *SettingsPage::buildLanguageBox()
     const int idx = _languageCombo->findData(current);
     if (idx >= 0)
         _languageCombo->setCurrentIndex(idx);
-    _languageForm->addRow(L("settings.language.label"), _languageCombo);
+    _languageForm->addRow(tr("Язык интерфейса"), _languageCombo);
     connect(_languageCombo, SIGNAL(currentIndexChanged(int)),
             this, SLOT(sltLanguageComboChanged(int)));
     return _languageGroup;
@@ -395,9 +395,9 @@ void SettingsPage::sltLanguageComboChanged(int index)
 void SettingsPage::retranslateUi()
 {
     if (_languageGroup)
-        _languageGroup->setTitle(L("settings.language.title"));
+        _languageGroup->setTitle(tr("Язык"));
     if (_languageForm && _languageCombo)
-        setFormLabelText(_languageForm, _languageCombo, L("settings.language.label"));
+        setFormLabelText(_languageForm, _languageCombo, tr("Язык интерфейса"));
     if (_languageCombo && _languageGroup)
     {
         const QSignalBlocker blocker(_languageCombo);
@@ -843,8 +843,8 @@ void SettingsPage::loadProfiles()
         if (unreadable > 0)
         {
             warnedUnreadableKeys = true;
-            QMessageBox::warning(this, L("settings.warning.sealed.title"),
-                                 L("settings.warning.sealed.text").arg(unreadable));
+            QMessageBox::warning(this, tr("Ключи моделей"),
+                                 tr("Этот компьютер не смог расшифровать ключей: %1. Они сохранены на другой машине или другой сборкой программы. Введите ключи заново в профилях моделей.").arg(unreadable));
         }
     }
     const QStringList keepIds = selectedProfileIds();

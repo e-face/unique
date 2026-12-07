@@ -469,48 +469,48 @@ void ComposerInput::retranslateUi()
 {
     // The placeholder is set by MainWindow::updateComposerState() from the session state.
     if (_plusButton)
-        _plusButton->setToolTip(L("composer.attachTip"));
+        _plusButton->setToolTip(tr("Прикрепить файл"));
     if (_schemaButton)
     {
-        _schemaButton->setText(L("composer.schema"));
-        _schemaButton->setToolTip(L("composer.schemaTip"));
+        _schemaButton->setText(tr("Создать схему"));
+        _schemaButton->setToolTip(tr("Собрать обязательную схему команды и вставить её в начало запроса"));
     }
     if (_vcsBranch)
-        _vcsBranch->setToolTip(L("vcs.branchTip"));
+        _vcsBranch->setToolTip(tr("Текущая ветка"));
     if (_vcsActions)
     {
         _vcsActions->blockSignals(true);
         _vcsActions->clear();
-        _vcsActions->addItem(L("vcs.actions"), QString());
-        _vcsActions->addItem(L("vcs.commit"), QString::fromUtf8("commit"));
-        _vcsActions->addItem(L("vcs.push"), QString::fromUtf8("push"));
-        _vcsActions->addItem(L("vcs.pull"), QString::fromUtf8("pull"));
-        _vcsActions->addItem(L("vcs.newBranch"), QString::fromUtf8("new_branch"));
-        _vcsActions->addItem(L("vcs.switchBranch"), QString::fromUtf8("switch_branch"));
+        _vcsActions->addItem(tr("Действия"), QString());
+        _vcsActions->addItem(tr("Зафиксировать…"), QString::fromUtf8("commit"));
+        _vcsActions->addItem(tr("Отправить"), QString::fromUtf8("push"));
+        _vcsActions->addItem(tr("Получить"), QString::fromUtf8("pull"));
+        _vcsActions->addItem(tr("Создать ветку…"), QString::fromUtf8("new_branch"));
+        _vcsActions->addItem(tr("Переключить ветку…"), QString::fromUtf8("switch_branch"));
         _vcsActions->setCurrentIndex(0);
         _vcsActions->blockSignals(false);
-        _vcsActions->setToolTip(L("vcs.actionsTip"));
+        _vcsActions->setToolTip(tr("Действия с репозиторием"));
     }
     if (_autoApproveBox)
     {
-        _autoApproveBox->setText(L("composer.autoApprove"));
-        _autoApproveBox->setToolTip(L("composer.autoApproveTip"));
+        _autoApproveBox->setText(tr("Автоподтверждение"));
+        _autoApproveBox->setToolTip(tr("Одобрять запросы подтверждения от моделей без вопроса"));
     }
     if (_reasoningBox)
     {
-        _reasoningBox->setText(L("composer.reasoning"));
-        _reasoningBox->setToolTip(L("composer.reasoningTip"));
+        _reasoningBox->setText(tr("Рассуждение"));
+        _reasoningBox->setToolTip(tr("Модель сначала рассуждает, потом отвечает. У Grok 4.5 и новее рассуждение нельзя выключить: снятая галочка ставит наименьшую глубину."));
     }
     if (_stopButton)
     {
-        _stopButton->setText(L("composer.stop"));
-        _stopButton->setToolTip(L("composer.stopTip"));
+        _stopButton->setText(tr("Стоп"));
+        _stopButton->setToolTip(tr("Остановить работу во всех чатах"));
     }
     if (_sendButton)
     {
         // The arrow is visual; the accessible name is the localized Send.
-        _sendButton->setToolTip(L("composer.send"));
-        _sendButton->setAccessibleName(L("composer.send"));
+        _sendButton->setToolTip(tr("Отправить"));
+        _sendButton->setAccessibleName(tr("Отправить"));
     }
     updateMicAppearance();
     if (_capsHint)
@@ -599,7 +599,7 @@ void ComposerInput::setVersionControl(bool visible, QString branch, bool enabled
             shown = QString::fromUtf8("HEAD");
         const QFontMetrics metrics(_vcsBranch->font());
         _vcsBranch->setText(metrics.elidedText(shown, Qt::ElideMiddle, 160));
-        _vcsBranch->setToolTip(L("vcs.branchTip") + QLatin1Char('\n') + shown);
+        _vcsBranch->setToolTip(tr("Текущая ветка") + QLatin1Char('\n') + shown);
         _vcsBranch->setVisible(visible);
     }
     if (_vcsActions)
@@ -1178,8 +1178,8 @@ void ComposerInput::updateMicAppearance()
     _micButton->setProperty("listening", listening);
     const QColor color(listening ? _micLiveColor : _micIdleColor);
     _micButton->setIcon(microphoneIcon(color));
-    _micButton->setToolTip(listening ? L("composer.micStop") : L("composer.mic"));
-    _micButton->setAccessibleName(L("composer.mic"));
+    _micButton->setToolTip(listening ? tr("Остановить голосовой ввод") : tr("Голосовой ввод"));
+    _micButton->setAccessibleName(tr("Голосовой ввод"));
     _micButton->style()->unpolish(_micButton);
     _micButton->style()->polish(_micButton);
 }
@@ -1209,7 +1209,7 @@ void ComposerInput::sltMicClicked()
     {
         updateMicAppearance();
         if (!error.isEmpty())
-            QMessageBox::warning(this, L("composer.mic"), error);
+            QMessageBox::warning(this, tr("Голосовой ввод"), error);
         return;
     }
     updateMicAppearance();
@@ -1230,7 +1230,7 @@ void ComposerInput::sltSpeechFailed(QString message)
 {
     updateMicAppearance();
     if (!message.isEmpty())
-        QMessageBox::warning(this, L("composer.mic"), message);
+        QMessageBox::warning(this, tr("Голосовой ввод"), message);
 }
 
 //----------------------------------------------
