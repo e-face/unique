@@ -22,6 +22,74 @@ namespace
 
 const int kPluginOutputBytes = 256 * 1024;
 
+// The CAD plugins ship Russian tool titles. The English name is the source
+// string, the .qm holds the translations, so the tool list follows the
+// interface language instead of always showing Russian.
+struct PluginTitlePair
+{
+    const char *ru;
+    const char *en;
+};
+
+const PluginTitlePair kPluginTitles[] = {
+    { "Обмер модели",         "Inspect the model" },
+    { "Размеры",              "Measure" },
+    { "Преобразование",       "Transform" },
+    { "Конвертация",          "Convert" },
+    { "Сборка",               "Assembly" },
+    { "Чертёж",               "Drawing" },
+    { "Сечение",              "Section" },
+    { "Профиль",              "Profile" },
+    { "Контур",               "Profile" },
+    { "Круг",                 "Circle" },
+    { "Прямоугольник",        "Rectangle" },
+    { "Разбор тела",          "Decompose" },
+    { "Куб",                  "Box" },
+    { "Сфера",                "Sphere" },
+    { "Цилиндр",              "Cylinder" },
+    { "Тетраэдр",             "Tetrahedron" },
+    { "Выдавливание",         "Extrude" },
+    { "Вращение",             "Revolve" },
+    { "Булева операция",      "Boolean operation" },
+    { "Выпуклая оболочка",    "Convex hull" },
+    { "Положение тела",       "Place body" },
+    { "Отражение",            "Mirror" },
+    { "Слой",                 "Layer" },
+    { "Проекция",             "Project" },
+    { "Смещение",             "Offset" },
+    { "Смещение контура",     "Offset contour" },
+    { "Сглаживание",          "Smooth" },
+    { "Обрезка",              "Trim" },
+    { "Обрезка плоскостью",   "Trim with a plane" },
+    { "Уточнение",            "Refine" },
+    { "Уточнение сетки",      "Refine the mesh" },
+    { "Расширение",           "Expand" },
+    { "Твёрдое тело",         "Solid" },
+    { "Шестерня",             "Gear" },
+    { "Круговой массив",      "Circular pattern" },
+    { "Протяжка",             "Sweep" },
+};
+
+QString localizedPluginTitle(const QString &raw)
+{
+    const QString trimmed = raw.trimmed();
+    if (trimmed.isEmpty())
+        return trimmed;
+    const int count = int(sizeof(kPluginTitles) / sizeof(kPluginTitles[0]));
+    for (int i = 0; i < count; ++i)
+    {
+        if (trimmed != QString::fromUtf8(kPluginTitles[i].ru))
+            continue;
+        const QString english = QString::fromUtf8(kPluginTitles[i].en);
+        if (AppLocale::instance()->language() == QString::fromUtf8("en"))
+            return english;
+        const QString translated =
+            QCoreApplication::translate("ToolCatalog", kPluginTitles[i].en);
+        return translated.isEmpty() ? english : translated;
+    }
+    return trimmed;
+}
+
 struct PluginTool
 {
     QString            id;
@@ -184,6 +252,17 @@ const BuiltinRow kBuiltins[] = {
       "The user confirms a program and paths outside the project. If the program waits for an input line, "
       "the last lines are shown to the user and the answer is written to its stdin. "
       "For window programs and servers the background mode is used.",
+      false },
+    { "terminal_write", "Terminal: type text",
+      "Types text into the interactive terminal window: a real shell on a pseudo terminal. "
+      "Enter is sent unless the call says otherwise. The window is created hidden when it does "
+      "not exist yet, and the user opens it from the terminal list. Use it for programs that ask "
+      "questions: ssh, password prompts, editors, installers.",
+      false },
+    { "terminal_read", "Terminal: read screen",
+      "Returns the last rows of the interactive terminal screen (1 to 200, default 40). "
+      "Read it after terminal_write to see a prompt, a password question or the output of an "
+      "interactive program. The command window of run_command is a different window.",
       false },
     { "request_permission", "Ask permission",
       "Asks the user for permission before an action: a web search when the tool does not run it itself, "
@@ -393,7 +472,7 @@ bool loadOneLibrary(const QString &path, QList<ToolOffer> *offers)
             continue;
         ToolOffer offer;
         offer.id = toolId;
-        offer.title = spec.title ? QString::fromUtf8(spec.title).trimmed() : toolId;
+        offer.title = localizedPluginTitle(spec.title ? QString::fromUtf8(spec.title) : toolId);
         if (offer.title.isEmpty())
             offer.title = toolId;
         offer.description = spec.description
@@ -453,6 +532,7 @@ void ToolCatalog::ensureLoaded()
     if (_loaded)
         return;
     _loaded = true;
+    _loadedLang = AppLocale::instance()->language();
     const int builtinCount = int(sizeof(kBuiltins) / sizeof(kBuiltins[0]));
     for (int i = 0; i < builtinCount; ++i)
     {
@@ -485,6 +565,30 @@ void ToolCatalog::ensureLoaded()
 QList<ToolOffer> ToolCatalog::offers()
 {
     ensureLoaded();
+    // The builtin titles and descriptions are translated when the catalog is
+    // loaded, so a language switch made after that has to refresh them here.
+    const QString lang = AppLocale::instance()->language();
+    if (_loadedLang != lang)
+    {
+        const int builtinCount = int(sizeof(kBuiltins) / sizeof(kBuiltins[0]));
+        for (int i = 0; i < _offers.size(); ++i)
+        {
+            ToolOffer &offer = _offers[i];
+            if (!offer.builtin)
+                continue;
+            for (int k = 0; k < builtinCount; ++k)
+            {
+                if (offer.id != QString::fromUtf8(kBuiltins[k].id))
+                    continue;
+                offer.title = QCoreApplication::translate("ToolCatalog", kBuiltins[k].title);
+                offer.description = AppLocale::instance()->toolText(
+                    offer.id, QString::fromUtf8("description"), QString(),
+                    QCoreApplication::translate("ToolCatalog", kBuiltins[k].description));
+                break;
+            }
+        }
+        _loadedLang = lang;
+    }
     QList<ToolOffer> all = _offers;
     all.append(McpHub::instance()->toolOffers());
     // A plugin or an MCP server may expose a function that a builtin already

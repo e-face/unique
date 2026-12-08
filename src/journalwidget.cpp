@@ -257,6 +257,11 @@ void JournalWidget::attachAgent(Agent *agent, QString label, QString workerId)
             this, SLOT(sltJournalUser(QString)));
     connect(agent, SIGNAL(assistantMessage(QString)),
             this, SLOT(sltJournalAssistant(QString)));
+    // The report of finish_task/complete_task never travels as a plain assistant
+    // message: its reply text is suppressed and the report goes out as
+    // reportMessage. Without this connect no worker report reaches the journal.
+    connect(agent, SIGNAL(reportMessage(QString)),
+            this, SLOT(sltJournalAssistant(QString)));
     connect(agent, SIGNAL(assistantRetracted(QString)),
             this, SLOT(sltJournalRetracted(QString)));
     connect(agent, SIGNAL(toolCallStarted(QString,QString,QString)),

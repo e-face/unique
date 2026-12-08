@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE TS[]>
+<!DOCTYPE TS []>
 <TS version="2.1" language="ru_RU">
   <context>
     <name>Agent</name>
@@ -932,6 +932,18 @@ Reset the limits and continue or finish?</source>
       <source>Compressing context</source>
       <translation>Сжатие контекста</translation>
     </message>
+    <message>
+      <source>clarification</source>
+      <translation>уточнение</translation>
+    </message>
+    <message>
+      <source>compressing context</source>
+      <translation>сжатие контекста</translation>
+    </message>
+    <message>
+      <source>function</source>
+      <translation>функция</translation>
+    </message>
   </context>
   <context>
     <name>MainWindow</name>
@@ -1740,12 +1752,6 @@ Child workers will be removed and the chat will close.</source>
       <translation>Восстановить окно</translation>
     </message>
     <message>
-      <location filename="../src/mainwindow.cpp" line="4876" />
-      <location filename="../src/mainwindow.cpp" line="4996" />
-      <source>file</source>
-      <translation>файл</translation>
-    </message>
-    <message>
       <location filename="../src/mainwindow.cpp" line="4882" />
       <location filename="../src/mainwindow.cpp" line="5004" />
       <source>Existing directory</source>
@@ -2131,6 +2137,10 @@ References: %1</source>
       <source>There is no repository in the project directory. Create a Git repository in this folder?</source>
       <translation>В каталоге проекта нет репозитория. Создать репозиторий Git в этой папке?</translation>
     </message>
+    <message>
+      <source>Worker</source>
+      <translation>Воркер</translation>
+    </message>
   </context>
   <context>
     <name>McpHub</name>
@@ -2257,6 +2267,10 @@ References: %1</source>
       <location filename="../src/openaicompatibleclient.cpp" line="1142" />
       <source>The response has no choices.</source>
       <translation>В ответе нет choices.</translation>
+    </message>
+    <message>
+      <source>Network error: %1</source>
+      <translation>Ошибка сети: %1</translation>
     </message>
   </context>
   <context>
@@ -2672,11 +2686,6 @@ Why: %1</source>
       <translation>лимит вызовов функций</translation>
     </message>
     <message>
-      <location filename="../src/settingstools.cpp" line="520" />
-      <source>Context cap</source>
-      <translation>Окно %1</translation>
-    </message>
-    <message>
       <location filename="../src/settingstools.cpp" line="562" />
       <source>(empty)</source>
       <translation>(пусто)</translation>
@@ -2824,6 +2833,34 @@ Why: %1</source>
       <location filename="../src/vcsrepo.cpp" line="235" />
       <source>The Git command finished with an error.</source>
       <translation>Команда Git завершилась с ошибкой.</translation>
+    </message>
+    <message>
+      <source>context cap</source>
+      <translation>предел контекста</translation>
+    </message>
+    <message>
+      <source>executor</source>
+      <translation>исполнитель</translation>
+    </message>
+    <message>
+      <source>model catalog</source>
+      <translation>каталог моделей</translation>
+    </message>
+    <message>
+      <source>project settings</source>
+      <translation>настройки проекта</translation>
+    </message>
+    <message>
+      <source>request path</source>
+      <translation>путь запроса</translation>
+    </message>
+    <message>
+      <source>task status path</source>
+      <translation>путь статуса задачи</translation>
+    </message>
+    <message>
+      <source>tool</source>
+      <translation>инструмент</translation>
     </message>
   </context>
   <context>
@@ -3637,11 +3674,6 @@ The last profile cannot be deleted.</source>
       <translation>%1 токенов (оценка: API не сообщает размер окна)</translation>
     </message>
     <message>
-      <location filename="../src/settingspage.cpp" line="1694" />
-      <source>profile name</source>
-      <translation>имя профиля</translation>
-    </message>
-    <message>
       <location filename="../src/settingspage.cpp" line="1695" />
       <source>API address</source>
       <translation>адрес API</translation>
@@ -3691,12 +3723,6 @@ The last profile cannot be deleted.</source>
       <location filename="../src/settingspage.cpp" line="1707" />
       <source>Model catalog</source>
       <translation>Каталог моделей</translation>
-    </message>
-    <message>
-      <location filename="../src/settingspage.cpp" line="1709" />
-      <location filename="../src/settingspage.cpp" line="2192" />
-      <source>extra request fields</source>
-      <translation>доп. поля запроса</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1710" />
@@ -4017,6 +4043,38 @@ The last profile cannot be deleted.</source>
       <source>Delete MCP server "%1"?</source>
       <translation>Удалить MCP-сервер "%1"?</translation>
     </message>
+    <message>
+      <source>Extra request fields</source>
+      <translation>дополнительные поля запроса</translation>
+    </message>
+    <message>
+      <source>Balance JSON path</source>
+      <translation>JSON путь баланса</translation>
+    </message>
+    <message>
+      <source>Balance URL</source>
+      <translation>URL баланса</translation>
+    </message>
+    <message>
+      <source>Function call limit</source>
+      <translation>лимит вызовов функций</translation>
+    </message>
+    <message>
+      <source>Image</source>
+      <translation>Изображение</translation>
+    </message>
+    <message>
+      <source>Model</source>
+      <translation>Модель</translation>
+    </message>
+    <message>
+      <source>Profile name</source>
+      <translation>Имя профиля</translation>
+    </message>
+    <message>
+      <source>Worker</source>
+      <translation>Воркер</translation>
+    </message>
   </context>
   <context>
     <name>SpeechInput</name>
@@ -4252,7 +4310,7 @@ The last profile cannot be deleted.</source>
     <message>
       <location filename="../src/updatechecker.cpp" line="523" />
       <source>Checking for updates…</source>
-      <translation>Проверка обновлений…</translation>
+      <translation>Проверяю обновления…</translation>
     </message>
     <message>
       <location filename="../src/updatechecker.cpp" line="701" />
@@ -4683,6 +4741,14 @@ Continue working or finish the task?</source>
       <source>Delete worker</source>
       <translation>Удалить воркера</translation>
     </message>
+    <message>
+      <source>error</source>
+      <translation>ошибка</translation>
+    </message>
+    <message>
+      <source>Worker</source>
+      <translation>Воркер</translation>
+    </message>
   </context>
   <context>
     <name>WorkerManager</name>
@@ -4733,329 +4799,520 @@ Continue working or finish the task?</source>
       <translation>© %1 %2. Все права защищены. · %3</translation>
     </message>
   </context>
-    <context>
-        <name>AppLocale</name>
-        <message>
-            <source>Dark</source>
-            <translation>Тёмная тема</translation>
-        </message>
-        <message>
-            <source>Light</source>
-            <translation>Светлая тема</translation>
-        </message>
-    </context>
-    <context>
-        <name>ToolCatalog</name>
-        <message>
-            <source>Read file</source>
-            <translation>Чтение файла</translation>
-        </message>
-        <message>
-            <source>Reads project text files. One call can pass several paths. For a long file the first line and the line count are set; the reply hints how to continue reading.</source>
-            <translation>Читает текстовые файлы проекта. За один вызов можно передать несколько путей. Для длинного файла задаются первая строка и число строк; ответ подсказывает, как читать дальше.</translation>
-        </message>
-        <message>
-            <source>List directory</source>
-            <translation>Список каталога</translation>
-        </message>
-        <message>
-            <source>Shows the files and folders of one project directory, without entering subfolders. An empty path or a dot means the project root.</source>
-            <translation>Показывает файлы и папки одного каталога проекта, без входа во вложенные. Пустой путь или точка — корень проекта.</translation>
-        </message>
-        <message>
-            <source>Search in project</source>
-            <translation>Поиск в проекте</translation>
-        </message>
-        <message>
-            <source>Searches an exact substring across project files. You can set a folder, a name mask (for example *.cpp;*.h) and up to eight patterns at once. Returns up to 200 hits with several lines around. Skips PDF.</source>
-            <translation>Ищет точную подстроку по файлам проекта. Можно указать папку, маску имён (например *.cpp;*.h) и до восьми строк сразу. Возвращает до 200 совпадений с несколькими строками вокруг. PDF не просматривает.</translation>
-        </message>
-        <message>
-            <source>Search in files</source>
-            <translation>Поиск в файлах</translation>
-        </message>
-        <message>
-            <source>Searches explicitly named files (no more than 32) for an exact substring or a regular expression. The expression is applied to each line separately. Up to 200 hits.</source>
-            <translation>Ищет в явно названных файлах (не больше 32) точную подстроку или регулярное выражение. Выражение применяется к каждой строке отдельно. До 200 совпадений.</translation>
-        </message>
-        <message>
-            <source>Create file</source>
-            <translation>Создание файла</translation>
-        </message>
-        <message>
-            <source>Creates new text files in the project. One call can pass several path-and-content pairs. A path outside the project needs confirmation. Scratch files go to ___project___/tmp.</source>
-            <translation>Создаёт новые текстовые файлы в проекте. За один вызов можно передать несколько пар «путь и содержимое». Путь вне проекта требует подтверждения. Черновики кладутся в ___project___/tmp.</translation>
-        </message>
-        <message>
-            <source>Write file</source>
-            <translation>Запись файла</translation>
-        </message>
-        <message>
-            <source>Writes or fully overwrites project text files. Several files in one call. A path outside the project needs confirmation.</source>
-            <translation>Записывает или полностью перезаписывает текстовые файлы проекта. Несколько файлов за один вызов. Путь вне проекта требует подтверждения.</translation>
-        </message>
-        <message>
-            <source>Replace in file</source>
-            <translation>Замена в файле</translation>
-        </message>
-        <message>
-            <source>Replaces an exact fragment in one project file. If the fragment occurs more than once, the file is not changed until replacing all occurrences is enabled. Empty new text deletes the fragment. If the fragment is missing, the file stays as it was.</source>
-            <translation>Заменяет точный фрагмент в одном файле проекта. Если фрагмент встречается больше одного раза, файл не меняется, пока не включена замена всех вхождений. Пустая новая строка удаляет фрагмент. Если фрагмента нет, файл остаётся как был.</translation>
-        </message>
-        <message>
-            <source>Delete file</source>
-            <translation>Удаление файла</translation>
-        </message>
-        <message>
-            <source>Deletes a file. Does not delete a directory. A path outside the project needs confirmation.</source>
-            <translation>Удаляет файл. Каталог не удаляет. Путь вне проекта требует подтверждения.</translation>
-        </message>
-        <message>
-            <source>Rename file</source>
-            <translation>Переименование файла</translation>
-        </message>
-        <message>
-            <source>Renames or moves a file. Does not overwrite an existing file. Does not rename directories.</source>
-            <translation>Переименовывает или перемещает файл. Существующий файл не перезаписывает. Каталоги не переименовывает.</translation>
-        </message>
-        <message>
-            <source>PDF text</source>
-            <translation>Текст PDF</translation>
-        </message>
-        <message>
-            <source>Extracts text from a PDF in the project or from an http(s) address. Decodes Flate and LZW compression. A slice can be taken: from which character and how many. A download by address asks permission the same way as a web search.</source>
-            <translation>Достаёт текст из PDF в проекте или по адресу http(s). Понимает сжатие Flate и LZW. Можно взять кусок: с какого символа и сколько. Скачивание по адресу спрашивает разрешение так же, как поиск в сети.</translation>
-        </message>
-        <message>
-            <source>PDF page image</source>
-            <translation>Картинка страницы PDF</translation>
-        </message>
-        <message>
-            <source>Renders PDF pages to PNG at 36 to 300 dots per inch. Pages are set by number, by range 1-3 or by list 1,4; at most 12 at a time. The files go to the given folder or to ___project___/tmp, and they can be shown in chat as a picture.</source>
-            <translation>Рисует страницы PDF в PNG с разрешением от 36 до 300 точек на дюйм. Страницы задаются номером, диапазоном 1-3 или списком 1,4; за раз не больше 12. Файлы попадают в указанную папку или в ___project___/tmp, и их можно показать в чате картинкой.</translation>
-        </message>
-        <message>
-            <source>Command</source>
-            <translation>Команда</translation>
-        </message>
-        <message>
-            <source>Runs shell commands. Several independent commands can be passed in one call. The user confirms a program and paths outside the project. If the program waits for an input line, the last lines are shown to the user and the answer is written to its stdin. For window programs and servers the background mode is used.</source>
-            <translation>Запускает команды оболочки. Несколько независимых команд можно передать за один вызов. Программу и пути вне проекта подтверждает пользователь. Если программа ждёт строку ввода, последние строки показываются пользователю, и его ответ уходит ей на вход. Для оконных программ и серверов включается фоновый режим.</translation>
-        </message>
-        <message>
-            <source>Ask permission</source>
-            <translation>Запрос разрешения</translation>
-        </message>
-        <message>
-            <source>Asks the user for permission before an action: a web search when the tool does not run it itself, and also deletion, renaming, overwriting and other destructive file changes. The answer is approved or rejected. The Always option remembers the program.</source>
-            <translation>Спрашивает у пользователя разрешение до действия: поиск в сети, если его выполняет не сам инструмент, а также удаление, переименование, перезапись и другие опасные изменения файлов. Ответ — разрешено или отклонено. Вариант «Всегда» запоминает программу.</translation>
-        </message>
-        <message>
-            <source>Web search</source>
-            <translation>Поиск в сети</translation>
-        </message>
-        <message>
-            <source>Searches the internet and returns titles, addresses and short snippets. A snippet without a number, date or fact does not replace the page: the page is read in a separate call. The engine is set by the call: DuckDuckGo, Bing, Google or Yandex. Results from 1 to 30. The first call is confirmed by the user. If the result list was not parsed, that does not mean the web is empty.</source>
-            <translation>Ищет в интернете и возвращает заголовки, адреса и короткие выдержки. Выдержка без числа, даты или факта страницу не заменяет: её читают отдельным вызовом. Поисковик задаётся вызовом: DuckDuckGo, Bing, Google или Яндекс. Результатов от 1 до 30. Первый вызов подтверждает пользователь. Если выдача не разобрана, это не значит, что в сети пусто.</translation>
-        </message>
-        <message>
-            <source>Read page text</source>
-            <translation>Текст страницы</translation>
-        </message>
-        <message>
-            <source>Reads http(s) pages as text. One address goes to url, up to 30 addresses go to urls in one call. The addresses come from search results, not the search result page itself. The first call is confirmed by the user, and the Always option then covers the search, this reading and PDF downloads. You can set from which character each page is read and how much. The batch shares the total text volume, so with many addresses each page is shorter. A title and a short excerpt are not a fact.</source>
-            <translation>Читает страницы http(s) как текст. Один адрес передаётся в url, до 30 адресов — в urls одним вызовом. Адреса берут из выдачи поиска, а не саму страницу выдачи. Первый вызов подтверждает пользователь, и вариант «Всегда» затем покрывает поиск, это чтение и скачивание PDF. Можно указать, с какого символа читать каждую страницу и сколько. Пакет делит общий объём текста, поэтому при многих адресах каждая страница короче. Заголовок и короткий отрывок фактом не являются.</translation>
-        </message>
-        <message>
-            <source>Work plan</source>
-            <translation>План работы</translation>
-        </message>
-        <message>
-            <source>Records the plan of the current task, then the plan is carried out. For each part it is stated whether to do it itself, hand it to a child worker or make a repeating step a tool. If this call is not in the specialization, the plan step is skipped.</source>
-            <translation>Записывает план текущей задачи, после чего план выполняется. Для каждой части указывается, делать её самому, отдать дочернему воркеру или оформить повторяющийся шаг инструментом. Если этого вызова нет в специализации, шаг плана пропускается.</translation>
-        </message>
-        <message>
-            <source>Delegate task</source>
-            <translation>Делегирование</translation>
-        </message>
-        <message>
-            <source>Creates a child worker for a part that is cheaper as its own chat: a large independent piece, a lack of context, another modality (image, speech, audio, video) or an independent check when the user asked for it. A short lookup stays here. An already finished child can be called again.</source>
-            <translation>Создаёт дочернего воркера для части, которую дешевле вести отдельным чатом: большой независимый кусок, нехватка контекста, другая модальность (картинка, речь, звук, видео) или независимая проверка, если её просил пользователь. Короткий поиск остаётся здесь. Уже завершённого дочернего можно вызвать снова.</translation>
-        </message>
-        <message>
-            <source>Child workers</source>
-            <translation>Дочерние воркеры</translation>
-        </message>
-        <message>
-            <source>A list of direct child workers: identifier, type, state and task. The identifier is needed to continue the same worker, including one that has already finished.</source>
-            <translation>Список прямых дочерних воркеров: идентификатор, тип, состояние и задача. Идентификатор нужен, чтобы продолжить того же воркера, в том числе уже завершившего работу.</translation>
-        </message>
-        <message>
-            <source>Child result</source>
-            <translation>Результат дочернего</translation>
-        </message>
-        <message>
-            <source>The full report of one direct child worker. A short report also arrives by itself but may be clipped; this call reads it in full.</source>
-            <translation>Полный отчёт одного прямого дочернего воркера. Краткий отчёт приходит и сам, но может быть обрезан; этот вызов читает его целиком.</translation>
-        </message>
-        <message>
-            <source>Dismiss child worker</source>
-            <translation>Закрытие дочернего</translation>
-        </message>
-        <message>
-            <source>Removes a finished or temporary direct child worker together with its descendants. A worker with a still running assignment is not dismissed.</source>
-            <translation>Убирает завершённого или временного прямого дочернего воркера вместе с его потомками. Воркер с ещё идущим заданием не закрывается.</translation>
-        </message>
-        <message>
-            <source>Create tool</source>
-            <translation>Создать инструмент</translation>
-        </message>
-        <message>
-            <source>Creates a shared tool for a narrow job that will repeat: fetch, parse, build, lint, convert, batch edit. A one-off step is not made a tool. A created tool can be deleted with the delete_tool function.</source>
-            <translation>Создаёт общий инструмент для узкой работы, которая будет повторяться: скачать, разобрать, собрать, проверить, преобразовать, массово поправить. Одноразовый шаг так не оформляется. Удалить созданный инструмент можно функцией delete_tool.</translation>
-        </message>
-        <message>
-            <source>Delete tool</source>
-            <translation>Удаление инструмента</translation>
-        </message>
-        <message>
-            <source>Deletes a shared tool by tool_id or by its exact name. A busy tool cannot be deleted — its current run must finish first. Deletes tools only, not workers.</source>
-            <translation>Удаляет общий инструмент по tool_id или точному имени. Занятый инструмент удалить нельзя — сначала должен завершиться его текущий запуск. Удаляет только инструменты, не воркеров.</translation>
-        </message>
-        <message>
-            <source>Run tool</source>
-            <translation>Запуск инструмента</translation>
-        </message>
-        <message>
-            <source>Runs a shared tool and waits for its report. One worker calls it at a time, the others wait in a queue. A text tool receives the task in plain language. An image, audio, video, speech or embedding tool receives one JSON object with its parameters, not a chat instruction.</source>
-            <translation>Запускает общий инструмент и ждёт его отчёт. Одновременно его вызывает один воркер, остальные ждут в очереди. Текстовому инструменту передаётся задача словами. Инструменту картинки, звука, видео, речи или эмбеддингов передаётся один объект JSON с его параметрами, а не инструкция чата.</translation>
-        </message>
-        <message>
-            <source>Complete task</source>
-            <translation>Завершение задачи</translation>
-        </message>
-        <message>
-            <source>A child worker tells the parent that its part is done. The root worker does not have this call: it answers the user with a chat message. For an independent check the report includes the command, the output and the flag that the project was not changed.</source>
-            <translation>Дочерний воркер сообщает родителю, что его часть сделана. У корневого воркера этого вызова нет: пользователю он отвечает сообщением в чате. Для независимой проверки в отчёт входят команда, вывод и признак, что проект не менялся.</translation>
-        </message>
-        <message>
-            <source>Finish task with report</source>
-            <translation>Завершить задачу с отчётом</translation>
-        </message>
-        <message>
-            <source>The task counts as finished only with this call, and the report is required: the full report text for the user goes into the report argument. The report is delivered once — by this call; do not repeat it as separate reply text. A call without a report is rejected and the task stays unfinished.</source>
-            <translation>Задача считается завершённой только этим вызовом, и отчёт обязателен: полный текст отчёта для пользователя передаётся в аргументе report. Отчёт доставляется один раз — этим вызовом; не дублируй его отдельным текстом ответа. Вызов без отчёта отклоняется, задача остаётся незавершённой.</translation>
-        </message>
-        <message>
-            <source>Add group member</source>
-            <translation>Добавить в группу</translation>
-        </message>
-        <message>
-            <source>Adds an interlocutor to the discussion group and creates the group if it does not exist yet. Each member must have its own model profile. Members speak in turn and do not create child workers.</source>
-            <translation>Добавляет собеседника в группу обсуждения и создаёт группу, если её ещё нет. У каждого участника должен быть свой профиль модели. Участники говорят по очереди и не создают дочерних воркеров.</translation>
-        </message>
-        <message>
-            <source>Group members</source>
-            <translation>Участники группы</translation>
-        </message>
-        <message>
-            <source>The list of the members of your group: name, type, role, identifier and state.</source>
-            <translation>Список участников своей группы: имя, тип, роль, идентификатор и состояние.</translation>
-        </message>
-        <message>
-            <source>Speak in group</source>
-            <translation>Реплика в группе</translation>
-        </message>
-        <message>
-            <source>The narrator answers with facts from the project or from a page opened after a search. A title and a short excerpt do not count as a fact. Do not repeat yourself.</source>
-            <translation>Ведущий отвечает фактами из проекта или со страницы, открытой после поиска. Заголовок и короткий отрывок фактом не считаются. Не повторяй себя.</translation>
-        </message>
-        <message>
-            <source>Await the group</source>
-            <translation>Ожидание группы</translation>
-        </message>
-        <message>
-            <source>A member who does not need to speak or vote right now waits for its turn. This does not stop the others. The narrator and the one who must vote do not park with this call.</source>
-            <translation>Участник, которому сейчас не нужно говорить или голосовать, ждёт своего хода. Остальных это не останавливает. Ведущий и тот, кто должен голосовать, этим вызовом не паркуются.</translation>
-        </message>
-        <message>
-            <source>End turn</source>
-            <translation>Конец хода</translation>
-        </message>
-        <message>
-            <source>Passes the floor to the other side. The discussion continues until agreement. After a unanimous vote no new round is opened.</source>
-            <translation>Передаёт ход другой стороне. Обсуждение продолжается до согласия. После единогласного голосования новый круг не открывается.</translation>
-        </message>
-        <message>
-            <source>Propose to group</source>
-            <translation>Предложение группе</translation>
-        </message>
-        <message>
-            <source>The chief puts the shared answer to a vote when agreement already exists. A rejection continues the discussion. After a unanimous decision no new round is opened.</source>
-            <translation>Главный ставит общий ответ на голосование, когда согласие уже есть. Отказ продолжает обсуждение. После единогласного решения новый круг не открывается.</translation>
-        </message>
-        <message>
-            <source>Vote in group</source>
-            <translation>Голос в группе</translation>
-        </message>
-        <message>
-            <source>A vote on the current proposal. Everyone approving ends the discussion. A rejection returns the floor to the debate until there is agreement.</source>
-            <translation>Голос по текущему предложению. Согласие всех завершает обсуждение. Отказ возвращает ход к спору, пока не будет согласия.</translation>
-        </message>
-        <message>
-            <source>Ask the user</source>
-            <translation>Вопрос пользователю</translation>
-        </message>
-        <message>
-            <source>Asks the user one question and waits for the answer. Several unknowns are listed in that same question. An empty answer or a cancel means the detail is still unknown: that part is not filled in with a guess.</source>
-            <translation>Задаёт пользователю один вопрос и ждёт ответ. Несколько неизвестных перечисляются в этом же вопросе. Пустой ответ или отмена значит, что деталь всё ещё неизвестна: эту часть не заполняют догадкой.</translation>
-        </message>
-        <message>
-            <source>Read settings</source>
-            <translation>Чтение настроек</translation>
-        </message>
-        <message>
-            <source>Reads the program or project settings: worker limits, action control flags, always allowed commands, model profiles, presets and MCP servers. The API key is not shown, only the fact that it is set. MCP servers (a user may write NCP) are program tool servers, not model profiles. Every read is confirmed by the user.</source>
-            <translation>Читает настройки программы или проекта: лимиты воркеров, флаги контроля действий, всегда разрешённые команды, профили моделей, пресеты и серверы MCP. Ключ API не показывается, только факт, что он задан. Серверы MCP (их могут назвать NCP) — это серверы инструментов программы, не профили моделей. Каждое чтение подтверждает пользователь.</translation>
-        </message>
-        <message>
-            <source>Edit settings</source>
-            <translation>Правка настроек</translation>
-        </message>
-        <message>
-            <source>Changes the program or project settings when a profile or a setting does not fit the task. The settings are read first. The user sees every field as an old value and a new value and confirms the write. The API key cannot be read or written. MCP servers are edited only in the program settings: they are not invented and ports are not scanned.</source>
-            <translation>Меняет настройки программы или проекта, если профиль или параметр не подходит задаче. Сначала настройки читаются. Пользователь видит каждое поле как старое значение и новое и подтверждает запись. Ключ API прочитать и записать нельзя. Серверы MCP правятся только в настройках программы: их не выдумывают и порты не сканируют.</translation>
-        </message>
-        <message>
-            <source>Propose decision</source>
-            <translation>Предложение решения</translation>
-        </message>
-        <message>
-            <source>Records a structured decision: which options were considered, which one was chosen, why and with what confidence. The result is saved in the project. The call exists only for a worker of the Decisions class; a checkbox on an ordinary text worker does not add it.</source>
-            <translation>Записывает структурированное решение: какие варианты рассмотрены, какой выбран, почему и с какой уверенностью. Результат сохраняется в проекте. Вызов есть только у воркера класса Decisions; галочка на обычном текстовом воркере его не добавляет.</translation>
-        </message>
-    </context>
-    <context>
-        <name>UserInterface</name>
-        <message>
-            <source>Running commands</source>
-            <translation>Выполняющиеся команды</translation>
-        </message>
-        <message>
-            <source>Terminal — %1</source>
-            <translation>Терминал — %1</translation>
-        </message>
-        <message>
-            <source>to parent</source>
-            <translation>родителю</translation>
-        </message>
-        <message>
-            <source>to parent «%1»</source>
-            <translation>родителю «%1»</translation>
-        </message>
-        <message>
-            <source>Worker</source>
-            <translation>Воркер</translation>
-        </message>
-    </context>
+  <context>
+    <name>AppLocale</name>
+    <message>
+      <source>Dark</source>
+      <translation>Тёмная тема</translation>
+    </message>
+    <message>
+      <source>Light</source>
+      <translation>Светлая тема</translation>
+    </message>
+  </context>
+  <context>
+    <name>ToolCatalog</name>
+    <message>
+      <source>Read file</source>
+      <translation>Чтение файла</translation>
+    </message>
+    <message>
+      <source>Reads project text files. One call can pass several paths. For a long file the first line and the line count are set; the reply hints how to continue reading.</source>
+      <translation>Читает текстовые файлы проекта. За один вызов можно передать несколько путей. Для длинного файла задаются первая строка и число строк; ответ подсказывает, как читать дальше.</translation>
+    </message>
+    <message>
+      <source>List directory</source>
+      <translation>Список каталога</translation>
+    </message>
+    <message>
+      <source>Shows the files and folders of one project directory, without entering subfolders. An empty path or a dot means the project root.</source>
+      <translation>Показывает файлы и папки одного каталога проекта, без входа во вложенные. Пустой путь или точка — корень проекта.</translation>
+    </message>
+    <message>
+      <source>Search in project</source>
+      <translation>Поиск в проекте</translation>
+    </message>
+    <message>
+      <source>Searches an exact substring across project files. You can set a folder, a name mask (for example *.cpp;*.h) and up to eight patterns at once. Returns up to 200 hits with several lines around. Skips PDF.</source>
+      <translation>Ищет точную подстроку по файлам проекта. Можно указать папку, маску имён (например *.cpp;*.h) и до восьми строк сразу. Возвращает до 200 совпадений с несколькими строками вокруг. PDF не просматривает.</translation>
+    </message>
+    <message>
+      <source>Search in files</source>
+      <translation>Поиск в файлах</translation>
+    </message>
+    <message>
+      <source>Searches explicitly named files (no more than 32) for an exact substring or a regular expression. The expression is applied to each line separately. Up to 200 hits.</source>
+      <translation>Ищет в явно названных файлах (не больше 32) точную подстроку или регулярное выражение. Выражение применяется к каждой строке отдельно. До 200 совпадений.</translation>
+    </message>
+    <message>
+      <source>Create file</source>
+      <translation>Создание файла</translation>
+    </message>
+    <message>
+      <source>Creates new text files in the project. One call can pass several path-and-content pairs. A path outside the project needs confirmation. Scratch files go to ___project___/tmp.</source>
+      <translation>Создаёт новые текстовые файлы в проекте. За один вызов можно передать несколько пар «путь и содержимое». Путь вне проекта требует подтверждения. Черновики кладутся в ___project___/tmp.</translation>
+    </message>
+    <message>
+      <source>Write file</source>
+      <translation>Запись файла</translation>
+    </message>
+    <message>
+      <source>Writes or fully overwrites project text files. Several files in one call. A path outside the project needs confirmation.</source>
+      <translation>Записывает или полностью перезаписывает текстовые файлы проекта. Несколько файлов за один вызов. Путь вне проекта требует подтверждения.</translation>
+    </message>
+    <message>
+      <source>Replace in file</source>
+      <translation>Замена в файле</translation>
+    </message>
+    <message>
+      <source>Replaces an exact fragment in one project file. If the fragment occurs more than once, the file is not changed until replacing all occurrences is enabled. Empty new text deletes the fragment. If the fragment is missing, the file stays as it was.</source>
+      <translation>Заменяет точный фрагмент в одном файле проекта. Если фрагмент встречается больше одного раза, файл не меняется, пока не включена замена всех вхождений. Пустая новая строка удаляет фрагмент. Если фрагмента нет, файл остаётся как был.</translation>
+    </message>
+    <message>
+      <source>Delete file</source>
+      <translation>Удаление файла</translation>
+    </message>
+    <message>
+      <source>Deletes a file. Does not delete a directory. A path outside the project needs confirmation.</source>
+      <translation>Удаляет файл. Каталог не удаляет. Путь вне проекта требует подтверждения.</translation>
+    </message>
+    <message>
+      <source>Rename file</source>
+      <translation>Переименование файла</translation>
+    </message>
+    <message>
+      <source>Renames or moves a file. Does not overwrite an existing file. Does not rename directories.</source>
+      <translation>Переименовывает или перемещает файл. Существующий файл не перезаписывает. Каталоги не переименовывает.</translation>
+    </message>
+    <message>
+      <source>PDF text</source>
+      <translation>Текст PDF</translation>
+    </message>
+    <message>
+      <source>Extracts text from a PDF in the project or from an http(s) address. Decodes Flate and LZW compression. A slice can be taken: from which character and how many. A download by address asks permission the same way as a web search.</source>
+      <translation>Достаёт текст из PDF в проекте или по адресу http(s). Понимает сжатие Flate и LZW. Можно взять кусок: с какого символа и сколько. Скачивание по адресу спрашивает разрешение так же, как поиск в сети.</translation>
+    </message>
+    <message>
+      <source>PDF page image</source>
+      <translation>Картинка страницы PDF</translation>
+    </message>
+    <message>
+      <source>Renders PDF pages to PNG at 36 to 300 dots per inch. Pages are set by number, by range 1-3 or by list 1,4; at most 12 at a time. The files go to the given folder or to ___project___/tmp, and they can be shown in chat as a picture.</source>
+      <translation>Рисует страницы PDF в PNG с разрешением от 36 до 300 точек на дюйм. Страницы задаются номером, диапазоном 1-3 или списком 1,4; за раз не больше 12. Файлы попадают в указанную папку или в ___project___/tmp, и их можно показать в чате картинкой.</translation>
+    </message>
+    <message>
+      <source>Command</source>
+      <translation>Команда</translation>
+    </message>
+    <message>
+      <source>Runs shell commands. Several independent commands can be passed in one call. The user confirms a program and paths outside the project. If the program waits for an input line, the last lines are shown to the user and the answer is written to its stdin. For window programs and servers the background mode is used.</source>
+      <translation>Запускает команды оболочки. Несколько независимых команд можно передать за один вызов. Программу и пути вне проекта подтверждает пользователь. Если программа ждёт строку ввода, последние строки показываются пользователю, и его ответ уходит ей на вход. Для оконных программ и серверов включается фоновый режим.</translation>
+    </message>
+    <message>
+      <source>Terminal: type text</source>
+      <translation>Терминал: ввод текста</translation>
+    </message>
+    <message>
+      <source>Types text into the interactive terminal window: a real shell on a pseudo terminal. Enter is sent unless the call says otherwise. The window is created hidden when it does not exist yet, and the user opens it from the terminal list. Use it for programs that ask questions: ssh, password prompts, editors, installers.</source>
+      <translation>Вводит текст в интерактивное окно терминала: настоящая оболочка на псевдоконсоли. Enter посылается, если в вызове не сказано иное. Если окна ещё нет, оно создаётся скрытым, а пользователь открывает его из списка терминалов. Нужно для программ, которые что-то спрашивают: ssh, запрос пароля, редакторы, установщики.</translation>
+    </message>
+    <message>
+      <source>Terminal: read screen</source>
+      <translation>Терминал: чтение экрана</translation>
+    </message>
+    <message>
+      <source>Returns the last rows of the interactive terminal screen (1 to 200, default 40). Read it after terminal_write to see a prompt, a password question or the output of an interactive program. The command window of run_command is a different window.</source>
+      <translation>Возвращает последние строки экрана интерактивного терминала (от 1 до 200, по умолчанию 40). Читайте после terminal_write, чтобы увидеть приглашение, запрос пароля или вывод интерактивной программы. Окно вывода run_command — это другое окно.</translation>
+    </message>
+    <message>
+      <source>Ask permission</source>
+      <translation>Запрос разрешения</translation>
+    </message>
+    <message>
+      <source>Asks the user for permission before an action: a web search when the tool does not run it itself, and also deletion, renaming, overwriting and other destructive file changes. The answer is approved or rejected. The Always option remembers the program.</source>
+      <translation>Спрашивает у пользователя разрешение до действия: поиск в сети, если его выполняет не сам инструмент, а также удаление, переименование, перезапись и другие опасные изменения файлов. Ответ — разрешено или отклонено. Вариант «Всегда» запоминает программу.</translation>
+    </message>
+    <message>
+      <source>Web search</source>
+      <translation>Поиск в сети</translation>
+    </message>
+    <message>
+      <source>Searches the internet and returns titles, addresses and short snippets. A snippet without a number, date or fact does not replace the page: the page is read in a separate call. The engine is set by the call: DuckDuckGo, Bing, Google or Yandex. Results from 1 to 30. The first call is confirmed by the user. If the result list was not parsed, that does not mean the web is empty.</source>
+      <translation>Ищет в интернете и возвращает заголовки, адреса и короткие выдержки. Выдержка без числа, даты или факта страницу не заменяет: её читают отдельным вызовом. Поисковик задаётся вызовом: DuckDuckGo, Bing, Google или Яндекс. Результатов от 1 до 30. Первый вызов подтверждает пользователь. Если выдача не разобрана, это не значит, что в сети пусто.</translation>
+    </message>
+    <message>
+      <source>Read page text</source>
+      <translation>Текст страницы</translation>
+    </message>
+    <message>
+      <source>Reads http(s) pages as text. One address goes to url, up to 30 addresses go to urls in one call. The addresses come from search results, not the search result page itself. The first call is confirmed by the user, and the Always option then covers the search, this reading and PDF downloads. You can set from which character each page is read and how much. The batch shares the total text volume, so with many addresses each page is shorter. A title and a short excerpt are not a fact.</source>
+      <translation>Читает страницы http(s) как текст. Один адрес передаётся в url, до 30 адресов — в urls одним вызовом. Адреса берут из выдачи поиска, а не саму страницу выдачи. Первый вызов подтверждает пользователь, и вариант «Всегда» затем покрывает поиск, это чтение и скачивание PDF. Можно указать, с какого символа читать каждую страницу и сколько. Пакет делит общий объём текста, поэтому при многих адресах каждая страница короче. Заголовок и короткий отрывок фактом не являются.</translation>
+    </message>
+    <message>
+      <source>Work plan</source>
+      <translation>План работы</translation>
+    </message>
+    <message>
+      <source>Records the plan of the current task, then the plan is carried out. For each part it is stated whether to do it itself, hand it to a child worker or make a repeating step a tool. If this call is not in the specialization, the plan step is skipped.</source>
+      <translation>Записывает план текущей задачи, после чего план выполняется. Для каждой части указывается, делать её самому, отдать дочернему воркеру или оформить повторяющийся шаг инструментом. Если этого вызова нет в специализации, шаг плана пропускается.</translation>
+    </message>
+    <message>
+      <source>Delegate task</source>
+      <translation>Делегирование</translation>
+    </message>
+    <message>
+      <source>Creates a child worker for a part that is cheaper as its own chat: a large independent piece, a lack of context, another modality (image, speech, audio, video) or an independent check when the user asked for it. A short lookup stays here. An already finished child can be called again.</source>
+      <translation>Создаёт дочернего воркера для части, которую дешевле вести отдельным чатом: большой независимый кусок, нехватка контекста, другая модальность (картинка, речь, звук, видео) или независимая проверка, если её просил пользователь. Короткий поиск остаётся здесь. Уже завершённого дочернего можно вызвать снова.</translation>
+    </message>
+    <message>
+      <source>Child workers</source>
+      <translation>Дочерние воркеры</translation>
+    </message>
+    <message>
+      <source>A list of direct child workers: identifier, type, state and task. The identifier is needed to continue the same worker, including one that has already finished.</source>
+      <translation>Список прямых дочерних воркеров: идентификатор, тип, состояние и задача. Идентификатор нужен, чтобы продолжить того же воркера, в том числе уже завершившего работу.</translation>
+    </message>
+    <message>
+      <source>Child result</source>
+      <translation>Результат дочернего</translation>
+    </message>
+    <message>
+      <source>The full report of one direct child worker. A short report also arrives by itself but may be clipped; this call reads it in full.</source>
+      <translation>Полный отчёт одного прямого дочернего воркера. Краткий отчёт приходит и сам, но может быть обрезан; этот вызов читает его целиком.</translation>
+    </message>
+    <message>
+      <source>Dismiss child worker</source>
+      <translation>Закрытие дочернего</translation>
+    </message>
+    <message>
+      <source>Removes a finished or temporary direct child worker together with its descendants. A worker with a still running assignment is not dismissed.</source>
+      <translation>Убирает завершённого или временного прямого дочернего воркера вместе с его потомками. Воркер с ещё идущим заданием не закрывается.</translation>
+    </message>
+    <message>
+      <source>Create tool</source>
+      <translation>Создать инструмент</translation>
+    </message>
+    <message>
+      <source>Creates a shared tool for a narrow job that will repeat: fetch, parse, build, lint, convert, batch edit. A one-off step is not made a tool. A created tool can be deleted with the delete_tool function.</source>
+      <translation>Создаёт общий инструмент для узкой работы, которая будет повторяться: скачать, разобрать, собрать, проверить, преобразовать, массово поправить. Одноразовый шаг так не оформляется. Удалить созданный инструмент можно функцией delete_tool.</translation>
+    </message>
+    <message>
+      <source>Delete tool</source>
+      <translation>Удалить инструмент</translation>
+    </message>
+    <message>
+      <source>Deletes a shared tool by tool_id or by its exact name. A busy tool cannot be deleted — its current run must finish first. Deletes tools only, not workers.</source>
+      <translation>Удаляет общий инструмент по tool_id или точному имени. Занятый инструмент удалить нельзя — сначала должен завершиться его текущий запуск. Удаляет только инструменты, не воркеров.</translation>
+    </message>
+    <message>
+      <source>Run tool</source>
+      <translation>Запуск инструмента</translation>
+    </message>
+    <message>
+      <source>Runs a shared tool and waits for its report. One worker calls it at a time, the others wait in a queue. A text tool receives the task in plain language. An image, audio, video, speech or embedding tool receives one JSON object with its parameters, not a chat instruction.</source>
+      <translation>Запускает общий инструмент и ждёт его отчёт. Одновременно его вызывает один воркер, остальные ждут в очереди. Текстовому инструменту передаётся задача словами. Инструменту картинки, звука, видео, речи или эмбеддингов передаётся один объект JSON с его параметрами, а не инструкция чата.</translation>
+    </message>
+    <message>
+      <source>Complete task</source>
+      <translation>Завершение задачи</translation>
+    </message>
+    <message>
+      <source>A child worker tells the parent that its part is done. The root worker does not have this call: it answers the user with a chat message. For an independent check the report includes the command, the output and the flag that the project was not changed.</source>
+      <translation>Дочерний воркер сообщает родителю, что его часть сделана. У корневого воркера этого вызова нет: пользователю он отвечает сообщением в чате. Для независимой проверки в отчёт входят команда, вывод и признак, что проект не менялся.</translation>
+    </message>
+    <message>
+      <source>Finish task with report</source>
+      <translation>Завершить задачу с отчётом</translation>
+    </message>
+    <message>
+      <source>The task counts as finished only with this call, and the report is required: the full report text for the user goes into the report argument. The report is delivered once — by this call; do not repeat it as separate reply text. A call without a report is rejected and the task stays unfinished.</source>
+      <translation>Задача считается завершённой только этим вызовом, и отчёт обязателен: полный текст отчёта для пользователя передаётся в аргументе report. Отчёт доставляется один раз — этим вызовом; не дублируй его отдельным текстом ответа. Вызов без отчёта отклоняется, задача остаётся незавершённой.</translation>
+    </message>
+    <message>
+      <source>Add group member</source>
+      <translation>Добавить в группу</translation>
+    </message>
+    <message>
+      <source>Adds an interlocutor to the discussion group and creates the group if it does not exist yet. Each member must have its own model profile. Members speak in turn and do not create child workers.</source>
+      <translation>Добавляет собеседника в группу обсуждения и создаёт группу, если её ещё нет. У каждого участника должен быть свой профиль модели. Участники говорят по очереди и не создают дочерних воркеров.</translation>
+    </message>
+    <message>
+      <source>Group members</source>
+      <translation>Участники группы</translation>
+    </message>
+    <message>
+      <source>The list of the members of your group: name, type, role, identifier and state.</source>
+      <translation>Список участников своей группы: имя, тип, роль, идентификатор и состояние.</translation>
+    </message>
+    <message>
+      <source>Speak in group</source>
+      <translation>Реплика в группе</translation>
+    </message>
+    <message>
+      <source>The narrator answers with facts from the project or from a page opened after a search. A title and a short excerpt do not count as a fact. Do not repeat yourself.</source>
+      <translation>Ведущий отвечает фактами из проекта или со страницы, открытой после поиска. Заголовок и короткий отрывок фактом не считаются. Не повторяй себя.</translation>
+    </message>
+    <message>
+      <source>Await the group</source>
+      <translation>Ожидание группы</translation>
+    </message>
+    <message>
+      <source>A member who does not need to speak or vote right now waits for its turn. This does not stop the others. The narrator and the one who must vote do not park with this call.</source>
+      <translation>Участник, которому сейчас не нужно говорить или голосовать, ждёт своего хода. Остальных это не останавливает. Ведущий и тот, кто должен голосовать, этим вызовом не паркуются.</translation>
+    </message>
+    <message>
+      <source>End turn</source>
+      <translation>Конец хода</translation>
+    </message>
+    <message>
+      <source>Passes the floor to the other side. The discussion continues until agreement. After a unanimous vote no new round is opened.</source>
+      <translation>Передаёт ход другой стороне. Обсуждение продолжается до согласия. После единогласного голосования новый круг не открывается.</translation>
+    </message>
+    <message>
+      <source>Propose to group</source>
+      <translation>Предложение группе</translation>
+    </message>
+    <message>
+      <source>The chief puts the shared answer to a vote when agreement already exists. A rejection continues the discussion. After a unanimous decision no new round is opened.</source>
+      <translation>Главный ставит общий ответ на голосование, когда согласие уже есть. Отказ продолжает обсуждение. После единогласного решения новый круг не открывается.</translation>
+    </message>
+    <message>
+      <source>Vote in group</source>
+      <translation>Голос в группе</translation>
+    </message>
+    <message>
+      <source>A vote on the current proposal. Everyone approving ends the discussion. A rejection returns the floor to the debate until there is agreement.</source>
+      <translation>Голос по текущему предложению. Согласие всех завершает обсуждение. Отказ возвращает ход к спору, пока не будет согласия.</translation>
+    </message>
+    <message>
+      <source>Ask the user</source>
+      <translation>Вопрос пользователю</translation>
+    </message>
+    <message>
+      <source>Asks the user one question and waits for the answer. Several unknowns are listed in that same question. An empty answer or a cancel means the detail is still unknown: that part is not filled in with a guess.</source>
+      <translation>Задаёт пользователю один вопрос и ждёт ответ. Несколько неизвестных перечисляются в этом же вопросе. Пустой ответ или отмена значит, что деталь всё ещё неизвестна: эту часть не заполняют догадкой.</translation>
+    </message>
+    <message>
+      <source>Read settings</source>
+      <translation>Чтение настроек</translation>
+    </message>
+    <message>
+      <source>Reads the program or project settings: worker limits, action control flags, always allowed commands, model profiles, presets and MCP servers. The API key is not shown, only the fact that it is set. MCP servers (a user may write NCP) are program tool servers, not model profiles. Every read is confirmed by the user.</source>
+      <translation>Читает настройки программы или проекта: лимиты воркеров, флаги контроля действий, всегда разрешённые команды, профили моделей, пресеты и серверы MCP. Ключ API не показывается, только факт, что он задан. Серверы MCP (их могут назвать NCP) — это серверы инструментов программы, не профили моделей. Каждое чтение подтверждает пользователь.</translation>
+    </message>
+    <message>
+      <source>Edit settings</source>
+      <translation>Правка настроек</translation>
+    </message>
+    <message>
+      <source>Changes the program or project settings when a profile or a setting does not fit the task. The settings are read first. The user sees every field as an old value and a new value and confirms the write. The API key cannot be read or written. MCP servers are edited only in the program settings: they are not invented and ports are not scanned.</source>
+      <translation>Меняет настройки программы или проекта, если профиль или параметр не подходит задаче. Сначала настройки читаются. Пользователь видит каждое поле как старое значение и новое и подтверждает запись. Ключ API прочитать и записать нельзя. Серверы MCP правятся только в настройках программы: их не выдумывают и порты не сканируют.</translation>
+    </message>
+    <message>
+      <source>Propose decision</source>
+      <translation>Предложение решения</translation>
+    </message>
+    <message>
+      <source>Records a structured decision: which options were considered, which one was chosen, why and with what confidence. The result is saved in the project. The call exists only for a worker of the Decisions class; a checkbox on an ordinary text worker does not add it.</source>
+      <translation>Записывает структурированное решение: какие варианты рассмотрены, какой выбран, почему и с какой уверенностью. Результат сохраняется в проекте. Вызов есть только у воркера класса Decisions; галочка на обычном текстовом воркере его не добавляет.</translation>
+    </message>
+    <message>
+      <source>Inspect the model</source>
+      <translation>Обмер модели</translation>
+    </message>
+    <message>
+      <source>Measure</source>
+      <translation>Размеры</translation>
+    </message>
+    <message>
+      <source>Transform</source>
+      <translation>Преобразование</translation>
+    </message>
+    <message>
+      <source>Convert</source>
+      <translation>Конвертация</translation>
+    </message>
+    <message>
+      <source>Assembly</source>
+      <translation>Сборка</translation>
+    </message>
+    <message>
+      <source>Drawing</source>
+      <translation>Чертёж</translation>
+    </message>
+    <message>
+      <source>Section</source>
+      <translation>Сечение</translation>
+    </message>
+    <message>
+      <source>Profile</source>
+      <translation>Контур</translation>
+    </message>
+    <message>
+      <source>Circle</source>
+      <translation>Круг</translation>
+    </message>
+    <message>
+      <source>Rectangle</source>
+      <translation>Прямоугольник</translation>
+    </message>
+    <message>
+      <source>Decompose</source>
+      <translation>Разбор тела</translation>
+    </message>
+    <message>
+      <source>Box</source>
+      <translation>Куб</translation>
+    </message>
+    <message>
+      <source>Sphere</source>
+      <translation>Сфера</translation>
+    </message>
+    <message>
+      <source>Cylinder</source>
+      <translation>Цилиндр</translation>
+    </message>
+    <message>
+      <source>Tetrahedron</source>
+      <translation>Тетраэдр</translation>
+    </message>
+    <message>
+      <source>Extrude</source>
+      <translation>Выдавливание</translation>
+    </message>
+    <message>
+      <source>Revolve</source>
+      <translation>Вращение</translation>
+    </message>
+    <message>
+      <source>Boolean operation</source>
+      <translation>Булева операция</translation>
+    </message>
+    <message>
+      <source>Convex hull</source>
+      <translation>Выпуклая оболочка</translation>
+    </message>
+    <message>
+      <source>Place body</source>
+      <translation>Положение тела</translation>
+    </message>
+    <message>
+      <source>Mirror</source>
+      <translation>Отражение</translation>
+    </message>
+    <message>
+      <source>Layer</source>
+      <translation>Слой</translation>
+    </message>
+    <message>
+      <source>Project</source>
+      <translation>Проекция</translation>
+    </message>
+    <message>
+      <source>Offset</source>
+      <translation>Смещение</translation>
+    </message>
+    <message>
+      <source>Smooth</source>
+      <translation>Сглаживание</translation>
+    </message>
+    <message>
+      <source>Trim</source>
+      <translation>Обрезка</translation>
+    </message>
+    <message>
+      <source>Refine</source>
+      <translation>Уточнение</translation>
+    </message>
+    <message>
+      <source>Solid</source>
+      <translation>Твёрдое тело</translation>
+    </message>
+    <message>
+      <source>Gear</source>
+      <translation>Шестерня</translation>
+    </message>
+    <message>
+      <source>Circular pattern</source>
+      <translation>Круговой массив</translation>
+    </message>
+    <message>
+      <source>Sweep</source>
+      <translation>Протяжка</translation>
+    </message>
+    <message>
+      <source>Offset contour</source>
+      <translation>Смещение контура</translation>
+    </message>
+    <message>
+      <source>Trim with a plane</source>
+      <translation>Обрезка плоскостью</translation>
+    </message>
+    <message>
+      <source>Refine the mesh</source>
+      <translation>Уточнение сетки</translation>
+    </message>
+    <message>
+      <source>Expand</source>
+      <translation>Расширение</translation>
+    </message>
+  </context>
+  <context>
+    <name>UserInterface</name>
+    <message>
+      <source>Running commands</source>
+      <translation>Выполняющиеся команды</translation>
+    </message>
+    <message>
+      <source>Terminal — %1</source>
+      <translation>Терминал — %1</translation>
+    </message>
+    <message>
+      <source>to parent</source>
+      <translation>родителю</translation>
+    </message>
+    <message>
+      <source>to parent «%1»</source>
+      <translation>родителю «%1»</translation>
+    </message>
+    <message>
+      <source>Worker</source>
+      <translation>Воркер</translation>
+    </message>
+    <message>
+      <source>
+[shell finished]
+</source>
+      <translation>
+[оболочка завершена]
+</translation>
+    </message>
+  </context>
+  <context>
+    <name>SettingsTools</name>
+    <message>
+      <source>worker tree depth</source>
+      <translation>глубина дерева воркеров</translation>
+    </message>
+    <message>
+      <source>concurrent workers</source>
+      <translation>одновременные воркеры</translation>
+    </message>
+    <message>
+      <source>model request timeout, s</source>
+      <translation>таймаут запроса к модели, с</translation>
+    </message>
+    <message>
+      <source>confirm shell commands</source>
+      <translation>подтверждать команды оболочки</translation>
+    </message>
+    <message>
+      <source>confirm files outside the project</source>
+      <translation>подтверждать файлы вне проекта</translation>
+    </message>
+    <message>
+      <source>confirm system settings</source>
+      <translation>подтверждать системные настройки</translation>
+    </message>
+  </context>
 </TS>

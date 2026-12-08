@@ -275,6 +275,7 @@ Agent::Agent(QObject *parent)
     , _lastUserIngress(AgentUserIngressHuman)
     , _summaryChunkTotal(0)
     , _phase(PhaseIdle)
+    , _askUserOnUnplannedStop(false)
     , _maxToolIterations(kDefaultMaxToolIterations)
     , _toolBudgetChunk(kDefaultMaxToolIterations)
     , _toolIterations(0)
@@ -1529,8 +1530,36 @@ void Agent::sltResponseReceived(const LlmResponse &response)
         return;
     }
 
+    // The model ended its turn with plain text. That is not a finished task: the
+    // question appears in the chat, and the user decides whether the cycle stops
+    // or the model gets another go.
+    const QString reason = stored.content.trimmed().isEmpty()
+        ? tr("the model returned an empty reply")
+        : tr("the model stopped without calling finish_task/complete_task");
+    askAboutUnplannedStop(reason);
+
     setPhase(PhaseIdle);
     setBusy(false);
+}
+
+//----------------------------------------------
+
+void Agent::setAskUserOnUnplannedStop(bool on)
+{
+    _askUserOnUnplannedStop = on;
+}
+
+//----------------------------------------------
+
+void Agent::askAboutUnplannedStop(const QString &reason)
+{
+    if (!_askUserOnUnplannedStop)
+        return;
+    // Same shape as the other decisions of the app (budget, interruption): the
+    // question appears as a card in the chat, not as a modal message box.
+    askContinueOrFinish(tr("The request cycle is ending without a finish_task/complete_task "
+                           "call, so the task is not reported as finished.\n"
+                           "Reason: %1").arg(reason));
 }
 
 //----------------------------------------------
@@ -1570,6 +1599,7 @@ void Agent::sltClientFailed(const QString &error)
         return;
     }
 
+    askAboutUnplannedStop(error);
     emit failed(error);
     setPhase(PhaseIdle);
     setBusy(false);

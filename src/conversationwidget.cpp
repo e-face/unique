@@ -522,13 +522,17 @@ void ChatMessageFrame::applyTheme()
         _view->setStyleSheet(QString::fromUtf8(
             "QTextBrowser { background: transparent; border: none; padding: 0; color:%1; }")
                                  .arg(text));
+        QFont docFont = _view->document()->defaultFont();
+        docFont.setPointSize(qBound(8, s->fontPointSize(), 24));
+        _view->document()->setDefaultFont(docFont);
         _view->document()->setDefaultStyleSheet(QString::fromUtf8(
             "p { margin: 0 0 12px 0; color: %1; }"
             "pre { margin: 8px 0 12px 0; }"
             "ul, ol { margin: 4px 0 12px 18px; }"
             "h2, h3, h4 { margin: 16px 0 6px 0; color: %1; }"
-            "a { color: %2; }")
-                                                    .arg(text, accent));
+            "a { color: %2; font-size: %3pt; }")
+                                                    .arg(text, accent,
+                                                         QString::number(qBound(8, s->fontPointSize(), 24))));
     }
     // Rebuild the caption HTML: the author color depends on the light or dark theme.
     applyCollapsed();

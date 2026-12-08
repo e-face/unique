@@ -6,6 +6,7 @@
 #include "worker.h"
 #include "workertypes.h"
 //----------------------------------------------
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -938,11 +939,11 @@ static bool collectGeneralChanges(SettingsKind kind, const QJsonObject &general,
     };
     const IntField ints[] = {
         { "max_worker_depth", "maxWorkerDepth",
-          QT_TR_NOOP("worker tree depth"), s->maxWorkerDepth(kind) },
+          QT_TRANSLATE_NOOP("SettingsTools", "worker tree depth"), s->maxWorkerDepth(kind) },
         { "max_concurrent_workers", "maxConcurrentWorkers",
-          QT_TR_NOOP("concurrent workers"), s->maxConcurrentWorkers(kind) },
+          QT_TRANSLATE_NOOP("SettingsTools", "concurrent workers"), s->maxConcurrentWorkers(kind) },
         { "llm_timeout_sec", "llmTimeoutSec",
-          QT_TR_NOOP("model request timeout, s"), s->llmTimeoutSec(kind) },
+          QT_TRANSLATE_NOOP("SettingsTools", "model request timeout, s"), s->llmTimeoutSec(kind) },
     };
     for (size_t i = 0; i < sizeof(ints) / sizeof(ints[0]); ++i)
     {
@@ -960,7 +961,7 @@ static bool collectGeneralChanges(SettingsKind kind, const QJsonObject &general,
         change.id = QString::fromUtf8(ints[i].snake);
         change.intValue = v.toInt();
         change.text = QObject::tr("%1: %2 → %3")
-                          .arg(QObject::tr(ints[i].title))
+                          .arg(QCoreApplication::translate("SettingsTools", ints[i].title))
                           .arg(ints[i].current)
                           .arg(change.intValue);
         out->append(change);
@@ -975,11 +976,11 @@ static bool collectGeneralChanges(SettingsKind kind, const QJsonObject &general,
     };
     const BoolField bools[] = {
         { "shell_control", "shellControl",
-          QT_TR_NOOP("confirm shell commands"), s->shellControlEnabled(kind) },
+          QT_TRANSLATE_NOOP("SettingsTools", "confirm shell commands"), s->shellControlEnabled(kind) },
         { "outside_files_control", "outsideFilesControl",
-          QT_TR_NOOP("confirm files outside the project"), s->outsideFilesControlEnabled(kind) },
+          QT_TRANSLATE_NOOP("SettingsTools", "confirm files outside the project"), s->outsideFilesControlEnabled(kind) },
         { "system_settings_control", "systemSettingsControl",
-          QT_TR_NOOP("confirm system settings"),
+          QT_TRANSLATE_NOOP("SettingsTools", "confirm system settings"),
           s->systemSettingsControlEnabled(kind) },
     };
     for (size_t i = 0; i < sizeof(bools) / sizeof(bools[0]); ++i)
@@ -999,7 +1000,7 @@ static bool collectGeneralChanges(SettingsKind kind, const QJsonObject &general,
         change.id = QString::fromUtf8(bools[i].snake);
         change.boolValue = v.toBool();
         change.text = QObject::tr("%1: %2 → %3")
-                          .arg(QObject::tr(bools[i].title),
+                          .arg(QCoreApplication::translate("SettingsTools", bools[i].title),
                                bools[i].current ? QObject::tr("yes") : QObject::tr("no"),
                                change.boolValue ? QObject::tr("yes") : QObject::tr("no"));
         out->append(change);

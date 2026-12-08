@@ -2892,6 +2892,127 @@ void RunCommandAgentTool::killProcessTree(QProcess *process)
 
 //----------------------------------------------
 
+//----------------------------------------------
+#include "shellwindow.h"
+//----------------------------------------------
+
+TerminalAgentTool::TerminalAgentTool(Mode mode, Worker *owner, QObject *parent)
+    : AgentTool(parent)
+    , _mode(mode)
+    , _owner(owner)
+{
+}
+
+//----------------------------------------------
+
+QString TerminalAgentTool::name() const
+{
+    return QString::fromUtf8(_mode == Write ? "terminal_write" : "terminal_read");
+}
+
+//----------------------------------------------
+
+QString TerminalAgentTool::description() const
+{
+    if (_mode == Write)
+    {
+        return QString::fromUtf8(
+            "Types text into the real terminal window: the shell that runs on a pseudo "
+            "terminal (the Terminal menu item). This is the interactive path, use it for "
+            "programs that ask questions — ssh, an editor, a password prompt. press_enter "
+            "sends Return and starts the line; pass false for a bare key or a value that "
+            "must be typed without echo.");
+    }
+    return QString::fromUtf8(
+        "Reads the last rows of the real terminal window: what the shell printed after "
+        "terminal_write. Use it to see a prompt, a question, a password request or the "
+        "output of the previous command. The terminal window must be open.");
+}
+
+//----------------------------------------------
+
+QJsonObject TerminalAgentTool::parametersSchema() const
+{
+    QJsonObject textProperty;
+    textProperty.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    textProperty.insert(QString::fromUtf8("description"),
+                        QString::fromUtf8("What to type into the terminal."));
+
+    QJsonObject enterProperty;
+    enterProperty.insert(QString::fromUtf8("type"), QString::fromUtf8("boolean"));
+    enterProperty.insert(QString::fromUtf8("description"),
+                         QString::fromUtf8("Send Return after the text. Default true."));
+
+    QJsonObject rowsProperty;
+    rowsProperty.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
+    rowsProperty.insert(QString::fromUtf8("description"),
+                        QString::fromUtf8("How many last rows to return, 1..200. Default 40."));
+
+    QJsonObject properties;
+    QJsonArray required;
+    if (_mode == Write)
+    {
+        properties.insert(QString::fromUtf8("text"), textProperty);
+        properties.insert(QString::fromUtf8("press_enter"), enterProperty);
+        required.append(QString::fromUtf8("text"));
+    }
+    else
+    {
+        properties.insert(QString::fromUtf8("rows"), rowsProperty);
+    }
+
+    QJsonObject schema;
+    schema.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
+    schema.insert(QString::fromUtf8("properties"), properties);
+    schema.insert(QString::fromUtf8("required"), required);
+    return schema;
+}
+
+//----------------------------------------------
+
+QString TerminalAgentTool::invoke(QString argumentsJson, bool *ok)
+{
+    if (ok)
+        *ok = false;
+    const QJsonObject args = QJsonDocument::fromJson(argumentsJson.toUtf8()).object();
+    ShellWindow *shell = ShellWindow::instance();
+    if (!shell)
+    {
+        // The interactive path must not depend on the user having opened the
+        // window by hand, and it must not steal focus: the window is created
+        // hidden and waits in the terminal list until the user opens it.
+        shell = new ShellWindow(AppSettings::instance()->projectRoot(), 0);
+    }
+
+    if (_mode == Write)
+    {
+        const QString text = args.value(QString::fromUtf8("text")).toString();
+        if (text.isEmpty() && args.value(QString::fromUtf8("press_enter")).isUndefined())
+            return QString::fromUtf8("Nothing to type: pass the text parameter.");
+        const QJsonValue enterValue = args.value(QString::fromUtf8("press_enter"));
+        const bool enter = enterValue.isBool() ? enterValue.toBool() : true;
+        if (!shell->sendText(text, enter))
+            return QString::fromUtf8("The shell in the terminal window is not running.");
+        if (ok)
+            *ok = true;
+        return QString::fromUtf8("Sent %1 character(s) to the terminal%2.")
+            .arg(text.size())
+            .arg(enter ? QString::fromUtf8(" and pressed Return") : QString());
+    }
+
+    int rows = args.value(QString::fromUtf8("rows")).toInt(40);
+    if (rows < 1 || rows > 200)
+        rows = 40;
+    const QString tail = shell->screenTail(rows);
+    if (tail.trimmed().isEmpty())
+        return QString::fromUtf8("The terminal screen is empty.");
+    if (ok)
+        *ok = true;
+    return tail;
+}
+
+//----------------------------------------------
+
 QString RunCommandAgentTool::name() const
 {
     return QString::fromUtf8("run_command");

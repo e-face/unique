@@ -4,7 +4,7 @@
 //----------------------------------------------
 #include <QWidget>
 
-class QPlainTextEdit;
+class TerminalScreen;
 class CommandSession;
 
 //----------------------------------------------
@@ -35,7 +35,7 @@ private:
     QString expectedText() const;
 
     CommandSession *_session;
-    QPlainTextEdit *_view;
+    TerminalScreen *_view;
 };
 
 #endif // TERMINALWINDOW_H

@@ -37,17 +37,47 @@ QString MarkdownFormatter::escapeHtml(QString text)
 
 //----------------------------------------------
 
+static QString markdownBodyFont()
+{
+    return QString::number(qBound(8, AppSettings::instance()->fontPointSize(), 24));
+}
+
+/**
+ * @brief Size of inline code and fenced blocks, in points like the message text.
+ *
+ * The body text follows the appearance setting, so the code is deliberately one
+ * point smaller: it never looks bigger than the text around it, and it scales
+ * together with the setting instead of a fixed pixel value.
+ */
+static int markdownCodeFontPt()
+{
+    return qBound(7, AppSettings::instance()->fontPointSize() - 1, 24);
+}
+
+static QString markdownCodeFont()
+{
+    return QString::number(markdownCodeFontPt());
+}
+
+static double markdownFontScale()
+{
+    return double(qMax(8, AppSettings::instance()->fontPointSize())) / 11.0;
+}
+
+//----------------------------------------------
+
 QString MarkdownFormatter::formatInline(QString text)
 {
     const bool light = AppSettings::instance()->isLightTheme();
+    const QString px = markdownCodeFont();
     QRegExp code(QString::fromUtf8("`([^`]+)`"));
     text.replace(code, light
                  ? QString::fromUtf8(
-                       "<code style=\"background:#f3f3f3;color:#9a3412;padding:1px 5px;"
-                       "border-radius:3px;font-family:Consolas,monospace;font-size:13px;\">\\1</code>")
+                       "<span style=\"background:#f3f3f3;color:#9a3412;padding:1px 5px;"
+                       "border-radius:3px;font-family:'DejaVu Sans Mono',monospace;font-size:%1pt;\">\\1</span>").arg(px)
                  : QString::fromUtf8(
-                       "<code style=\"background:#2a2a2a;color:#ffe082;padding:1px 5px;"
-                       "border-radius:3px;font-family:Consolas,monospace;font-size:13px;\">\\1</code>"));
+                       "<span style=\"background:#2a2a2a;color:#ffe082;padding:1px 5px;"
+                       "border-radius:3px;font-family:'DejaVu Sans Mono',monospace;font-size:%1pt;\">\\1</span>").arg(px));
 
     QRegExp bold(QString::fromUtf8("\\*\\*([^*]+)\\*\\*"));
     text.replace(bold, QString::fromUtf8("<b>\\1</b>"));
@@ -61,8 +91,8 @@ QString MarkdownFormatter::formatInline(QString text)
     int pos = 0;
     while ((pos = link.indexIn(text, pos)) != -1)
     {
-        const QString html = QString::fromUtf8("<a href=\"%1\">%2</a>")
-                             .arg(link.cap(2), link.cap(1));
+        const QString html = QString::fromUtf8("<a href=\"%1\" style=\"font-size:%3pt\">%2</a>")
+                             .arg(link.cap(2), link.cap(1), markdownBodyFont());
         text.replace(pos, link.matchedLength(), html);
         pos += html.size();
     }
@@ -262,7 +292,7 @@ static void paintChartFrame(QPainter &painter, const QRect &area, const QString 
     if (title.isEmpty())
         return;
     painter.setPen(QColor(QString::fromUtf8("#1f2937")));
-    QFont titleFont(QString::fromUtf8("Segoe UI"), 11);
+    QFont titleFont(QString::fromUtf8("Segoe UI"), qMax(7, qRound(11 * markdownFontScale())));
     titleFont.setBold(true);
     painter.setFont(titleFont);
     const QString shown = QFontMetrics(titleFont).elidedText(
@@ -341,7 +371,7 @@ static QImage renderChartImage(const QString &body)
             painter.drawPie(pieRect, angle, spans.at(i));
             angle += spans.at(i);
         }
-        QFont labelFont(QString::fromUtf8("Segoe UI"), 9);
+        QFont labelFont(QString::fromUtf8("Segoe UI"), qMax(6, qRound(9 * markdownFontScale())));
         painter.setFont(labelFont);
         int y = top + 12;
         for (int i = 0; i < n; ++i)
@@ -384,7 +414,7 @@ static QImage renderChartImage(const QString &body)
     painter.drawLine(left, top, left, top + plotH);
     painter.drawLine(left, baseY, left + plotW, baseY);
 
-    QFont axisFont(QString::fromUtf8("Segoe UI"), 8);
+    QFont axisFont(QString::fromUtf8("Segoe UI"), qMax(6, qRound(8 * markdownFontScale())));
     painter.setFont(axisFont);
     painter.setPen(QColor(QString::fromUtf8("#64748b")));
     painter.drawText(QRect(0, top - 8, left - 6, 16), Qt::AlignRight | Qt::AlignVCenter,
@@ -392,7 +422,7 @@ static QImage renderChartImage(const QString &body)
     painter.drawText(QRect(0, top + plotH - 8, left - 6, 16), Qt::AlignRight | Qt::AlignVCenter,
                      QString::number(minValue, 'g', 4));
 
-    QFont labelFont(QString::fromUtf8("Segoe UI"), 8);
+    QFont labelFont(QString::fromUtf8("Segoe UI"), qMax(6, qRound(8 * markdownFontScale())));
     const int slot = plotW / n;
     if (type == QString::fromUtf8("line"))
     {
@@ -564,11 +594,12 @@ static QImage renderDiagramImage(const QString &body)
             maxRow = row;
     }
 
-    const int boxW = 148;
-    const int boxH = 36;
-    const int gapX = 64;
-    const int gapY = 22;
-    const int margin = 18;
+    const double scale = markdownFontScale();
+    const int boxW = qRound(148 * scale);
+    const int boxH = qRound(36 * scale);
+    const int gapX = qRound(64 * scale);
+    const int gapY = qRound(22 * scale);
+    const int margin = qRound(18 * scale);
     const int width = margin * 2 + (maxRank + 1) * boxW + maxRank * gapX;
     const int height = margin * 2 + (maxRow + 1) * boxH + maxRow * gapY;
     for (int i = 0; i < n; ++i)
@@ -587,7 +618,7 @@ static QImage renderDiagramImage(const QString &body)
     painter.drawRoundedRect(QRect(0, 0, image.width(), image.height()).adjusted(0, 0, -1, -1),
                             8, 8);
 
-    QFont labelFont(QString::fromUtf8("Segoe UI"), 8);
+    QFont labelFont(QString::fromUtf8("Segoe UI"), qMax(6, qRound(8 * scale)));
     painter.setFont(labelFont);
     for (int i = 0; i < edges.size(); ++i)
     {
@@ -630,7 +661,7 @@ static QImage renderDiagramImage(const QString &body)
         }
     }
 
-    QFont nodeFont(QString::fromUtf8("Segoe UI"), 9);
+    QFont nodeFont(QString::fromUtf8("Segoe UI"), qMax(6, qRound(9 * scale)));
     painter.setFont(nodeFont);
     for (int i = 0; i < n; ++i)
     {
@@ -756,6 +787,8 @@ QString MarkdownFormatter::toHtml(QString markdown, QString imageBaseDir)
                 {
                     const QByteArray key = QString::fromUtf8(chart ? "chart-v1\n" : "diagram-v1\n")
                                                .toUtf8()
+                                           + QByteArray::number(markdownCodeFontPt())
+                                           + QByteArray("\n")
                                            + fenceBuf.toUtf8();
                     const QByteArray hash = QCryptographicHash::hash(
                         key, QCryptographicHash::Sha1);
@@ -773,18 +806,20 @@ QString MarkdownFormatter::toHtml(QString markdown, QString imageBaseDir)
                 {
                     const QString token = QString::fromUtf8("@@CODE%1@@").arg(codeBlocks.size());
                     const bool light = AppSettings::instance()->isLightTheme();
+                    const QString codePx = markdownCodeFont();
                     codeBlocks.append((light
                                        ? QString::fromUtf8(
                                              "<pre style=\"background:#f6f8fa;color:#1f1f1f;"
                                              "padding:10px 12px;border-radius:6px;border:1px solid #e5e5e5;"
-                                             "font-family:Consolas,monospace;font-size:13px;"
+                                             "font-family:'DejaVu Sans Mono',monospace;font-size:%2pt;"
                                              "white-space:pre-wrap;\">%1</pre>")
                                        : QString::fromUtf8(
                                              "<pre style=\"background:#1e1e1e;color:#d7e8c8;"
                                              "padding:10px 12px;border-radius:6px;border-left:3px solid #6a9955;"
-                                             "font-family:Consolas,monospace;font-size:13px;"
+                                             "font-family:'DejaVu Sans Mono',monospace;font-size:%2pt;"
                                              "white-space:pre-wrap;\">%1</pre>"))
-                                      .arg(escapeHtml(fenceBuf.trimmed())));
+                                      .arg(escapeHtml(fenceBuf.trimmed()))
+                                      .arg(codePx));
                     rebuilt += token;
                     rebuilt += QChar('\n');
                 }

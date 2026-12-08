@@ -9,6 +9,13 @@
 #include <QDir>
 //----------------------------------------------
 
+namespace {
+/** Every live terminal window, oldest first. */
+QList<ShellWindow *> g_terminals;
+}
+
+//----------------------------------------------
+
 ShellWindow::ShellWindow(const QString &workDir, QWidget *parent)
     : QWidget(parent, Qt::Window)
     , _screen(0)
@@ -16,6 +23,7 @@ ShellWindow::ShellWindow(const QString &workDir, QWidget *parent)
     , _workDir(workDir)
     , _started(false)
 {
+    g_terminals.append(this);
     setAttribute(Qt::WA_DeleteOnClose, true);
     setObjectName(QString::fromUtf8("shellWindow"));
     setWindowTitle(QCoreApplication::translate("UserInterface", "Terminal — %1")
@@ -43,8 +51,67 @@ ShellWindow::ShellWindow(const QString &workDir, QWidget *parent)
 
 ShellWindow::~ShellWindow()
 {
+    g_terminals.removeAll(this);
     if (_pty)
         _pty->stop();
+}
+
+//----------------------------------------------
+
+ShellWindow *ShellWindow::instance()
+{
+    return g_terminals.isEmpty() ? 0 : g_terminals.last();
+}
+
+//----------------------------------------------
+
+QList<ShellWindow *> ShellWindow::sessions()
+{
+    return g_terminals;
+}
+
+//----------------------------------------------
+
+bool ShellWindow::shellRunning() const
+{
+    return _pty && _pty->isRunning();
+}
+
+//----------------------------------------------
+
+bool ShellWindow::sendText(const QString &text, bool pressEnter)
+{
+    if (!_pty)
+        return false;
+    if (!_pty->isRunning())
+    {
+        _started = true;
+        startShell();
+    }
+    if (!_pty->isRunning())
+        return false;
+    QByteArray bytes = text.toUtf8();
+    if (pressEnter)
+        bytes.append('\r');
+    _pty->writeInput(bytes);
+    return true;
+}
+
+//----------------------------------------------
+
+QString ShellWindow::screenTail(int rows) const
+{
+    if (!_screen)
+        return QString();
+    const int keep = qMax(1, rows);
+    QString text = _screen->toPlainText();
+    text.replace(QChar('\r'), QChar('\n'));
+    QStringList lines = text.split(QChar('\n'));
+    while (!lines.isEmpty() && lines.last().trimmed().isEmpty())
+        lines.removeLast();
+    if (lines.size() > keep)
+        lines = lines.mid(lines.size() - keep);
+    return lines.join(QString::fromUtf8("\n"));
 }
 
 //----------------------------------------------
@@ -119,10 +186,10 @@ void ShellWindow::sltRunning(bool running)
 void ShellWindow::applyTheme()
 {
     AppSettings *settings = AppSettings::instance();
-    Q_UNUSED(settings);
 
-    const QColor background(16, 16, 16);
-    const QColor foreground(220, 220, 220);
+    // Same colours as the command-output window: one look for both terminals.
+    const QColor background = settings->panelColor();
+    const QColor foreground = settings->textColor();
     if (_screen)
         _screen->applyTheme(background, foreground);
 

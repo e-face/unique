@@ -2738,7 +2738,8 @@ void MainWindow::sltInterruptionAnswered(bool continueWork)
 {
     ConversationWidget *widget = qobject_cast<ConversationWidget *>(sender());
     ChatSession *session = sessionByWidget(widget);
-    if (!session || !session->worker())
+    // The question is raised both by a worker session and by the main chat.
+    if (!session)
         return;
     if (continueWork)
     {
@@ -4864,8 +4865,13 @@ void MainWindow::sltOpenShell()
     QString root = AppSettings::instance()->projectRoot();
     if (root.isEmpty())
         root = QDir::currentPath();
-    ShellWindow *window = new ShellWindow(root);
+    // The worker may already have a terminal (it creates one hidden when a tool
+    // needs an interactive session): open that one instead of a second shell.
+    ShellWindow *window = ShellWindow::instance();
+    if (!window)
+        window = new ShellWindow(root);
     window->show();
+    window->raise();
     window->activateWindow();
 }
 
@@ -4929,7 +4935,7 @@ void MainWindow::setupMenus()
     _windowShellAction = _windowMenu->addAction(tr("Terminal"));
     connect(_windowShellAction, SIGNAL(triggered()), this, SLOT(sltOpenShell()));
 
-    _workerMenu = _menuBar->addMenu(QCoreApplication::translate("UserInterface", "Worker"));
+    _workerMenu = _menuBar->addMenu(tr("Worker"));
     _workerCompactAction = _workerMenu->addAction(tr("Compress context"));
     _workerCompactAction->setToolTip(
         tr("Condense the old history into a short summary, "
@@ -5020,6 +5026,8 @@ void MainWindow::retranslateUi()
         _windowGraphAction->setText(tr("Team"));
     if (_windowJournalAction)
         _windowJournalAction->setText(tr("Journal"));
+    if (_windowShellAction)
+        _windowShellAction->setText(tr("Terminal"));
     if (_workerMenu)
         _workerMenu->setTitle(tr("Worker"));
     if (_workerCompactAction)
@@ -5034,6 +5042,12 @@ void MainWindow::retranslateUi()
         _workerInterruptAction->setText(tr("Abort"));
         _workerInterruptAction->setToolTip(
             tr("Force-stop this worker, including a stuck command."));
+    }
+    if (_workerReportAction)
+    {
+        _workerReportAction->setText(tr("Report to parent"));
+        _workerReportAction->setToolTip(
+            tr("Abort the work and immediately send the current report to the parent."));
     }
     if (_windowSettingsAction)
         _windowSettingsAction->setText(tr("Settings"));
@@ -5172,14 +5186,6 @@ void MainWindow::sltLocaleChanged(const QString &code)
 {
     Q_UNUSED(code);
     retranslateUi();
-    if (_workerMenu)
-        _workerMenu->setTitle(QCoreApplication::translate("UserInterface", "Worker"));
-    if (_workerReportAction)
-    {
-        _workerReportAction->setText(tr("Report to parent"));
-        _workerReportAction->setToolTip(
-            tr("Abort the work and immediately send the current report to the parent."));
-    }
     // The hidden part of the model context is built from the same language
     // files, so the prompts of the living workers are rebuilt here.
     _workers->refreshPrompts();
@@ -6629,6 +6635,12 @@ void MainWindow::applyAppStyle()
                           ? QColor(s->windowColor()).darker(104).name()
                           : QColor(s->toolbarColor()).lighter(132).name();
     const QString chatBg = s->chatBackgroundColor().name();
+    // The caption sits on the window background: in the dark theme the two
+    // shades are close, so the title band gets a slightly lighter tone and the
+    // window header stays visible.
+    const QString caption = s->isLightTheme()
+                            ? win
+                            : QColor(win).lighter(118).name();
 
     // The composer carries its own stylesheet, which overrides the application
     // one: without this call it keeps the light palette of its constructor.
@@ -6639,7 +6651,7 @@ void MainWindow::applyAppStyle()
         "QMainWindow { background:%1; color:%2; }"
         "QMainWindow::separator { background:%6; width:1px; height:1px; }"
         "QMenuBar { background:transparent; color:%2; border:none; padding:0 4px; }"
-        "QWidget#windowCaption { background:%1; border:none; border-bottom:1px solid %6; }"
+        "QWidget#windowCaption { background:%CAPTION%; border:none; border-bottom:1px solid %6; }"
         "QToolButton#captionIcon { background:transparent; border:none; border-radius:0;"
         "  padding:0; min-width:28px; max-width:28px; }"
         "QToolButton#captionIcon:hover { background:%HOVER%; }"
@@ -6736,6 +6748,7 @@ void MainWindow::applyAppStyle()
                       .replace(QString::fromUtf8("%MUTED%"), muted)
                       .replace(QString::fromUtf8("%SCROLL%"), scroll)
                       .replace(QString::fromUtf8("%HOVER%"), hover)
+                      .replace(QString::fromUtf8("%CAPTION%"), caption)
                       .replace(QString::fromUtf8("%CHAT%"), chatBg));
 
     if (_captionBar)

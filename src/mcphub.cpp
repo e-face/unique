@@ -2,6 +2,7 @@
 //----------------------------------------------
 #include "agent.h"
 #include "agenttool.h"
+#include "applocale.h"
 #include "appsettings.h"
 #include "appversion.h"
 #include "secretbox.h"
@@ -1297,8 +1298,10 @@ QList<ToolOffer> McpHub::toolOffers() const
             used.append(unique);
             ToolOffer offer;
             offer.id = unique;
-            offer.title = rec.title;
-            offer.description = rec.description;
+            offer.title = AppLocale::instance()->toolText(
+                offer.id, QString::fromUtf8("name"), QString(), rec.title);
+            offer.description = AppLocale::instance()->toolText(
+                offer.id, QString::fromUtf8("description"), QString(), rec.description);
             offer.libraryId = QString::fromUtf8("mcp:") + session->serverId();
             offer.libraryTitle = QString::fromUtf8("MCP: ") + serverName;
             offer.builtin = false;

@@ -296,6 +296,24 @@ public:
     }
 
 protected:
+    /**
+     * @brief The caption band follows the chrome theme itself.
+     *
+     * The window stylesheet rule covers only the windows that define it (the
+     * main window and the terminal); a chromed dialog had no rule and fell back
+     * to the palette, so its title looked foreign to the theme. Painting here
+     * makes every chromed window use the same caption colour.
+     */
+    virtual void paintEvent(QPaintEvent *)
+    {
+        QPainter painter(this);
+        AppSettings *s = AppSettings::instance();
+        const QColor base = s->windowColor();
+        const QColor fill = s->isLightTheme() ? base : QColor(base).lighter(118);
+        painter.fillRect(rect(), fill);
+        painter.setPen(QPen(s->borderColor(), 1));
+        painter.drawLine(0, height() - 1, width(), height() - 1);
+    }
     virtual void mousePressEvent(QMouseEvent *event)
     {
 #ifndef Q_OS_WIN

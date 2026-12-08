@@ -273,6 +273,32 @@ private:
 //----------------------------------------------
 
 /**
+ * @brief Work in the real terminal window: type into the shell, read the screen.
+ *
+ * The window is the one the user opens from the Terminal menu item: a shell on
+ * a pseudo terminal (ConPTY). This is the interactive path, the one an ssh
+ * session needs; RunCommandAgentTool stays the non-interactive path.
+ */
+class TerminalAgentTool : public AgentTool
+{
+public:
+    enum Mode { Write, Read };
+
+    TerminalAgentTool(Mode mode, Worker *owner, QObject *parent = 0);
+
+    virtual QString     name() const;
+    virtual QString     description() const;
+    virtual QJsonObject parametersSchema() const;
+    virtual QString     invoke(QString argumentsJson, bool *ok);
+
+private:
+    Mode    _mode;
+    Worker *_owner;
+};
+
+//----------------------------------------------
+
+/**
  * @brief Return the result to the parent and stop the agent loop.
  */
 class CompleteTaskTool : public AgentTool

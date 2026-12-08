@@ -39,6 +39,10 @@ ChatSession::ChatSession(QObject *parent)
     connect(_agent, SIGNAL(notice(QString)), this, SLOT(sltMarkDirty()));
     connect(_agent, SIGNAL(serviceNotice(QString)), this, SLOT(sltMarkDirty()));
     connect(_agent, SIGNAL(toolBudgetStopRequested()), this, SLOT(sltToolBudgetStop()));
+    // Any stop that does not come from finish_task/complete_task (network error,
+    // empty reply, an exhausted budget, a stopped command) is confirmed by the
+    // user, with the reason in the question.
+    _agent->setAskUserOnUnplannedStop(true);
 }
 
 //----------------------------------------------

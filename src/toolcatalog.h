@@ -59,6 +59,7 @@ private:
     ToolCatalog();
 
     QList<ToolOffer> _offers;
+    QString          _loadedLang;
     bool             _loaded;
 };
 

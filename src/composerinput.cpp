@@ -1,4 +1,5 @@
 #include "composerinput.h"
+#include "shellwindow.h"
 #include <QCoreApplication>
 #include "commandregistry.h"
 #include "commandsession.h"
@@ -404,17 +405,43 @@ void ComposerInput::sltCommandsClicked()
     for (int i = 0; i < list.size(); ++i)
         if (list.at(i) && list.at(i)->isRunning())
             running.append(list.at(i));
-    if (running.isEmpty())
-        return;
     for (int i = 0; i < running.size(); ++i)
     {
         QAction *act = menu.addAction(running.at(i)->label());
         act->setData(QVariant::fromValue<qulonglong>(
             reinterpret_cast<qulonglong>(running.at(i))));
     }
+    // Real terminal sessions live in their own registry: the worker may create
+    // one without showing it, and this is the list where the user opens it.
+    const QList<ShellWindow *> shells = ShellWindow::sessions();
+    if (!running.isEmpty() && !shells.isEmpty())
+        menu.addSeparator();
+    foreach (ShellWindow *shell, shells)
+    {
+        if (!shell)
+            continue;
+        QAction *act = menu.addAction(shell->windowTitle());
+        act->setData(QString::fromUtf8("shell:%1")
+                         .arg(QString::number(reinterpret_cast<qulonglong>(shell))));
+    }
+    if (running.isEmpty() && shells.isEmpty())
+        return;
     QAction *chosen = menu.exec(_commandsButton->mapToGlobal(QPoint(0, -menu.sizeHint().height())));
     if (!chosen)
         return;
+    const QString actionData = chosen->data().toString();
+    if (actionData.startsWith(QString::fromUtf8("shell:")))
+    {
+        ShellWindow *shell = reinterpret_cast<ShellWindow *>(
+            actionData.mid(6).toULongLong());
+        if (shell)
+        {
+            shell->show();
+            shell->raise();
+            shell->activateWindow();
+        }
+        return;
+    }
     CommandSession *session =
         reinterpret_cast<CommandSession *>(chosen->data().toULongLong());
     if (session)

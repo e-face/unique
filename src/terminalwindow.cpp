@@ -6,9 +6,7 @@
 #include "projectworkspace.h"
 //----------------------------------------------
 #include <QByteArray>
-#include <QFont>
-#include <QFontDatabase>
-#include <QPlainTextEdit>
+#include <terminalscreen.h>
 #include <QVBoxLayout>
 //----------------------------------------------
 
@@ -20,19 +18,18 @@ TerminalWindow::TerminalWindow(CommandSession *session, QWidget *parent)
     setAttribute(Qt::WA_DeleteOnClose, true);
     setObjectName(QString::fromUtf8("terminalWindow"));
     setWindowTitle(QCoreApplication::translate("UserInterface", "Terminal — %1").arg(session ? session->label() : QString()));
-    resize(780, 440);
+    resize(900, 520);
 
     QVBoxLayout *root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
 
-    _view = new QPlainTextEdit(this);
-    _view->setObjectName(QString::fromUtf8("terminalView"));
+    // Same widget as the shell window: one look for both kinds of terminal.
+    _view = new TerminalScreen(this);
+    _view->setObjectName(QString::fromUtf8("terminalScreen"));
     _view->setReadOnly(true);
     _view->setLineWrapMode(QPlainTextEdit::NoWrap);
-    QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    mono.setPointSize(9);
-    _view->setFont(mono);
+    // The terminal screen sets its own fixed font and colours.
     root->addWidget(_view);
 
     applyTheme();
@@ -41,7 +38,7 @@ TerminalWindow::TerminalWindow(CommandSession *session, QWidget *parent)
     {
         const QString text = expectedText();
         if (!text.isEmpty())
-            _view->appendPlainText(text);
+            _view->feed(text.toUtf8());
         connect(session, SIGNAL(outputAppended(QByteArray)),
                 this, SLOT(sltOutput(QByteArray)));
         connect(session, SIGNAL(finishedSignal()), this, SLOT(sltFinished()));
@@ -54,9 +51,9 @@ void TerminalWindow::sltOutput(const QByteArray &chunk)
 {
     if (!_view || chunk.isEmpty())
         return;
-    _view->moveCursor(QTextCursor::End);
-    _view->insertPlainText(ProjectWorkspace::decodeConsoleOutput(chunk));
-    _view->moveCursor(QTextCursor::End);
+    // The stream goes through the same parser as the shell window, so colours
+    // and line breaks look identical.
+    _view->feed(chunk);
 }
 
 //----------------------------------------------
@@ -66,7 +63,8 @@ void TerminalWindow::sltFinished()
     if (!_view)
         return;
     const int code = _session ? _session->exitCode() : -1;
-    _view->appendPlainText(QString::fromUtf8("\n[command finished, code %1]").arg(code));
+    _view->feed(QString::fromUtf8("\r\n[command finished, code %1]\r\n")
+                    .arg(code).toUtf8());
 }
 
 //----------------------------------------------
@@ -76,7 +74,7 @@ void TerminalWindow::applyTheme()
     AppSettings *s = AppSettings::instance();
     setStyleSheet(QString::fromUtf8(
                       "QWidget#terminalWindow { background:%1; }"
-                      "QPlainTextEdit#terminalView { background:%2; color:%3; border:none;"
+                      "QPlainTextEdit#terminalScreen { background:%2; color:%3; border:none;"
                       "  selection-background-color:%4; }"
                       "QWidget#windowCaption { background:%1;"
                       "  border-bottom:1px solid %5; }"
@@ -139,17 +137,15 @@ void TerminalWindow::syncFromSession()
     if (full.startsWith(shown))
     {
         // Only the tail is missing: append it, keeping the scroll position.
-        _view->moveCursor(QTextCursor::End);
-        _view->insertPlainText(full.mid(shown.size()));
-        _view->moveCursor(QTextCursor::End);
+        _view->feed(full.mid(shown.size()).toUtf8());
         return;
     }
-    _view->setPlainText(full);
-    _view->moveCursor(QTextCursor::End);
+    _view->resetScreen();
+    _view->feed(full.toUtf8());
     // The completion note lives only in the view, not in the session buffer:
     // put it back so a re-shown window does not lose the exit code.
     if (_session->startedOk() && !_session->isRunning()
         && !_view->toPlainText().contains(QString::fromUtf8("[команда завершена")))
-        _view->appendPlainText(QString::fromUtf8("\n[command finished, code %1]")
-                                   .arg(_session->exitCode()));
+        _view->feed(QString::fromUtf8("\r\n[command finished, code %1]\r\n")
+                        .arg(_session->exitCode()).toUtf8());
 }

@@ -109,6 +109,13 @@ public:
     QList<LlmMessage> history() const;
     void setHistory(const QList<LlmMessage> &history);
     void requestStopAfterTools();
+    /**
+     * @brief Ask the user before a stop that did not come from
+     *        finish_task/complete_task; enabled for the visible chat session.
+     */
+    void setAskUserOnUnplannedStop(bool on);
+    /** Raises the in-chat question about ending the cycle. */
+    void askAboutUnplannedStop(const QString &reason);
     void appendContextNote(QString text);
     /**
      * @brief Add text to the model history without showing it in the chat.
@@ -118,8 +125,7 @@ public:
      * @brief The last assistant reply did not finish the task.
      *        Hide it in the chat and the journal; the model still has it.
      */
-    void retractLastAssistant();
-    /**
+    void retractLastAssistant();    /**
      * @brief The reply carried finish_task: its text is the same report and
      *        must not appear as a second, separate message in the chat.
      */
@@ -127,6 +133,7 @@ public:
     /** Publishes the finish_task report in the chat exactly once. */
     void deliverTaskReport(const QString &report);
     bool                _replyTextSuppressed;
+    bool                _askUserOnUnplannedStop;
     void holdForExternal();
     void sealIncompleteToolCalls(QString reason);
     /**

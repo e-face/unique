@@ -151,7 +151,7 @@ SOURCES += \
     src/terminalscreen.cpp \
     src/shellwindow.cpp
 
-RESOURCES += icons.qrc
+RESOURCES += icons.qrc fonts.qrc
 
 # Executable icon (Windows).
 win32:RC_ICONS = icon/unique.ico

@@ -2992,6 +2992,8 @@ static void addFileAndShellTools(Agent *agent, ProjectWorkspace *workspace, Work
     agent->addTool(new ListDirectoryAgentTool(workspace, agent));
     addLookupTools(agent, workspace, worker);
     agent->addTool(new RunCommandAgentTool(workspace, worker, agent));
+    agent->addTool(new TerminalAgentTool(TerminalAgentTool::Write, worker, agent));
+    agent->addTool(new TerminalAgentTool(TerminalAgentTool::Read, worker, agent));
     agent->addTool(new RequestPermissionTool(worker, agent));
 }
 
@@ -3385,6 +3387,8 @@ void WorkerManager::installTools(Worker *worker)
         addReadOnlyFileTools(agent, _workspace);
         addLookupTools(agent, _workspace, worker);
         agent->addTool(new RunCommandAgentTool(_workspace, worker, agent));
+        agent->addTool(new TerminalAgentTool(TerminalAgentTool::Write, worker, agent));
+        agent->addTool(new TerminalAgentTool(TerminalAgentTool::Read, worker, agent));
         agent->addTool(new RequestPermissionTool(worker, agent));
         agent->addTool(new RunToolTool(this, worker, agent));
         agent->addTool(new CompleteTaskTool(worker, agent));

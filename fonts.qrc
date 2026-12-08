@@ -1,0 +1,8 @@
+<RCC>
+    <qresource prefix="/font">
+        <file alias="DejaVuSansMono.ttf">assets/defaults/font/DejaVuSansMono.ttf</file>
+        <file alias="DejaVuSansMono-Bold.ttf">assets/defaults/font/DejaVuSansMono-Bold.ttf</file>
+        <file alias="DejaVuSansMono-Oblique.ttf">assets/defaults/font/DejaVuSansMono-Oblique.ttf</file>
+        <file alias="DejaVuSansMono-BoldOblique.ttf">assets/defaults/font/DejaVuSansMono-BoldOblique.ttf</file>
+    </qresource>
+</RCC>

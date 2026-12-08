@@ -1,5 +1,7 @@
 #include "graphthumb.h"
 //----------------------------------------------
+#include "applocale.h"
+//----------------------------------------------
 #include <QEvent>
 #include <QLabel>
 #include <QMouseEvent>
@@ -17,6 +19,8 @@ GraphThumb::GraphThumb(QWidget *parent)
     setObjectName(QString::fromUtf8("graphThumb"));
     setCursor(Qt::PointingHandCursor);
     setToolTip(tr("Open worker graph"));
+    connect(AppLocale::instance(), &AppLocale::languageChanged, this,
+            [this](const QString &) { setToolTip(tr("Open worker graph")); });
     setMinimumSize(120, 100);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
