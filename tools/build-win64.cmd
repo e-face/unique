@@ -5,10 +5,10 @@ rem Usage: tools\build-win64.cmd
 setlocal
 set QT64=C:\Qt\Qt5.9.9\5.9.9\msvc2017_64
 
-set VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2017\Community\VC\Auxiliary\Build\vcvars64.bat
+set VCVARS=%ProgramW6432%\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat
+if not exist "%VCVARS%" set VCVARS=%ProgramW6432%\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat
+if not exist "%VCVARS%" set VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2017\Community\VC\Auxiliary\Build\vcvars64.bat
 if not exist "%VCVARS%" set VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2017\Professional\VC\Auxiliary\Build\vcvars64.bat
-if not exist "%VCVARS%" set VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat
-if not exist "%VCVARS%" set VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat
 if not exist "%VCVARS%" (
     echo Visual Studio with the C++ toolset was not found.
     echo Set VCVARS to your vcvars64.bat and run this script again.
@@ -25,7 +25,7 @@ if errorlevel 1 exit /b 1
 pushd "%~dp0.."
 if not exist build64 mkdir build64
 pushd build64
-"%QT64%\bin\qmake.exe" ..\unique.pro -spec win32-msvc "CONFIG+=release"
+"%QT64%\bin\qmake.exe" ..\unique.pro -spec win32-msvc "CONFIG+=release" "QMAKE_MSC_VER=1916"
 if errorlevel 1 goto :fail
 nmake /nologo release
 if errorlevel 1 goto :fail
