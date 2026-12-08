@@ -5,6 +5,10 @@
 #   unique_<version>_debian_amd64.deb
 #   unique_<version>_ubuntu_amd64.deb
 #   unique-<version>-1.x86_64.rpm
+#
+# The package layout repeats the Windows distribution: /opt/unique holds the
+# binary, config, the speech model (models/vosk), the Vosk library (vosk),
+# the CAD plugin (plugins) and its runner (cad). Qt is taken from the distro.
 set -e
 
 REPO=/mnt/d/PROJECTS/github/unique
@@ -13,6 +17,7 @@ VERSION=$(sed -n 's/.*UNIQUE_APP_VERSION "\(.*\)".*/\1/p' "$REPO/src/appversion.
 ARCH=amd64
 ROOT=/tmp/unique-pkg
 TOP=/tmp/rpmbuild
+APP=$ROOT/opt/unique
 
 if [ ! -x "$BINARY" ]; then
     echo "Binary not found: $BINARY" >&2
@@ -23,12 +28,41 @@ if [ -z "$VERSION" ]; then
     exit 1
 fi
 
-#--------------------------------------------------------------
-# A single staging tree is shared by the deb and the rpm builds.
 rm -rf "$ROOT"
-mkdir -p "$ROOT/usr/bin" "$ROOT/usr/share/unique" "$ROOT/usr/share/applications" "$ROOT/DEBIAN"
-install -m 755 "$BINARY" "$ROOT/usr/bin/unique"
-cp -a "$REPO/assets/defaults" "$ROOT/usr/share/unique/config"
+mkdir -p "$APP" "$ROOT/usr/bin" "$ROOT/usr/share/applications" "$ROOT/DEBIAN"
+
+install -m 755 "$BINARY" "$APP/Unique"
+
+# Texts and themes: the same files that tools/sync-config.sh copies for a dev build.
+cp -a "$REPO/assets/defaults" "$APP/config"
+
+# Speech recognition: the Vosk model is data, the library comes from the Linux build.
+if [ -d "$REPO/bin/models/vosk" ]; then
+    mkdir -p "$APP/models"
+    cp -a "$REPO/bin/models/vosk" "$APP/models/"
+else
+    echo "warning: no speech model in bin/models/vosk" >&2
+fi
+if [ -d "$REPO/bin-ubuntu/vosk" ]; then
+    cp -a "$REPO/bin-ubuntu/vosk" "$APP/"
+else
+    echo "warning: no libvosk.so in bin-ubuntu/vosk" >&2
+fi
+
+# The CAD plugin is architecture specific: take the Linux shared object.
+if [ -d "$REPO/bin-ubuntu/plugins" ]; then
+    cp -a "$REPO/bin-ubuntu/plugins" "$APP/"
+fi
+if [ -f "$REPO/bin/cad/cad_runner.py" ]; then
+    mkdir -p "$APP/cad"
+    cp -a "$REPO/bin/cad/." "$APP/cad/"
+fi
+
+cat > "$ROOT/usr/bin/unique" <<'EOF'
+#!/bin/sh
+exec /opt/unique/Unique "$@"
+EOF
+chmod 755 "$ROOT/usr/bin/unique"
 
 cat > "$ROOT/usr/share/applications/unique.desktop" <<'EOF'
 [Desktop Entry]
@@ -46,11 +80,11 @@ Version: $VERSION
 Section: devel
 Priority: optional
 Architecture: $ARCH
-Depends: libqt5core5a, libqt5gui5, libqt5widgets5, libqt5network5, libqt5svg5
+Depends: libc6, libstdc++6, libqt5core5a | libqt5core5t64, libqt5gui5 | libqt5gui5t64, libqt5network5 | libqt5network5t64, libqt5widgets5 | libqt5widgets5t64, libqt5svg5
 Maintainer: Unique <unique@localhost>
 Description: Unique - AI agent desktop
  An IDE-like chat for a language model with worker tree, tools, journal,
- project files, terminal and localization.
+ project files, terminal, speech recognition and localization.
 EOF
 
 dpkg-deb --build --root-owner-group "$ROOT" "$REPO/dist/unique_${VERSION}_ubuntu_${ARCH}.deb" >/dev/null
@@ -61,10 +95,8 @@ echo "deb: $REPO/dist/unique_${VERSION}_debian_${ARCH}.deb"
 #--------------------------------------------------------------
 # The rpm is packed from the same files through a generated spec.
 rm -rf "$TOP"
-mkdir -p "$TOP/SPECS" "$TOP/BUILD" "$TOP/RPMS" "$TOP/SOURCES" "$TOP/BUILDROOT"
-STAGE="$TOP/stage"
-mkdir -p "$STAGE"
-cp -a "$ROOT/usr" "$STAGE/"
+mkdir -p "$TOP/SPECS" "$TOP/BUILD" "$TOP/RPMS" "$TOP/SOURCES" "$TOP/BUILDROOT" "$TOP/stage"
+cp -a "$ROOT/opt" "$ROOT/usr" "$TOP/stage/"
 
 cat > "$TOP/SPECS/unique.spec" <<EOF
 Name: unique
@@ -78,15 +110,15 @@ AutoReqProv: no
 
 %description
 An IDE-like chat for a language model with worker tree, tools, journal,
-project files, terminal and localization.
+project files, terminal, speech recognition and localization.
 
 %install
 mkdir -p %{buildroot}
-cp -a $STAGE/usr %{buildroot}/
+cp -a $TOP/stage/. %{buildroot}/
 
 %files
+/opt/unique
 /usr/bin/unique
-/usr/share/unique
 /usr/share/applications/unique.desktop
 EOF
 
