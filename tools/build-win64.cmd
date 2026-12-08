@@ -1,0 +1,49 @@
+@echo off
+rem Builds the 64-bit release and the x64 MSI.
+rem Needs Visual Studio 2017/2019/2022 with the C++ toolset and Qt 5.9.9 msvc2017_64.
+rem Usage: tools\build-win64.cmd
+setlocal
+set QT64=C:\Qt\Qt5.9.9\5.9.9\msvc2017_64
+
+set VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2017\Community\VC\Auxiliary\Build\vcvars64.bat
+if not exist "%VCVARS%" set VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2017\Professional\VC\Auxiliary\Build\vcvars64.bat
+if not exist "%VCVARS%" set VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat
+if not exist "%VCVARS%" set VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat
+if not exist "%VCVARS%" (
+    echo Visual Studio with the C++ toolset was not found.
+    echo Set VCVARS to your vcvars64.bat and run this script again.
+    exit /b 1
+)
+if not exist "%QT64%\bin\qmake.exe" (
+    echo Qt 64-bit was not found: %QT64%
+    exit /b 1
+)
+
+call "%VCVARS%" >nul
+if errorlevel 1 exit /b 1
+
+pushd "%~dp0.."
+if not exist build64 mkdir build64
+pushd build64
+"%QT64%\bin\qmake.exe" ..\unique.pro -spec win32-msvc "CONFIG+=release"
+if errorlevel 1 goto :fail
+nmake /nologo release
+if errorlevel 1 goto :fail
+popd
+
+if not exist dist\stage-win64 mkdir dist\stage-win64
+copy /y build64\bin\Unique.exe dist\stage-win64\Unique.exe >nul
+if errorlevel 1 goto :fail
+
+rem The MSI script also refreshes config from assets/defaults and the update channel.
+powershell -NoProfile -ExecutionPolicy Bypass -File installer\build-msi.ps1 -Only x64
+if errorlevel 1 goto :fail
+
+popd
+echo Done: dist\Unique-0.5.2-win64.msi
+exit /b 0
+
+:fail
+popd
+echo Build failed.
+exit /b 1
