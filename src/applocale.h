@@ -61,6 +61,9 @@ private:
     QHash<QString, QString> _modelFallback;
     QTranslator             _qtTranslator;
     bool                    _qtInstalled;
+    /** Strings of Qt itself (dialogs): strings/<lang>/qt.qm. */
+    QTranslator             _qtLibraryTranslator;
+    bool                    _qtLibraryInstalled;
 };
 
 //----------------------------------------------

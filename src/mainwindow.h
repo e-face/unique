@@ -168,6 +168,7 @@ private slots:
     void sltRefreshWorkerUi();
     void sltResumeProjectSwitch();
     void sltLocaleChanged(const QString &code);
+    void sltModelLanguageChanged(const QString &code);
     void sltComposerVcsAction(QString actionId);
     void sltVcsCommit();
     void sltVcsPush();

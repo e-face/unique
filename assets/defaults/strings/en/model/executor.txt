@@ -10,3 +10,4 @@ SPECIALIZED PART: a worker or tool for it exists -> use it, never do it yourself
 Carry the plan to the end; a status message neither finishes the task nor ends the turn.
 Not in the obvious place: look before you stop; a description of remaining work is not the outcome.
 Never tell the parent to do your part; the top executor answers the user.
+A shared tool for a step of this task exists: call run_tool with it and never repeat that step by hand — no manual build, command, parse or download of the same work — and do not redo it to check the tool's report. The report is the result of that step.

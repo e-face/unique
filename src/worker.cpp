@@ -2,8 +2,10 @@
 #include <QCoreApplication>
 //----------------------------------------------
 #include "agent.h"
+#include "applocale.h"
 #include "appsettings.h"
 #include "chatsession.h"
+#include "mcphub.h"
 #include "knowledgestore.h"
 #include "llmtypes.h"
 #include "projectbrief.h"
@@ -458,6 +460,60 @@ void Worker::clearPendingFollowUps()
 {
     _pendingFollowUps.clear();
     _pendingAuthors.clear();
+    // Stop also drops clarifications the user queued but never delivered.
+    _pendingClarifications.clear();
+}
+
+//----------------------------------------------
+
+bool Worker::hasPendingClarifications() const
+{
+    return !_pendingClarifications.isEmpty();
+}
+
+//----------------------------------------------
+
+void Worker::queueUserClarification(QString message)
+{
+    const QString trimmed = message.trimmed();
+    if (trimmed.isEmpty())
+        return;
+    if (!_session || !_session->agent())
+        return;
+    _pendingClarifications.append(trimmed);
+    sltFlushClarifications();
+}
+
+//----------------------------------------------
+
+void Worker::sltFlushClarifications()
+{
+    if (_userStopped || _completed)
+        return;
+    if (_pendingClarifications.isEmpty())
+        return;
+    if (!_session || !_session->agent())
+        return;
+    Agent *agent = _session->agent();
+    // One request at a time: a clarification never cuts a running request short.
+    if (agent->isBusy() || agent->isWaitingToolBudget())
+        return;
+    if (_state != WorkerStateRunning)
+        return;
+    const QString text = _pendingClarifications.takeFirst();
+    // Deliberately not sendFollowUp(): that path clears the work plan and resets
+    // the report counters, which would break the task the user only wanted to
+    // refine. The plan, the state and the counters stay untouched.
+    const QString prefix = AppLocale::instance()->model(
+        QString::fromUtf8("user_clarification"),
+        QString::fromUtf8(
+            "The user adds a clarification to the task you are doing now. "
+            "Keep the current plan and continue from where you are: do not start "
+            "over and do not drop finished steps.\n\n"));
+    agent->setTurnAuthor(tr("User"));
+    agent->sendUserMessage(prefix + text, AgentUserIngressFollowUp);
+    if (!_pendingClarifications.isEmpty())
+        QMetaObject::invokeMethod(this, "sltFlushClarifications", Qt::QueuedConnection);
 }
 
 //----------------------------------------------
@@ -1586,6 +1642,8 @@ void Worker::startTask()
 
 void Worker::complete(QString result, bool ok)
 {
+    // The task is over: the MCP instances this worker opened must not outlive it.
+    McpHub::instance()->closeInstancesFor(id());
     if (!_pendingFollowUps.isEmpty())
     {
         _result = result;
@@ -2557,6 +2615,11 @@ void Worker::sltBusyChanged(bool busy)
         emit stateChanged();
     if (_userStopped)
         return;
+    if (!_pendingClarifications.isEmpty())
+    {
+        QMetaObject::invokeMethod(this, "sltFlushClarifications", Qt::QueuedConnection);
+        return;
+    }
     if (!_pendingFollowUps.isEmpty())
     {
         QMetaObject::invokeMethod(this, "sltFlushFollowUps", Qt::QueuedConnection);
@@ -2773,6 +2836,15 @@ void Worker::sltToolBatchFinished()
 {
     if (_userStopped)
         return;
+    // A clarification typed by the user must reach the model between two requests,
+    // not after the whole task. The batch is over, so the loop is held here and the
+    // clarification becomes the next turn with the same history and the same plan.
+    if (_session && _session->agent() && !_pendingClarifications.isEmpty())
+    {
+        _session->agent()->holdForExternal();
+        QMetaObject::invokeMethod(this, "sltFlushClarifications", Qt::QueuedConnection);
+        return;
+    }
     noteToolBatch();
     if (_parkForGroupDialogue)
     {

@@ -3004,6 +3004,10 @@ Why: %1</source>
       <translation>界面语言</translation>
     </message>
     <message>
+      <source>Model language</source>
+      <translation>模型语言</translation>
+    </message>
+    <message>
       <location filename="../src/settingspage.cpp" line="450" />
       <location filename="../src/settingspage.cpp" line="881" />
       <source>Model profiles</source>

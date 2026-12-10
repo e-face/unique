@@ -139,6 +139,7 @@ SettingsPage::SettingsPage(SettingsKind kind, QWidget *parent)
     , _appearanceBox(0)
     , _languageGroup(0)
     , _languageCombo(0)
+    , _modelLanguageCombo(0)
     , _permissionsHeadingLabel(0)
     , _profileForm(0)
     , _presetForm(0)
@@ -373,6 +374,19 @@ QWidget *SettingsPage::buildLanguageBox()
     _languageForm->addRow(tr("Interface language"), _languageCombo);
     connect(_languageCombo, SIGNAL(currentIndexChanged(int)),
             this, SLOT(sltLanguageComboChanged(int)));
+
+    // The answer language of the model is independent of the interface: the user
+    // can keep a Russian UI and still want English answers.
+    _modelLanguageCombo = new QComboBox(_languageGroup);
+    const QList<AppSettings::ModelLanguage> languages = AppSettings::modelLanguages();
+    for (int i = 0; i < languages.size(); ++i)
+        _modelLanguageCombo->addItem(languages.at(i).nativeName, languages.at(i).code);
+    const int modelIdx = _modelLanguageCombo->findData(AppSettings::instance()->modelLanguage());
+    if (modelIdx >= 0)
+        _modelLanguageCombo->setCurrentIndex(modelIdx);
+    _languageForm->addRow(tr("Model language"), _modelLanguageCombo);
+    connect(_modelLanguageCombo, SIGNAL(currentIndexChanged(int)),
+            this, SLOT(sltModelLanguageComboChanged(int)));
     return _languageGroup;
 }
 
@@ -392,12 +406,26 @@ void SettingsPage::sltLanguageComboChanged(int index)
 
 //----------------------------------------------
 
+void SettingsPage::sltModelLanguageComboChanged(int index)
+{
+    if (!_modelLanguageCombo || index < 0)
+        return;
+    const QString code = _modelLanguageCombo->itemData(index).toString();
+    if (code.isEmpty())
+        return;
+    AppSettings::instance()->setModelLanguage(code);
+}
+
+//----------------------------------------------
+
 void SettingsPage::retranslateUi()
 {
     if (_languageGroup)
         _languageGroup->setTitle(tr("Language"));
     if (_languageForm && _languageCombo)
         setFormLabelText(_languageForm, _languageCombo, tr("Interface language"));
+    if (_languageForm && _modelLanguageCombo)
+        setFormLabelText(_languageForm, _modelLanguageCombo, tr("Model language"));
     if (_languageCombo && _languageGroup)
     {
         const QSignalBlocker blocker(_languageCombo);

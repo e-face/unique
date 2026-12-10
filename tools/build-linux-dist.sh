@@ -87,8 +87,21 @@ Description: Unique - AI agent desktop
  project files, terminal, speech recognition and localization.
 EOF
 
+# Each package carries the update address of its own system; the program appends
+# the installed version to that url and asks the server for a newer release.
+use_update_ini()
+{
+    if [ -f "$REPO/installer/update/$1.ini" ]; then
+        cp "$REPO/installer/update/$1.ini" "$APP/config/update.ini"
+    else
+        echo "warning: installer/update/$1.ini not found" >&2
+    fi
+}
+
+use_update_ini ubuntu
 dpkg-deb --build --root-owner-group "$ROOT" "$REPO/dist/unique_${VERSION}_ubuntu_${ARCH}.deb" >/dev/null
-cp "$REPO/dist/unique_${VERSION}_ubuntu_${ARCH}.deb" "$REPO/dist/unique_${VERSION}_debian_${ARCH}.deb"
+use_update_ini debian
+dpkg-deb --build --root-owner-group "$ROOT" "$REPO/dist/unique_${VERSION}_debian_${ARCH}.deb" >/dev/null
 echo "deb: $REPO/dist/unique_${VERSION}_ubuntu_${ARCH}.deb"
 echo "deb: $REPO/dist/unique_${VERSION}_debian_${ARCH}.deb"
 
@@ -96,6 +109,7 @@ echo "deb: $REPO/dist/unique_${VERSION}_debian_${ARCH}.deb"
 # The rpm is packed from the same files through a generated spec.
 rm -rf "$TOP"
 mkdir -p "$TOP/SPECS" "$TOP/BUILD" "$TOP/RPMS" "$TOP/SOURCES" "$TOP/BUILDROOT" "$TOP/stage"
+use_update_ini redhat
 cp -a "$ROOT/opt" "$ROOT/usr" "$TOP/stage/"
 
 cat > "$TOP/SPECS/unique.spec" <<EOF

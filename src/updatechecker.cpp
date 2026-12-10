@@ -839,8 +839,9 @@ void UpdateChecker::handleDownload(const QByteArray &data, const QByteArray &con
     }
     else
     {
-        started = QProcess::startDetached(
-            path, QStringList(), QFileInfo(path).absolutePath());
+        const QFileInfo installer(path);
+        started = installer.exists() && installer.isFile()
+                  && QProcess::startDetached(path, QStringList(), installer.absolutePath());
     }
     if (!started)
     {

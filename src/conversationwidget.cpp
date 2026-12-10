@@ -593,7 +593,29 @@ void ChatMessageFrame::sltAnchorClicked(const QUrl &url)
         emit linkActivated(url);
         return;
     }
-    QDesktopServices::openUrl(url);
+    // Only URLs with a real target reach the shell. A model-written link such as
+    // "\\" or "/" would otherwise make Windows show its own "cannot find" dialog.
+    if (url.isLocalFile())
+    {
+        const QString path = url.toLocalFile();
+        if (path.isEmpty() || !QFileInfo(path).exists())
+        {
+            qWarning("ChatMessageFrame: local link skipped, no such file: \"%s\"",
+                     qPrintable(url.toString()));
+            return;
+        }
+        QDesktopServices::openUrl(url);
+        return;
+    }
+    const QString scheme = url.scheme().toLower();
+    if (scheme == QString::fromUtf8("http") || scheme == QString::fromUtf8("https")
+        || scheme == QString::fromUtf8("mailto") || scheme == QString::fromUtf8("ftp"))
+    {
+        QDesktopServices::openUrl(url);
+        return;
+    }
+    qWarning("ChatMessageFrame: link skipped, unsupported target: \"%s\"",
+             qPrintable(url.toString()));
 }
 
 //----------------------------------------------

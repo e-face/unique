@@ -76,6 +76,15 @@ public:
     void beginFollowUp(QString message);
     void clearPendingFollowUps();
     bool hasPendingFollowUps() const;
+    /**
+     * @brief Queue a clarification typed by the user while the agent works.
+     *
+     * It is not a follow-up: the running task keeps its plan, its state and its
+     * counters. The text reaches the model at the next free moment, between two
+     * requests, so nothing is interrupted.
+     */
+    void queueUserClarification(QString message);
+    bool hasPendingClarifications() const;
 
     ChatSession *session() const;
     void setSession(ChatSession *session);
@@ -265,6 +274,7 @@ private slots:
     void sltResumeAfterError();
     void sltFinishWaitingChildren();
     void sltFlushFollowUps();
+    void sltFlushClarifications();
     void sltPruneUnusedChildren();
     void sltIdleAfterBusy();
 
@@ -320,6 +330,7 @@ private:
     QString       _pendingAlwaysKey;
     QList<Worker *> _touchedThisTurn;
     QStringList   _pendingFollowUps;
+    QStringList   _pendingClarifications;
     QStringList   _pendingAuthors;
     QString       _architecture;
     QList<WorkSubtask> _workPlan;

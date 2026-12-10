@@ -4,6 +4,7 @@
 #include "applocale.h"
 #include "appsettings.h"
 #include "llmclient.h"
+#include "mcphub.h"
 //----------------------------------------------
 #include <QBuffer>
 #include <QDir>
@@ -22,6 +23,8 @@
 //----------------------------------------------
 
 static const int kDefaultMaxToolIterations = 1000;
+// Unplanned stops in a row that the agent continues by itself before it asks.
+static const int kUnplannedStopAttemptsBeforeAsk = 5;
 
 //----------------------------------------------
 
@@ -276,6 +279,7 @@ Agent::Agent(QObject *parent)
     , _summaryChunkTotal(0)
     , _phase(PhaseIdle)
     , _askUserOnUnplannedStop(false)
+    , _unplannedStopAttempts(0)
     , _maxToolIterations(kDefaultMaxToolIterations)
     , _toolBudgetChunk(kDefaultMaxToolIterations)
     , _toolIterations(0)
@@ -537,6 +541,9 @@ void Agent::deliverTaskReport(const QString &report)
     const QString trimmed = report.trimmed();
     if (trimmed.isEmpty())
         return;
+    // A finished task is a correct answer: the next unplanned stop starts again
+    // from the first silent attempt.
+    _unplannedStopAttempts = 0;
     // From now on the reply text of this turn is not published: the report
     // below is what the user reads, so the chat cannot get two reports.
     _replyTextSuppressed = true;
@@ -830,11 +837,44 @@ QString Agent::effectiveSystemPrompt() const
                           "do not read, list or modify it."))
                       .arg(_projectDirectory);
     }
-    // The answer language follows the interface language, not the language the
-    // user happens to type in.
-    const QString language = locale->model(QString::fromUtf8("answer_language"));
+    // The answer language is a program setting, not something the model guesses:
+    // it gets a direct order with the language name.
+    const QString languageName =
+            AppSettings::modelLanguageEnglishName(AppSettings::instance()->modelLanguage());
+    QString language = locale->model(
+                QString::fromUtf8("answer_language"),
+                QString::fromUtf8(
+                    "Answer in %1. Every sentence you write for the user — plan, "
+                    "progress, report — follows that language, whatever language "
+                    "these instructions or the surrounding messages are written in. "
+                    "Keep code, file paths, function names and identifiers exactly "
+                    "as they are."));
     if (!language.isEmpty())
+    {
+        if (!languageName.isEmpty() && language.contains(QString::fromUtf8("%1")))
+            language = language.arg(languageName);
         text += QString::fromUtf8("\n\n") + language;
+    }
+    // A worker must know that MCP servers exist. Without this block it starts a
+    // CAD or a file server by hand with run_command, gets no functions, and the
+    // hub stays invisible.
+    QStringList mcpNames;
+    foreach (const McpServerConfig &config, McpHub::instance()->servers())
+    {
+        if (!config.enabled)
+            continue;
+        mcpNames.append(config.name.trimmed().isEmpty() ? config.id
+                                                        : config.name.trimmed());
+    }
+    if (!mcpNames.isEmpty())
+    {
+        QString block = locale->model(QString::fromUtf8("mcp"), QString());
+        if (!block.isEmpty())
+        {
+            block = block.arg(mcpNames.join(QString::fromUtf8(", ")));
+            text += QString::fromUtf8("\n\n") + block;
+        }
+    }
     return text;
 }
 
@@ -1261,6 +1301,10 @@ void Agent::sendUserMultimodal(QString text, QJsonArray contentParts, int ingres
 void Agent::beginUserTurn(QString text, int ingress, QJsonArray contentParts)
 {
     _lastUserIngress = ingress;
+    // A new request from the outside starts the count of unplanned stops anew;
+    // a service ping (tool result) must not.
+    if (ingress != AgentUserIngressSystem)
+        _unplannedStopAttempts = 0;
     LlmMessage user;
     user.role = LlmRoleUser;
     user.content = text;
@@ -1524,6 +1568,9 @@ void Agent::sltResponseReceived(const LlmResponse &response)
                             || !stored.toolCalls.isEmpty();
     if (wantsTools)
     {
+        // A productive turn: the model went on with real work, so the run of
+        // unsuccessful continue attempts is over and the count starts again.
+        _unplannedStopAttempts = 0;
         if (!_history.isEmpty())
             ensureToolCallIds(&_history.last());
         handleToolCalls(_history.last());
@@ -1551,10 +1598,27 @@ void Agent::setAskUserOnUnplannedStop(bool on)
 
 //----------------------------------------------
 
+void Agent::resetUnplannedStopAttempts()
+{
+    _unplannedStopAttempts = 0;
+}
+
+//----------------------------------------------
+
 void Agent::askAboutUnplannedStop(const QString &reason)
 {
     if (!_askUserOnUnplannedStop)
         return;
+    // A model that ends its turn without finish_task/complete_task usually only
+    // needs another round, so the first attempts are continued silently. The user
+    // is asked from the fifth stop in a row.
+    if (++_unplannedStopAttempts < kUnplannedStopAttemptsBeforeAsk)
+    {
+        // Busy right now: continueChat() remembers the request and the run starts
+        // as soon as the agent goes idle.
+        continueChat();
+        return;
+    }
     // Same shape as the other decisions of the app (budget, interruption): the
     // question appears as a card in the chat, not as a modal message box.
     askContinueOrFinish(tr("The request cycle is ending without a finish_task/complete_task "

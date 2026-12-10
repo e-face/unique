@@ -149,6 +149,11 @@ void AppLocale::loadQtTranslator(const QString &dir)
         app->removeTranslator(&_qtTranslator);
         _qtInstalled = false;
     }
+    if (_qtLibraryInstalled)
+    {
+        app->removeTranslator(&_qtLibraryTranslator);
+        _qtLibraryInstalled = false;
+    }
     // English is the source language: its literals need no .qm file.
     if (normalizeLanguageCode(_language) == QString::fromUtf8("en"))
         return;
@@ -159,6 +164,15 @@ void AppLocale::loadQtTranslator(const QString &dir)
     {
         app->installTranslator(&_qtTranslator);
         _qtInstalled = true;
+    }
+    // Qt's own strings (file dialogs, message boxes, standard buttons) live in a
+    // separate catalogue. Installed after ours, so our texts win where both have
+    // a translation for the same context.
+    const QString libraryPath = dir + QString::fromUtf8("/qt.qm");
+    if (QFileInfo::exists(libraryPath) && _qtLibraryTranslator.load(libraryPath))
+    {
+        app->installTranslator(&_qtLibraryTranslator);
+        _qtLibraryInstalled = true;
     }
 }
 

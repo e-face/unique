@@ -758,6 +758,8 @@ MainWindow::MainWindow(QWidget *parent)
     setupMenus();
     connect(AppLocale::instance(), SIGNAL(languageChanged(QString)),
             this, SLOT(sltLocaleChanged(QString)));
+    connect(AppSettings::instance(), SIGNAL(modelLanguageChanged(QString)),
+            this, SLOT(sltModelLanguageChanged(QString)));
     connect(_workers, SIGNAL(workerCreated(Worker*)),
             this, SLOT(sltWorkerCreated(Worker*)));
     connect(_workers, SIGNAL(workerAboutToBeRemoved(Worker*)),
@@ -1272,12 +1274,52 @@ void MainWindow::openProjectAt(QString workspace)
 
 //----------------------------------------------
 
+//----------------------------------------------
+// Native dialogs are disabled app-wide (see windowchrome.cpp), and a Qt dialog
+// does not inherit the chat stylesheet: without this it stays light in the dark
+// theme. The colours come from the current theme, exactly like the message boxes.
+static void applyFileDialogTheme(QFileDialog *dialog)
+{
+    if (!dialog)
+        return;
+    AppSettings *s = AppSettings::instance();
+    const QString accentText = s->isLightTheme() ? QString::fromUtf8("#ffffff")
+                                                 : QString::fromUtf8("#101418");
+    dialog->setStyleSheet(QString::fromUtf8(
+        "QFileDialog, QFileDialog QWidget { background:%1; color:%4; }"
+        "QFileDialog QHeaderView::section { background:%2; color:%5; border:none;"
+        " border-right:1px solid %6; border-bottom:1px solid %6; padding:4px 6px; }"
+        "QFileDialog QTreeView, QFileDialog QListView { background:%2; color:%4;"
+        " alternate-background-color:%1; border:1px solid %6; }"
+        "QFileDialog QTreeView::item:selected, QFileDialog QListView::item:selected {"
+        " background:%7; color:%8; }"
+        "QFileDialog QLineEdit, QFileDialog QComboBox { background:%3; color:%4;"
+        " border:1px solid %6; border-radius:4px; padding:3px 6px; }"
+        "QFileDialog QComboBox QAbstractItemView { background:%3; color:%4;"
+        " selection-background-color:%7; }"
+        "QFileDialog QPushButton { background:%2; color:%4; border:1px solid %6;"
+        " border-radius:6px; padding:5px 14px; }"
+        "QFileDialog QPushButton:hover { background:%7; color:%8; }"
+        "QFileDialog QToolButton { background:transparent; border:none; }"
+        "QFileDialog QLabel { color:%4; background:transparent; }"
+        "QFileDialog QSplitter::handle { background:%6; }")
+        .arg(s->windowColor().name(), s->panelColor().name(), s->inputColor().name(),
+             s->textColor().name(), s->mutedTextColor().name(), s->borderColor().name(),
+             s->accentColor().name(), accentText));
+}
+
+//----------------------------------------------
+
 void MainWindow::sltOpenProject()
 {
-    const QString selected = QFileDialog::getExistingDirectory(
-                                 this,
-                                 tr("Open project — ___project___ folder"),
-                                 projectDialogStartPath());
+    QFileDialog dialog(this, tr("Open project — ___project___ folder"),
+                       projectDialogStartPath());
+    dialog.setFileMode(QFileDialog::Directory);
+    dialog.setOption(QFileDialog::ShowDirsOnly, true);
+    applyFileDialogTheme(&dialog);
+    const QString selected = dialog.exec() == QDialog::Accepted
+                             && !dialog.selectedFiles().isEmpty()
+                             ? dialog.selectedFiles().first() : QString();
     if (selected.isEmpty())
         return;
 
@@ -1328,10 +1370,14 @@ static bool invalidProjectFolderName(const QString &name)
 
 void MainWindow::sltNewProjectDirectory()
 {
-    const QString parent = QFileDialog::getExistingDirectory(
-                               this,
-                               tr("New directory — where to create"),
-                               projectDialogStartPath());
+    QFileDialog picker(this, tr("New directory — where to create"),
+                       projectDialogStartPath());
+    picker.setFileMode(QFileDialog::Directory);
+    picker.setOption(QFileDialog::ShowDirsOnly, true);
+    applyFileDialogTheme(&picker);
+    const QString parent = picker.exec() == QDialog::Accepted
+                           && !picker.selectedFiles().isEmpty()
+                           ? picker.selectedFiles().first() : QString();
     if (parent.isEmpty())
         return;
 
@@ -1394,10 +1440,14 @@ void MainWindow::sltNewProjectDirectory()
 
 void MainWindow::sltNewProjectExisting()
 {
-    QString selected = QFileDialog::getExistingDirectory(
-                           this,
-                           tr("New project — working folder"),
-                           projectDialogStartPath());
+    QFileDialog dialog(this, tr("New project — working folder"),
+                       projectDialogStartPath());
+    dialog.setFileMode(QFileDialog::Directory);
+    dialog.setOption(QFileDialog::ShowDirsOnly, true);
+    applyFileDialogTheme(&dialog);
+    QString selected = dialog.exec() == QDialog::Accepted
+                       && !dialog.selectedFiles().isEmpty()
+                       ? dialog.selectedFiles().first() : QString();
     if (selected.isEmpty())
         return;
 
@@ -1639,6 +1689,20 @@ void MainWindow::sendRootComposerMessage(QString text, QJsonArray contentParts)
     }
     if (session->worker() && !session->worker()->isRoot())
         return;
+
+    // The agent is busy: the text is a clarification, not a new task. It goes to
+    // the queue and appears in the feed at once, without touching the plan.
+    if (session->agent() && session->agent()->isBusy()
+        && session->worker() && session->worker()->state() == WorkerStateRunning
+        && contentParts.isEmpty())
+    {
+        session->worker()->queueUserClarification(text);
+        if (session->widget())
+            QMetaObject::invokeMethod(session->widget(), "sltUserMessage",
+                                      Q_ARG(QString, text));
+        updateComposerState();
+        return;
+    }
 
     if (_settingsPage)
         _settingsPage->commitCurrentProfile();
@@ -2744,7 +2808,11 @@ void MainWindow::sltInterruptionAnswered(bool continueWork)
     if (continueWork)
     {
         if (session->agent())
+        {
+            // The user answered the question: the count of silent attempts starts over.
+            session->agent()->resetUnplannedStopAttempts();
             session->agent()->continueChat();
+        }
     }
     else
         session->finishWithLastText();
@@ -4042,7 +4110,11 @@ QStringList MainWindow::pickComposerAttachments(QString filter, QString title)
     QStringList result;
     if (!hasOpenProject() || !_workspace)
         return result;
-    const QStringList selected = QFileDialog::getOpenFileNames(this, title, QString(), filter);
+    QFileDialog picker(this, title, QString(), filter);
+    picker.setFileMode(QFileDialog::ExistingFiles);
+    applyFileDialogTheme(&picker);
+    const QStringList selected = picker.exec() == QDialog::Accepted
+                                 ? picker.selectedFiles() : QStringList();
     foreach (const QString &abs, selected)
     {
         QString error;
@@ -5190,6 +5262,23 @@ void MainWindow::sltLocaleChanged(const QString &code)
     // files, so the prompts of the living workers are rebuilt here.
     _workers->refreshPrompts();
     sltRefreshProjectMeters();
+    if (_workers)
+        _workers->refreshAllPrompts();
+}
+
+//----------------------------------------------
+
+void MainWindow::sltModelLanguageChanged(const QString &code)
+{
+    Q_UNUSED(code);
+    // The language order sits in the first message of the history: an open chat
+    // keeps the old one until it is rewritten in place.
+    for (int i = 0; i < _sessions.size(); ++i)
+    {
+        ChatSession *session = _sessions.at(i);
+        if (session && session->agent())
+            session->agent()->rewriteSystemPrompt();
+    }
     if (_workers)
         _workers->refreshAllPrompts();
 }
@@ -6881,13 +6970,21 @@ void MainWindow::updateComposerState()
                   || worker->state() == WorkerStateWaitingContinuation;
     }
 
-    const bool canSend = hasOpenProject() && session && !_resetting && !busy && !waiting;
+    // A clarification may be sent while the agent works: it waits in the queue and
+    // reaches the model at the next free moment, so the running task is not cut.
+    const bool canClarify = worker && agent && agent->isBusy()
+                            && worker->state() == WorkerStateRunning;
+    const bool canSend = hasOpenProject() && session && !_resetting
+                         && ((!busy && !waiting) || canClarify);
     const bool active = anyWorkActive();
     const bool composerOn = hasOpenProject() && !_resetting;
     _composerBar->setComposerEnabled(composerOn);
     _composerBar->setReadOnly(false);
     _composerBar->setSchemaAvailable(projectAwaitingFirstQuery());
     _composerBar->setSendEnabled(canSend);
+    if (canClarify)
+        _composerBar->setPlaceholder(
+            tr("The agent is working: this message will reach it at the next step"));
     _composerBar->setStopEnabled(active && !_resetting);
     setAllStopEnabled(active && !_resetting);
     updateWorkerMenu();

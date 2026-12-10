@@ -121,6 +121,7 @@ AppSettings::AppSettings(QObject *parent)
     , _dropLargeContextFiles(true)
     , _largeContextFileKb(4)
     , _uiLanguage(QString::fromUtf8("en"))
+    , _modelLanguage(QString::fromUtf8("en"))
     , _mainWindowGeometry()
     , _mainWindowState()
     , _leftDockWidth(0)
@@ -807,6 +808,10 @@ void AppSettings::load()
                                  QString::fromUtf8("en")).toString().trimmed().toLower();
     if (_uiLanguage.isEmpty())
         _uiLanguage = QString::fromUtf8("en");
+    _modelLanguage = settings.value(QString::fromUtf8("ui/modelLanguage"),
+                                    QString::fromUtf8("en")).toString().trimmed().toLower();
+    if (modelLanguageEnglishName(_modelLanguage).isEmpty())
+        _modelLanguage = QString::fromUtf8("en");
     _mainWindowGeometry = QByteArray::fromBase64(
         settings.value(QString::fromUtf8("ui/mainWindowGeometry")).toString().toLatin1());
     _mainWindowState = QByteArray::fromBase64(
@@ -842,6 +847,7 @@ void AppSettings::save() const
     settings.setValue(QString::fromUtf8("ui/dropLargeContextFiles"), _dropLargeContextFiles);
     settings.setValue(QString::fromUtf8("ui/largeContextFileKb"), _largeContextFileKb);
     settings.setValue(QString::fromUtf8("ui/language"), _uiLanguage);
+    settings.setValue(QString::fromUtf8("ui/modelLanguage"), _modelLanguage);
     if (!_mainWindowGeometry.isEmpty())
         settings.setValue(QString::fromUtf8("ui/mainWindowGeometry"),
                           QString::fromLatin1(_mainWindowGeometry.toBase64()));
@@ -1508,6 +1514,80 @@ void AppSettings::persistUiLanguage(QString code)
 void AppSettings::setUiLanguage(QString code)
 {
     AppLocale::instance()->setLanguage(code);
+}
+
+//----------------------------------------------
+
+QList<AppSettings::ModelLanguage> AppSettings::modelLanguages()
+{
+    // The interface offers its own three languages plus the most widely used ones.
+    // The English name is what goes into the prompt: the model understands it
+    // regardless of the catalogue.
+    QList<ModelLanguage> list;
+    list << ModelLanguage("en", "English",            "English");
+    list << ModelLanguage("ru", "Русский",            "Russian");
+    list << ModelLanguage("zh", "中文",               "Chinese");
+    list << ModelLanguage("es", "Español",            "Spanish");
+    list << ModelLanguage("pt", "Português",          "Portuguese");
+    list << ModelLanguage("de", "Deutsch",            "German");
+    list << ModelLanguage("fr", "Français",           "French");
+    list << ModelLanguage("it", "Italiano",           "Italian");
+    list << ModelLanguage("ja", "日本語",             "Japanese");
+    list << ModelLanguage("ko", "한국어",             "Korean");
+    list << ModelLanguage("ar", "العربية",            "Arabic");
+    list << ModelLanguage("tr", "Türkçe",             "Turkish");
+    list << ModelLanguage("pl", "Polski",             "Polish");
+    list << ModelLanguage("uk", "Українська",         "Ukrainian");
+    list << ModelLanguage("hi", "हिन्दी",              "Hindi");
+    list << ModelLanguage("id", "Bahasa Indonesia",   "Indonesian");
+    list << ModelLanguage("vi", "Tiếng Việt",         "Vietnamese");
+    list << ModelLanguage("nl", "Nederlands",         "Dutch");
+    list << ModelLanguage("cs", "Čeština",            "Czech");
+    list << ModelLanguage("sv", "Svenska",            "Swedish");
+    list << ModelLanguage("fa", "فارسی",              "Persian");
+    list << ModelLanguage("he", "עברית",              "Hebrew");
+    list << ModelLanguage("th", "ไทย",                "Thai");
+    list << ModelLanguage("el", "Ελληνικά",           "Greek");
+    return list;
+}
+
+//----------------------------------------------
+
+QString AppSettings::modelLanguageEnglishName(const QString &code)
+{
+    const QString key = code.trimmed().toLower();
+    if (key.isEmpty())
+        return QString();
+    const QList<ModelLanguage> list = modelLanguages();
+    foreach (const ModelLanguage &entry, list)
+    {
+        if (entry.code == key)
+            return entry.englishName;
+    }
+    return QString();
+}
+
+//----------------------------------------------
+
+QString AppSettings::modelLanguage() const
+{
+    return _modelLanguage;
+}
+
+//----------------------------------------------
+
+void AppSettings::setModelLanguage(const QString &code)
+{
+    const QString key = code.trimmed().toLower();
+    if (modelLanguageEnglishName(key).isEmpty())
+        return;
+    if (key == _modelLanguage)
+        return;
+    _modelLanguage = key;
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    settings.setValue(QString::fromUtf8("ui/modelLanguage"), _modelLanguage);
+    settings.sync();
+    emit modelLanguageChanged(_modelLanguage);
 }
 
 //----------------------------------------------

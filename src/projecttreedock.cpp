@@ -1507,13 +1507,22 @@ void ProjectTreeDock::sltRevealInExplorer()
 {
     if (_contextPath.isEmpty())
         return;
-    const QString native = QDir::toNativeSeparators(_contextPath);
+    // Explorer needs an absolute path that still exists; a stale or root-only
+    // path makes Windows pop up its own "cannot find" message box.
+    const QFileInfo context(_contextPath);
+    if (!context.exists())
+    {
+        qWarning("ProjectTreeDock: reveal skipped, path is gone: \"%s\"",
+                 qPrintable(_contextPath));
+        return;
+    }
+    const QString native = QDir::toNativeSeparators(context.absoluteFilePath());
 #ifdef Q_OS_WIN
     QProcess::startDetached(QString::fromUtf8("explorer"),
                             QStringList()
                                 << QString::fromUtf8("/select,") + native);
 #else
-    const QFileInfo info(_contextPath);
+    const QFileInfo info(native);
     const QString folder = info.isDir() ? info.absoluteFilePath() : info.absolutePath();
     QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
 #endif

@@ -1,0 +1,3 @@
+Clarification from %1 worker (worker_id=%2) about the run you are doing now or have just finished. This is not a new task: keep every result already produced, do not rebuild it, and apply only what the clarification changes. Finish with complete_task and a short factual result for that worker.
+
+%3

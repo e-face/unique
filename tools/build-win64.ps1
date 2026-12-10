@@ -41,7 +41,7 @@ $start = Get-Date
 Push-Location $build
 try
 {
-    & (Join-Path $qt64 'bin\qmake.exe') '..\unique.pro' '-spec' (Join-Path $repo 'tools\mkspec-win64') 'CONFIG+=release' ('DESTDIR=' + (Join-Path $build 'bin')) 'QMAKE_MSC_VER=1916'
+    & (Join-Path $qt64 'bin\qmake.exe') '..\unique.pro' '-spec' (Join-Path $repo 'tools\mkspec-win64') 'CONFIG+=release' '-after' ('DESTDIR=' + (Join-Path $build 'bin')) 'QMAKE_MSC_VER=1916'
     if ($LASTEXITCODE -ne 0) { throw 'qmake failed' }
     & nmake.exe /nologo release
     if ($LASTEXITCODE -ne 0) { throw 'nmake failed' }

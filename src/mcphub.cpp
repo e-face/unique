@@ -157,11 +157,14 @@ QJsonObject objectValue(const QJsonValue &value)
 class McpAgentTool : public AgentTool
 {
 public:
-    McpAgentTool(const QString &id, const QString &serverId, const QString &mcpName,
+    McpAgentTool(const QString &id, const QString &templateId, const QString &ownerId,
+                 const QString &instanceId, const QString &mcpName,
                  const QString &description, const QJsonObject &schema, QObject *parent)
         : AgentTool(parent)
         , _id(id)
-        , _serverId(serverId)
+        , _templateId(templateId)
+        , _ownerId(ownerId)
+        , _serverId(instanceId)
         , _mcpName(mcpName)
         , _description(description)
         , _schema(schema)
@@ -185,7 +188,8 @@ public:
 
     virtual QString invoke(QString argumentsJson, bool *ok)
     {
-        return McpHub::instance()->call(_serverId, _mcpName, argumentsJson, ok);
+        return McpHub::instance()->callForOwner(_templateId, _ownerId, _mcpName,
+                                                argumentsJson, ok);
     }
 
     virtual void interrupt()
@@ -195,6 +199,8 @@ public:
 
 private:
     QString     _id;
+    QString     _templateId;
+    QString     _ownerId;
     QString     _serverId;
     QString     _mcpName;
     QString     _description;
@@ -217,9 +223,12 @@ public:
         QJsonObject schema;
     };
 
-    McpSession(const McpServerConfig &config, QObject *parent)
+    McpSession(const McpServerConfig &config, const QString &instanceId,
+               const QString &ownerId, QObject *parent)
         : QObject(parent)
         , _config(config)
+        , _instanceId(instanceId)
+        , _ownerId(ownerId)
         , _process(0)
         , _network(0)
         , _nextId(0)
@@ -240,6 +249,21 @@ public:
     QString serverId() const
     {
         return _config.id;
+    }
+
+    QString instanceId() const
+    {
+        return _instanceId;
+    }
+
+    QString ownerId() const
+    {
+        return _ownerId;
+    }
+
+    McpServerConfig config() const
+    {
+        return _config;
     }
 
     bool ready() const
@@ -920,6 +944,8 @@ private:
     }
 
     McpServerConfig          _config;
+    QString                  _instanceId;
+    QString                  _ownerId;
     QProcess                *_process;
     QNetworkAccessManager   *_network;
     QUrl                     _httpUrl;
@@ -996,7 +1022,7 @@ QString McpHub::statusText(const QString &serverId) const
     if (!enabled)
         return tr("off");
     if (!session)
-        return tr("connecting…");
+        return tr("not started");
     if (session->ready())
     {
         const int count = session->tools().size();
@@ -1135,35 +1161,10 @@ void McpHub::save() const
 
 void McpHub::connectServer(const QString &serverId)
 {
-    McpServerConfig config;
-    bool found = false;
-    foreach (const McpServerConfig &item, _servers)
-    {
-        if (item.id == serverId)
-        {
-            config = item;
-            found = true;
-            break;
-        }
-    }
-    for (int i = _sessions.size() - 1; i >= 0; --i)
-    {
-        McpSession *session = _sessions.at(i);
-        if (!session || session->serverId() != serverId)
-            continue;
-        _sessions.removeAt(i);
-        session->stopProcess();
-        session->deleteLater();
-    }
-    if (!found || !config.enabled)
-    {
-        emit changed();
-        return;
-    }
-    McpSession *session = new McpSession(config, 0);
-    _sessions.append(session);
-    emit changed();
-    session->connectServer();
+    // The settings list only holds templates. Editing a template must not start
+    // anything: its live instances are closed, and the model opens a new one
+    // with the mcp_control tool when a task needs it.
+    closeInstancesOfTemplate(serverId);
     emit changed();
 }
 
@@ -1175,27 +1176,18 @@ void McpHub::sltConnectAll()
         return;
     _loading = true;
     load();
-    reconnectAll();
     _loading = false;
+    emit changed();
 }
 
 //----------------------------------------------
 
 void McpHub::reconnectAll()
 {
-    qDeleteAll(_sessions);
-    _sessions.clear();
+    // Nothing auto-starts: drop what is running and re-read the templates.
+    closeAllInstances();
+    load();
     emit changed();
-    foreach (const McpServerConfig &config, _servers)
-    {
-        if (!config.enabled)
-            continue;
-        McpSession *session = new McpSession(config, 0);
-        _sessions.append(session);
-        emit changed();
-        session->connectServer();
-        emit changed();
-    }
 }
 
 //----------------------------------------------
@@ -1251,12 +1243,307 @@ void McpHub::removeServer(const QString &serverId)
 
 McpHub::McpSession *McpHub::findSession(const QString &serverId) const
 {
+    // An instance id wins; a template id falls back to its first live instance.
+    foreach (McpSession *session, _sessions)
+    {
+        if (session && session->instanceId() == serverId)
+            return session;
+    }
     foreach (McpSession *session, _sessions)
     {
         if (session && session->serverId() == serverId)
             return session;
     }
     return 0;
+}
+
+//----------------------------------------------
+
+int McpHub::maxInstances()
+{
+    return 5;
+}
+
+//----------------------------------------------
+
+bool McpHub::isInstance(const QString &id) const
+{
+    foreach (McpSession *session, _sessions)
+    {
+        if (session && session->instanceId() == id)
+            return true;
+    }
+    return false;
+}
+
+//----------------------------------------------
+
+int McpHub::instanceCount() const
+{
+    return _sessions.size();
+}
+
+//----------------------------------------------
+
+QString McpHub::instanceFor(const QString &templateId, const QString &ownerId) const
+{
+    foreach (McpSession *session, _sessions)
+    {
+        if (!session)
+            continue;
+        if (session->serverId() == templateId && session->ownerId() == ownerId)
+            return session->instanceId();
+    }
+    return QString();
+}
+
+//----------------------------------------------
+
+QString McpHub::openInstance(const QString &templateId, const QString &ownerId,
+                             QString *error)
+{
+    if (error)
+        error->clear();
+    // One instance per worker and template: opening twice returns the same one.
+    const QString existing = instanceFor(templateId, ownerId);
+    if (!existing.isEmpty())
+        return existing;
+
+    McpServerConfig config;
+    bool found = false;
+    foreach (const McpServerConfig &item, _servers)
+    {
+        if (item.id == templateId
+            || (!item.name.isEmpty() && item.name.compare(templateId, Qt::CaseInsensitive) == 0))
+        {
+            config = item;
+            found = true;
+            break;
+        }
+    }
+    if (!found)
+    {
+        if (error)
+            *error = tr("No such MCP server in the settings: %1").arg(templateId);
+        return QString();
+    }
+    if (!config.enabled)
+    {
+        if (error)
+            *error = tr("MCP server is disabled in the settings: %1").arg(templateId);
+        return QString();
+    }
+    if (_sessions.size() >= maxInstances())
+    {
+        if (error)
+            *error = tr("All %1 MCP instances are busy.").arg(maxInstances());
+        return QString();
+    }
+
+    const QString instanceId = freshId();
+    McpSession *session = new McpSession(config, instanceId, ownerId, 0);
+    _sessions.append(session);
+    emit changed();
+    if (!session->connectServer())
+    {
+        const QString text = session->errorText();
+        for (int i = _sessions.size() - 1; i >= 0; --i)
+        {
+            if (_sessions.at(i) != session)
+                continue;
+            _sessions.removeAt(i);
+            session->stopProcess();
+            session->deleteLater();
+            break;
+        }
+        emit changed();
+        if (error)
+            *error = text.isEmpty() ? tr("MCP server failed to start.") : text;
+        return QString();
+    }
+    emit changed();
+    return instanceId;
+}
+
+//----------------------------------------------
+
+void McpHub::closeInstancesOfTemplate(const QString &templateId)
+{
+    bool changedAny = false;
+    for (int i = _sessions.size() - 1; i >= 0; --i)
+    {
+        McpSession *session = _sessions.at(i);
+        if (!session || session->serverId() != templateId)
+            continue;
+        _sessions.removeAt(i);
+        session->stopProcess();
+        session->deleteLater();
+        changedAny = true;
+    }
+    if (changedAny)
+        emit changed();
+}
+
+//----------------------------------------------
+
+bool McpHub::closeInstance(const QString &instanceId, const QString &ownerId,
+                           QString *error)
+{
+    if (error)
+        error->clear();
+    for (int i = _sessions.size() - 1; i >= 0; --i)
+    {
+        McpSession *session = _sessions.at(i);
+        if (!session)
+            continue;
+        if (session->instanceId() != instanceId)
+            continue;
+        if (!ownerId.isEmpty() && session->ownerId() != ownerId)
+        {
+            if (error)
+                *error = tr("This MCP instance belongs to another worker.");
+            return false;
+        }
+        _sessions.removeAt(i);
+        session->stopProcess();
+        session->deleteLater();
+        emit changed();
+        return true;
+    }
+    if (error)
+        *error = tr("No such MCP instance: %1").arg(instanceId);
+    return false;
+}
+
+//----------------------------------------------
+
+void McpHub::closeInstancesFor(const QString &ownerId)
+{
+    if (ownerId.isEmpty())
+        return;
+    bool closed = false;
+    for (int i = _sessions.size() - 1; i >= 0; --i)
+    {
+        McpSession *session = _sessions.at(i);
+        if (!session || session->ownerId() != ownerId)
+            continue;
+        _sessions.removeAt(i);
+        session->stopProcess();
+        session->deleteLater();
+        closed = true;
+    }
+    if (closed)
+        emit changed();
+}
+
+//----------------------------------------------
+
+void McpHub::closeAllInstances()
+{
+    if (_sessions.isEmpty())
+        return;
+    for (int i = _sessions.size() - 1; i >= 0; --i)
+    {
+        McpSession *session = _sessions.at(i);
+        if (!session)
+            continue;
+        session->stopProcess();
+        session->deleteLater();
+    }
+    _sessions.clear();
+    emit changed();
+}
+
+//----------------------------------------------
+
+QString McpHub::statusReport() const
+{
+    QStringList lines;
+    lines << tr("MCP instances: %1 of %2 used").arg(_sessions.size()).arg(maxInstances());
+    if (_servers.isEmpty())
+    {
+        lines << tr("No MCP servers are configured.");
+        return lines.join(QString::fromUtf8("\n"));
+    }
+    lines << tr("Templates:");
+    foreach (const McpServerConfig &config, _servers)
+    {
+        QString name = config.name.trimmed();
+        if (name.isEmpty())
+            name = config.id;
+        lines << tr("  %1 (%2, %3)").arg(name, config.transport,
+                                         config.enabled ? tr("enabled") : tr("off"));
+    }
+    if (_sessions.isEmpty())
+    {
+        lines << tr("No instance is open. Open one with mcp_control action=open.");
+        return lines.join(QString::fromUtf8("\n"));
+    }
+    lines << tr("Open instances:");
+    foreach (const McpSession *session, _sessions)
+    {
+        if (!session)
+            continue;
+        QString templateName = session->serverId();
+        foreach (const McpServerConfig &config, _servers)
+        {
+            if (config.id != session->serverId())
+                continue;
+            if (!config.name.trimmed().isEmpty())
+                templateName = config.name.trimmed();
+            break;
+        }
+        const QString state = session->ready()
+                ? tr("%1 tools").arg(session->tools().size())
+                : (session->errorText().isEmpty() ? tr("starting…")
+                                                  : tr("error: %1").arg(clipText(session->errorText(), 120)));
+        lines << tr("  %1: %2, owner %3, %4")
+                 .arg(session->instanceId().left(8), templateName,
+                      session->ownerId(), state);
+    }
+    return lines.join(QString::fromUtf8("\n"));
+}
+
+//----------------------------------------------
+
+void McpHub::addInstanceTools(Agent *agent, const QString &instanceId)
+{
+    if (!agent)
+        return;
+    McpSession *session = findSession(instanceId);
+    if (!session || !session->ready())
+        return;
+    QString templateName = session->serverId();
+    foreach (const McpServerConfig &config, _servers)
+    {
+        if (config.id != session->serverId())
+            continue;
+        if (!config.name.trimmed().isEmpty())
+            templateName = config.name.trimmed();
+        break;
+    }
+    const QString serverSlug = slugText(templateName, 16);
+    QStringList used;
+    foreach (const McpSession::ToolRec &rec, session->tools())
+    {
+        QString id = QString::fromUtf8("mcp_%1_%2")
+                         .arg(serverSlug, slugText(rec.mcpName, 32));
+        if (id.size() > 64)
+            id = id.left(64);
+        QString unique = id;
+        int n = 2;
+        while (used.contains(unique))
+        {
+            unique = id.left(58) + QString::fromUtf8("_%1").arg(n);
+            ++n;
+        }
+        used.append(unique);
+        if (agent->hasTool(unique))
+            continue;
+        agent->addTool(new McpAgentTool(unique, session->serverId(), session->ownerId(),
+                                        session->instanceId(), rec.mcpName,
+                                        rec.description, rec.schema, agent));
+    }
 }
 
 //----------------------------------------------
@@ -1332,8 +1619,9 @@ void McpHub::addTools(Agent *agent, const QStringList &enabledIds)
         if (!_bound.contains(enabled))
             continue;
         const McpBound bound = _bound.value(enabled);
-        agent->addTool(new McpAgentTool(enabled, bound.serverId, bound.mcpName,
-                                        bound.description, bound.schema, agent));
+        agent->addTool(new McpAgentTool(enabled, bound.serverId, QString(), QString(),
+                                        bound.mcpName, bound.description, bound.schema,
+                                        agent));
     }
 }
 
@@ -1358,6 +1646,34 @@ QString McpHub::call(const QString &serverId, const QString &mcpName,
         args = doc.object();
     }
     return session->callTool(mcpName, args, ok);
+}
+
+//----------------------------------------------
+
+QString McpHub::callForOwner(const QString &templateId, const QString &ownerId,
+                             const QString &mcpName, const QString &argumentsJson,
+                             bool *ok)
+{
+    if (ok)
+        *ok = false;
+    QString instanceId;
+    foreach (McpSession *session, _sessions)
+    {
+        if (!session || !session->ready())
+            continue;
+        if (session->serverId() != templateId)
+            continue;
+        if (!ownerId.isEmpty() && session->ownerId() != ownerId)
+            continue;
+        instanceId = session->instanceId();
+        break;
+    }
+    if (instanceId.isEmpty())
+    {
+        return tr("The MCP server \"%1\" is not open. Call mcp_control with "
+                  "action=open and server=%1 first.").arg(templateId);
+    }
+    return call(instanceId, mcpName, argumentsJson, ok);
 }
 
 //----------------------------------------------

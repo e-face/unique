@@ -65,11 +65,50 @@ public:
     /** Drop connections and connect every enabled server again. */
     void reconnectAll();
 
+    /**
+     * @brief Open a new instance of a template server for one owner.
+     *
+     * The template is the entry in the settings; the instance is a live process
+     * that belongs to a single worker. Unique never starts a server on its own:
+     * the model opens an instance with the mcp_control tool.
+     * @return instance id, or an empty string on failure with @a error set.
+     */
+    QString openInstance(const QString &templateId, const QString &ownerId,
+                         QString *error);
+    /** Close one instance; only its owner may do it. */
+    bool closeInstance(const QString &instanceId, const QString &ownerId,
+                       QString *error);
+    /** Instance of this template owned by this worker, or an empty string. */
+    QString instanceFor(const QString &templateId, const QString &ownerId) const;
+    /** Close every instance of one owner. */
+    void closeInstancesFor(const QString &ownerId);
+    /** Close everything: used by Stop and by the program exit. */
+    void closeAllInstances();
+    /** How many live instances exist now. */
+    int instanceCount() const;
+    /** Upper bound on live instances in the whole program. */
+    static int maxInstances();
+    /** Templates and live instances in one short text for the model. */
+    QString statusReport() const;
+    /** Give the agent the tools of one live instance. */
+    void addInstanceTools(Agent *agent, const QString &instanceId);
+    /** True when the id names a live instance rather than a template. */
+    bool isInstance(const QString &id) const;
+
     QList<ToolOffer> toolOffers() const;
     void addTools(Agent *agent, const QStringList &enabledIds);
 
     QString call(const QString &serverId, const QString &mcpName,
                  const QString &argumentsJson, bool *ok);
+    /**
+     * @brief Call a tool of the caller's live instance of a template.
+     *
+     * The instance of a worker may be closed and opened again, so the tool finds
+     * the current instance instead of remembering a dead one.
+     */
+    QString callForOwner(const QString &templateId, const QString &ownerId,
+                         const QString &mcpName, const QString &argumentsJson,
+                         bool *ok);
     void interrupt(const QString &serverId);
 
 signals:
@@ -85,6 +124,8 @@ private:
     void load();
     void save() const;
     void connectServer(const QString &serverId);
+    /** Close every instance started from this template. */
+    void closeInstancesOfTemplate(const QString &templateId);
 
     class McpSession;
     McpSession *findSession(const QString &serverId) const;

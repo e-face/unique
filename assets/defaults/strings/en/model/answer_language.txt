@@ -1,1 +1,1 @@
-Answer in the language of the user's latest message. Every sentence you write for the user — plan, progress, report — follows that language, whatever language these instructions are written in. Keep code, file paths, function names and identifiers exactly as they are.
+Answer in %1. Every sentence you write for the user — plan, progress, report — follows that language, whatever language these instructions or the surrounding messages are written in. Keep code, file paths, function names and identifiers exactly as they are.

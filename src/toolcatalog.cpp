@@ -269,6 +269,17 @@ const BuiltinRow kBuiltins[] = {
       "and also deletion, renaming, overwriting and other destructive file changes. "
       "The answer is approved or rejected. The Always option remembers the program.",
       false },
+    { "mcp_status", "MCP status",
+      "Shows the MCP servers configured in the program and every instance that is open "
+      "right now, with its owner and function count. Read-only: it starts and stops nothing. "
+      "Call it before mcp_control to learn the server names.",
+      false },
+    { "mcp_control", "MCP control",
+      "Opens or closes your own MCP server instance. action=open with a server name from "
+      "mcp_status starts an instance that belongs to you alone and adds its functions to "
+      "your list as mcp_<server>_<function>; action=close stops it. Every worker opens its "
+      "own instance, so two workers never share one server. At most 5 instances exist at a time.",
+      false },
     { "web_search", "Web search",
       "Searches the internet and returns titles, addresses and short snippets. "
       "A snippet without a number, date or fact does not replace the page: the page is read in a separate call. "

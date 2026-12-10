@@ -334,6 +334,29 @@ public:
     void persistUiLanguage(QString code);
 
     /**
+     * @brief One entry of the model language list: code, name in that language,
+     *        and the English name that goes into the model prompt.
+     */
+    struct ModelLanguage
+    {
+        ModelLanguage(const char *codeValue, const char *nativeValue, const char *englishValue)
+            : code(QString::fromUtf8(codeValue))
+            , nativeName(QString::fromUtf8(nativeValue))
+            , englishName(QString::fromUtf8(englishValue))
+        {}
+        QString code;
+        QString nativeName;
+        QString englishName;
+    };
+    /** Languages offered for the model answer, independent of the interface. */
+    static QList<ModelLanguage> modelLanguages();
+    /** English name of a language code; empty when the code is unknown. */
+    static QString modelLanguageEnglishName(const QString &code);
+    /** Language the model must answer in. Default is English. */
+    QString modelLanguage() const;
+    void setModelLanguage(const QString &code);
+
+    /**
      * @brief Main window and dock geometry and state — program settings,
      *        not tied to a project.
      */
@@ -454,6 +477,8 @@ public:
 
 signals:
     void appearanceChanged();
+    /** The answer language of the model changed: prompts must be refreshed. */
+    void modelLanguageChanged(const QString &code);
     void alwaysCommandsChanged();
     void controlFlagsChanged();
     void profilesChanged();
@@ -557,6 +582,7 @@ private:
     bool                   _dropLargeContextFiles;
     int                    _largeContextFileKb;
     QString                _uiLanguage;
+    QString                _modelLanguage;
     QByteArray             _mainWindowGeometry;
     QByteArray             _mainWindowState;
     int                    _leftDockWidth;

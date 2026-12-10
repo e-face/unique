@@ -14,6 +14,7 @@
 #include "appsettings.h"
 #include "teamschemaeditor.h"
 #include "mcphub.h"
+#include "mcpcontroltool.h"
 #include "toolcatalog.h"
 //----------------------------------------------
 #include <QDir>
@@ -720,9 +721,25 @@ QString WorkerManager::runTool(Worker *caller, QString toolKey, QString message,
     ToolRun run;
     run.id = QString::fromUtf8("run-%1").arg(++_runCounter);
     run.caller = caller;
+    // A request that arrives while the tool is working (or already has work queued)
+    // is a clarification of that job, not a new task: it starts as its own run
+    // when the tool is free, with a prefix that forbids rebuilding what is done.
+    const bool clarifying = toolBusy(tool) || !_toolQueues.value(tool->id()).isEmpty();
     // Media tools: the task is a plain prompt, with no LLM-instruction wrapper.
     if (workerTaskKindIsMediaExecutor(modalityOf(tool)))
         run.message = trimmed;
+    else if (clarifying)
+    {
+        run.message = AppLocale::instance()->model(
+            QString::fromUtf8("tool_clarification"),
+            QString::fromUtf8(
+                "Clarification from %1 worker (worker_id=%2) about the run you are "
+                "doing now or have just finished. This is not a new task: keep every "
+                "result already produced, do not rebuild it, and apply only what the "
+                "clarification changes. Finish with complete_task and a short factual "
+                "result for that worker.\n\n%3"))
+                          .arg(workerTypeToString(caller->type()), caller->id(), trimmed);
+    }
     else
     {
         run.message = QString::fromUtf8(
@@ -2995,6 +3012,8 @@ static void addFileAndShellTools(Agent *agent, ProjectWorkspace *workspace, Work
     agent->addTool(new TerminalAgentTool(TerminalAgentTool::Write, worker, agent));
     agent->addTool(new TerminalAgentTool(TerminalAgentTool::Read, worker, agent));
     agent->addTool(new RequestPermissionTool(worker, agent));
+    agent->addTool(new McpStatusTool(worker, agent));
+    agent->addTool(new McpControlTool(worker, agent));
 }
 
 //----------------------------------------------
@@ -3452,7 +3471,13 @@ void WorkerManager::installTools(Worker *worker)
         const WorkerPreset preset = presetBoundTo(worker);
         if (preset.toolIdsSet)
         {
-            agent->retainTools(preset.toolIds);
+            // mcp_status and mcp_control are how a worker opens its own MCP
+            // server, so a preset must not be able to drop them: without them
+            // the model sees no MCP tools at all and works around the hub.
+            QStringList keep = preset.toolIds;
+            keep << QString::fromUtf8("mcp_status")
+                 << QString::fromUtf8("mcp_control");
+            agent->retainTools(keep);
             ToolCatalog::instance()->addPlugins(agent, preset.toolIds);
             McpHub::instance()->addTools(agent, preset.toolIds);
         }
@@ -3489,6 +3514,8 @@ void WorkerManager::reinstallIdleTools(const QString &presetId)
 
 void WorkerManager::stopAll()
 {
+    // Stop is the kill switch: every MCP instance goes down with the workers.
+    McpHub::instance()->closeAllInstances();
     _startQueue.clear();
     const QList<Worker *> list = _workers;
     foreach (Worker *worker, list)

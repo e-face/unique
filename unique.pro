@@ -10,10 +10,20 @@ win32-msvc*: QMAKE_CXXFLAGS += /utf-8
 win32-g++: QMAKE_CXXFLAGS += -finput-charset=UTF-8 -fexec-charset=UTF-8
 
 DESTDIR     = $$PWD/bin
-OBJECTS_DIR = $$PWD/build/obj
-MOC_DIR     = $$PWD/build/moc
-RCC_DIR     = $$PWD/build/rcc
-UI_DIR      = $$PWD/build/ui
+# The Windows build keeps its objects in build/: a Linux build must not reuse
+# them (MinGW .o files cannot be linked into an ELF binary), so unix builds put
+# their objects next to their own Makefile.
+unix:!macx {
+    OBJECTS_DIR = $$OUT_PWD/obj
+    MOC_DIR     = $$OUT_PWD/moc
+    RCC_DIR     = $$OUT_PWD/rcc
+    UI_DIR      = $$OUT_PWD/ui
+} else {
+    OBJECTS_DIR = $$PWD/build/obj
+    MOC_DIR     = $$PWD/build/moc
+    RCC_DIR     = $$PWD/build/rcc
+    UI_DIR      = $$PWD/build/ui
+}
 
 INCLUDEPATH += $$PWD/src
 
@@ -48,6 +58,7 @@ HEADERS += \
     src/pdfpage.h \
     src/mainwindow.h \
     src/mcphub.h \
+    src/mcpcontroltool.h \
     src/markdownformatter.h \
     src/pathlinker.h \
     src/modalityapi.h \
@@ -114,6 +125,7 @@ SOURCES += \
     src/llmnetworkworker.cpp \
     src/main.cpp \
     src/mcphub.cpp \
+    src/mcpcontroltool.cpp \
     src/mainwindow.cpp \
     src/markdownformatter.cpp \
     src/pathlinker.cpp \

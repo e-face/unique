@@ -1145,7 +1145,7 @@ The folder was deleted or has no ___project___.</source>
       <location filename="../src/mainwindow.cpp" line="4878" />
       <location filename="../src/mainwindow.cpp" line="5000" />
       <source>New project</source>
-      <translation>Отмена</translation>
+      <translation>Новый проект</translation>
     </message>
     <message>
       <location filename="../src/mainwindow.cpp" line="1422" />
@@ -2971,6 +2971,10 @@ Why: %1</source>
       <translation>Язык интерфейса</translation>
     </message>
     <message>
+      <source>Model language</source>
+      <translation>Язык модели</translation>
+    </message>
+    <message>
       <location filename="../src/settingspage.cpp" line="450" />
       <location filename="../src/settingspage.cpp" line="881" />
       <source>Model profiles</source>
@@ -4684,12 +4688,12 @@ Continue working or finish the task?</source>
     <message>
       <location filename="../src/workergraphwidget.cpp" line="394" />
       <source>busy</source>
-      <translation>занят</translation>
+      <translation>Занят</translation>
     </message>
     <message>
       <location filename="../src/workergraphwidget.cpp" line="394" />
       <source>free</source>
-      <translation>бесплатно</translation>
+      <translation>Свободен</translation>
     </message>
     <message>
       <location filename="../src/workergraphwidget.cpp" line="397" />

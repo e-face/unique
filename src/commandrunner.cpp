@@ -74,6 +74,34 @@ void CommandRunner::sltStart()
     connect(_process, SIGNAL(error(QProcess::ProcessError)),
             this, SLOT(sltProcError(QProcess::ProcessError)));
 
+#ifdef Q_OS_WIN
+    // QProcess re-quotes every argument and escapes inner quotes, so
+    // cmd /s /c "C:\Program Files\x.exe" --help arrived as
+    // \"C:\Program Files\x.exe\" --help: cmd then reports that the program
+    // does not exist, and start "" <broken path> opens the Windows dialog
+    // "Windows cannot find ...". The command line is handed over untouched
+    // through setNativeArguments() instead.
+    if (_arguments.size() == 3
+        && QFileInfo(_program).fileName().compare(QString::fromUtf8("cmd.exe"),
+                                                 Qt::CaseInsensitive) == 0
+        && _arguments.at(0) == QString::fromUtf8("/s")
+        && _arguments.at(1) == QString::fromUtf8("/c"))
+    {
+        QString command = _arguments.at(2);
+        // /s strips one pair of outer quotes; a command that both starts and
+        // ends with a quote needs one more pair so the real quotes survive
+        // ("dir" with a path in quotes otherwise loses its closing quote).
+        if (command.startsWith(QString::fromUtf8("\""))
+            && command.endsWith(QString::fromUtf8("\"")))
+        {
+            command = QString::fromUtf8("\"") + command + QString::fromUtf8("\"");
+        }
+        _process->setProgram(_program);
+        _process->setNativeArguments(QString::fromUtf8("/s /c ") + command);
+        _process->start();
+        return;
+    }
+#endif
     _process->start(_program, _arguments);
 }
 

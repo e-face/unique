@@ -114,6 +114,8 @@ public:
      *        finish_task/complete_task; enabled for the visible chat session.
      */
     void setAskUserOnUnplannedStop(bool on);
+    /** How many unplanned stops happened in a row; zero after a normal finish. */
+    void resetUnplannedStopAttempts();
     /** Raises the in-chat question about ending the cycle. */
     void askAboutUnplannedStop(const QString &reason);
     void appendContextNote(QString text);
@@ -134,6 +136,7 @@ public:
     void deliverTaskReport(const QString &report);
     bool                _replyTextSuppressed;
     bool                _askUserOnUnplannedStop;
+    int                 _unplannedStopAttempts;
     void holdForExternal();
     void sealIncompleteToolCalls(QString reason);
     /**

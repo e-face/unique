@@ -97,6 +97,7 @@ private slots:
     void scheduleLoadPresets();
     void fillRootPresetCombo();
     void sltLanguageComboChanged(int index);
+    void sltModelLanguageComboChanged(int index);
     void sltMcpAdd();
     void sltMcpEdit();
     void sltMcpRemove();
@@ -151,6 +152,7 @@ private:
     QGroupBox   *_appearanceBox;
     QGroupBox   *_languageGroup;
     QComboBox   *_languageCombo;
+    QComboBox   *_modelLanguageCombo;
     QLabel      *_permissionsHeadingLabel;
     QFormLayout *_profileForm;
     QFormLayout *_presetForm;

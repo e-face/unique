@@ -1,0 +1,1 @@
+Shows the MCP servers configured in the program and every instance that is open right now, with its owner and function count. Read-only: it starts and stops nothing. Call it before mcp_control to learn the server names.

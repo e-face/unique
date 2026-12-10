@@ -2,6 +2,7 @@
 #define COMMANDRUNNER_H
 
 #include <QObject>
+#include <QFileInfo>
 #include <QProcess>
 #include <QStringList>
 

@@ -1,0 +1,1 @@
+Opens or closes your own MCP server instance. action=open with a server name from mcp_status starts an instance that belongs to you alone and adds its functions to your list as mcp_<server>_<function>; action=close stops it. Every worker opens its own instance, so two workers never share one server. At most 5 instances exist at a time.
