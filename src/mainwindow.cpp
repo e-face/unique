@@ -1690,16 +1690,16 @@ void MainWindow::sendRootComposerMessage(QString text, QJsonArray contentParts)
     if (session->worker() && !session->worker()->isRoot())
         return;
 
-    // The agent is busy: the text is a clarification, not a new task. It goes to
-    // the queue and appears in the feed at once, without touching the plan.
+    // The agent is busy: the text is a clarification, not a new task. It only
+    // joins the queue here. The feed shows it exactly once, when the worker
+    // flushes the queue between two requests (Worker::sltFlushClarifications):
+    // that path marks it as a clarification and puts it in the right place.
+    // Showing it here as well would add a second, premature user message.
     if (session->agent() && session->agent()->isBusy()
         && session->worker() && session->worker()->state() == WorkerStateRunning
         && contentParts.isEmpty())
     {
         session->worker()->queueUserClarification(text);
-        if (session->widget())
-            QMetaObject::invokeMethod(session->widget(), "sltUserMessage",
-                                      Q_ARG(QString, text));
         updateComposerState();
         return;
     }

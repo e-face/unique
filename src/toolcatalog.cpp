@@ -397,6 +397,87 @@ const BuiltinRow kBuiltins[] = {
 
 //----------------------------------------------
 
+// The browser tools form their own category. The title "Web" is the same in
+// every language on purpose: it is a section name in the tool list, not a
+// sentence, so it is not put through the translator.
+const char *kWebLibraryId = "web";
+const char *kWebLibraryTitle = "Web";
+
+struct WebBuiltinRow
+{
+    const char *id;
+    const char *title;
+    const char *description;
+};
+
+const WebBuiltinRow kWebBuiltins[] = {
+    { "browser_launch", "Launch browser",
+      "Starts a headless Chromium-based browser with the DevTools port open and returns "
+      "the endpoint. One browser serves the whole program: a second call returns the "
+      "running process. The browser is found by the browser/path setting, the "
+      "UNIQUE_BROWSER variable, or the usual folders of Chrome, Edge, Chromium, Brave, "
+      "Vivaldi, Opera and Yandex Browser.",
+      },
+    { "browser_attach", "Attach to a browser",
+      "Connects to a browser that is already running with --remote-debugging-port and a "
+      "separate --user-data-dir, and switches to the tab named by target. Nothing is "
+      "started; the process stays foreign.",
+      },
+    { "browser_targets", "Open tabs",
+      "Lists the open tabs of the connected browser with id, kind, title, address and the "
+      "chosen one.",
+      },
+    { "browser_status", "Browser status",
+      "Reports whether the headless browser runs, its family, executable, DevTools port, "
+      "endpoint, profile folder, version and the pages that are open.",
+      },
+    { "browser_open", "Open page",
+      "Opens an address in the headless browser and waits for the load event. A local page "
+      "(file:///, localhost, 127.0.0.1) opens at once; an outside address needs the user's "
+      "confirmation, like a web search. Returns the final address and the page title.",
+      },
+    { "browser_screenshot", "Page screenshot",
+      "Saves a PNG of the open page; full_page also captures the part below the viewport. "
+      "The file goes to the given project path, otherwise to ___project___/tmp. "
+      "The browser has to be running: call browser_open first.",
+      },
+    { "browser_close", "Close browser",
+      "Closes the headless browser and deletes its throwaway profile. Safe to call when "
+      "the browser is already closed.",
+      },
+    { "browser_dom", "Page structure",
+      "Shows the structure of the open page: a compact tag tree with id and classes, or the "
+      "HTML of one node when a selector is given. depth limits the levels.",
+      },
+    { "browser_text", "Page text",
+      "Returns the visible text of the page or of one node, cut at 20000 characters with an "
+      "explicit truncation mark.",
+      },
+    { "browser_styles", "Computed style",
+      "Returns the computed style of a node as the browser calculates it, plus the bounding "
+      "box: display, position, size, margins, paddings, fonts, colours, borders, overflow, "
+      "opacity, z-index and the flex or grid properties of a layout box.",
+      },
+    { "browser_eval", "Evaluate in page",
+      "Runs one JavaScript expression in the page with returnByValue and awaitPromise; a "
+      "thrown error comes back as a short readable line.",
+      },
+    { "browser_console", "Console lines",
+      "Returns the console and log lines collected since the page was opened: level, text, "
+      "source and line. only_errors keeps the errors only.",
+      },
+    { "browser_network", "Network requests",
+      "Returns the requests of the page: method, address, status, resource type, mime type "
+      "and size. only_failed keeps failures and 4xx/5xx answers.",
+      },
+    { "browser_click", "Click the node",
+      "Scrolls the node into view, clicks its centre, waits and reports the address and the "
+      "title before and after the click.",
+      },
+};
+
+//----------------------------------------------
+
 bool validToolId(const QString &id)
 {
     if (id.isEmpty() || id.size() > 64)
@@ -558,6 +639,24 @@ void ToolCatalog::ensureLoaded()
         _offers.append(offer);
     }
 
+    // The browser tools are built in, yet they are shown as the "Web" section:
+    // they belong to one subject and must not be mixed with the other tools.
+    const int webCount = int(sizeof(kWebBuiltins) / sizeof(kWebBuiltins[0]));
+    for (int i = 0; i < webCount; ++i)
+    {
+        ToolOffer offer;
+        offer.id = QString::fromUtf8(kWebBuiltins[i].id);
+        offer.title = QCoreApplication::translate("ToolCatalog", kWebBuiltins[i].title);
+        offer.description = AppLocale::instance()->toolText(
+            offer.id, QString::fromUtf8("description"), QString(),
+            QCoreApplication::translate("ToolCatalog", kWebBuiltins[i].description));
+        offer.libraryId = QString::fromUtf8(kWebLibraryId);
+        offer.libraryTitle = QString::fromUtf8(kWebLibraryTitle);
+        offer.builtin = true;
+        offer.decisionsOnly = false;
+        _offers.append(offer);
+    }
+
     const QDir dir(QCoreApplication::applicationDirPath()
                    + QString::fromUtf8("/plugins"));
     if (!dir.exists())
@@ -595,6 +694,17 @@ QList<ToolOffer> ToolCatalog::offers()
                 offer.description = AppLocale::instance()->toolText(
                     offer.id, QString::fromUtf8("description"), QString(),
                     QCoreApplication::translate("ToolCatalog", kBuiltins[k].description));
+                break;
+            }
+            const int webCount = int(sizeof(kWebBuiltins) / sizeof(kWebBuiltins[0]));
+            for (int k = 0; k < webCount; ++k)
+            {
+                if (offer.id != QString::fromUtf8(kWebBuiltins[k].id))
+                    continue;
+                offer.title = QCoreApplication::translate("ToolCatalog", kWebBuiltins[k].title);
+                offer.description = AppLocale::instance()->toolText(
+                    offer.id, QString::fromUtf8("description"), QString(),
+                    QCoreApplication::translate("ToolCatalog", kWebBuiltins[k].description));
                 break;
             }
         }

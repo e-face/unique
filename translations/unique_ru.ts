@@ -324,7 +324,7 @@ Continue working or finish the task?</source>
     <message>
       <location filename="../src/composerinput.cpp" line="484" />
       <source>Actions</source>
-      <translation>Переключить ветку…</translation>
+      <translation>Действия</translation>
     </message>
     <message>
       <location filename="../src/composerinput.cpp" line="485" />
@@ -3736,7 +3736,7 @@ The last profile cannot be deleted.</source>
     <message>
       <location filename="../src/settingspage.cpp" line="1712" />
       <source>Context cap</source>
-      <translation>Окно %1</translation>
+      <translation>Потолок контекста</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1713" />
@@ -4334,6 +4334,11 @@ The last profile cannot be deleted.</source>
       <location filename="../src/updatechecker.cpp" line="1102" />
       <location filename="../src/updatechecker.cpp" line="1135" />
       <source>Update</source>
+      <translation>Обновление</translation>
+    </message>
+    <message>
+      <location filename="../src/updatechecker.cpp" line="744" />
+      <source>Version %1 found. Download and install?</source>
       <translation>Найдена версия %1. Скачать и установить?</translation>
     </message>
     <message>
@@ -4816,6 +4821,31 @@ Continue working or finish the task?</source>
   </context>
   <context>
     <name>ToolCatalog</name>
+    <message>
+      <location filename="../src/toolcatalog.cpp" line="414" />
+      <source>Launch browser</source>
+      <translation>Запуск браузера</translation>
+    </message>
+    <message>
+      <location filename="../src/toolcatalog.cpp" line="423" />
+      <source>Browser status</source>
+      <translation>Состояние браузера</translation>
+    </message>
+    <message>
+      <location filename="../src/toolcatalog.cpp" line="428" />
+      <source>Open page</source>
+      <translation>Открыть страницу</translation>
+    </message>
+    <message>
+      <location filename="../src/toolcatalog.cpp" line="433" />
+      <source>Page screenshot</source>
+      <translation>Снимок страницы</translation>
+    </message>
+    <message>
+      <location filename="../src/toolcatalog.cpp" line="439" />
+      <source>Close browser</source>
+      <translation>Закрыть браузер</translation>
+    </message>
     <message>
       <source>Read file</source>
       <translation>Чтение файла</translation>

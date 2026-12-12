@@ -1,4 +1,4 @@
-QT += core gui network widgets
+QT += core gui network widgets websockets
 
 TARGET = Unique
 TEMPLATE = app
@@ -36,6 +36,11 @@ HEADERS += \
     src/appsettings.h \
     src/appversion.h \
     src/balancedialog.h \
+    src/browserlauncher.h \
+    src/browserlocator.h \
+    src/browsertools.h \
+    src/cdpclient.h \
+    src/cdpsession.h \
     src/chatsession.h \
     src/composerinput.h \
     src/contextoptimizer.h \
@@ -104,6 +109,11 @@ SOURCES += \
     src/applocale.cpp \
     src/appsettings.cpp \
     src/balancedialog.cpp \
+    src/browserlauncher.cpp \
+    src/browserlocator.cpp \
+    src/browsertools.cpp \
+    src/cdpclient.cpp \
+    src/cdpsession.cpp \
     src/chatsession.cpp \
     src/composerinput.cpp \
     src/contextoptimizer.cpp \

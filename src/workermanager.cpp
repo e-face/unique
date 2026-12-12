@@ -4,6 +4,7 @@
 #include "chatsession.h"
 #include "modalitytools.h"
 #include "modelcapabilities.h"
+#include "browsertools.h"
 #include "lookuptools.h"
 #include "projectfiletools.h"
 #include "settingstools.h"
@@ -2995,6 +2996,30 @@ static void addLookupTools(Agent *agent, ProjectWorkspace *workspace, Worker *wo
 
 //----------------------------------------------
 
+static void addBrowserTools(Agent *agent, ProjectWorkspace *workspace, Worker *worker)
+{
+    // The headless browser is a process of its own, so a tool without a worker
+    // (a media tool, a checker) gets none of these.
+    if (!agent || !worker)
+        return;
+    agent->addTool(new BrowserLaunchTool(worker, workspace, agent));
+    agent->addTool(new BrowserAttachTool(worker, workspace, agent));
+    agent->addTool(new BrowserStatusTool(worker, agent));
+    agent->addTool(new BrowserTargetsTool(worker, workspace, agent));
+    agent->addTool(new BrowserOpenTool(worker, workspace, agent));
+    agent->addTool(new BrowserScreenshotTool(worker, workspace, agent));
+    agent->addTool(new BrowserDomTool(worker, workspace, agent));
+    agent->addTool(new BrowserTextTool(worker, workspace, agent));
+    agent->addTool(new BrowserStylesTool(worker, workspace, agent));
+    agent->addTool(new BrowserEvalTool(worker, workspace, agent));
+    agent->addTool(new BrowserConsoleTool(worker, workspace, agent));
+    agent->addTool(new BrowserNetworkTool(worker, workspace, agent));
+    agent->addTool(new BrowserClickTool(worker, workspace, agent));
+    agent->addTool(new BrowserCloseTool(worker, agent));
+}
+
+//----------------------------------------------
+
 static void addFileAndShellTools(Agent *agent, ProjectWorkspace *workspace, Worker *worker)
 {
     if (!agent || !workspace)
@@ -3008,6 +3033,7 @@ static void addFileAndShellTools(Agent *agent, ProjectWorkspace *workspace, Work
     agent->addTool(new ReadFileAgentTool(workspace, agent));
     agent->addTool(new ListDirectoryAgentTool(workspace, agent));
     addLookupTools(agent, workspace, worker);
+    addBrowserTools(agent, workspace, worker);
     agent->addTool(new RunCommandAgentTool(workspace, worker, agent));
     agent->addTool(new TerminalAgentTool(TerminalAgentTool::Write, worker, agent));
     agent->addTool(new TerminalAgentTool(TerminalAgentTool::Read, worker, agent));

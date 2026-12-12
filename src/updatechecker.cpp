@@ -741,7 +741,7 @@ void UpdateChecker::offerInstall(const QStringList &cells)
     if (_manual)
         showStatus(QString());
     const int answer = askYesNo(
-        tr("Update"),
+        tr("Version %1 found. Download and install?").arg(newVersion),
         tr("Version %1 is available. Download and install?").arg(newVersion));
     if (answer != QMessageBox::Yes)
     {

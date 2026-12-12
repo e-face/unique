@@ -313,7 +313,7 @@ Continue working or finish the task?</source>
     <message>
       <location filename="../src/composerinput.cpp" line="476" />
       <source>Build the required command schema and insert it at the start of the request</source>
-      <translation>编排团队结构并插入到请求开头</translation>
+      <translation>构建所需的命令方案，并插入到请求开头</translation>
     </message>
     <message>
       <location filename="../src/composerinput.cpp" line="479" />
@@ -4355,6 +4355,11 @@ The last profile cannot be deleted.</source>
       <location filename="../src/updatechecker.cpp" line="745" />
       <source>Version %1 is available. Download and install?</source>
       <translation>发现版本 %1。下载并安装？</translation>
+    </message>
+    <message>
+      <location filename="../src/updatechecker.cpp" line="744" />
+      <source>Version %1 found. Download and install?</source>
+      <translation>找到版本 %1。下载并安装？</translation>
     </message>
     <message>
       <location filename="../src/updatechecker.cpp" line="787" />

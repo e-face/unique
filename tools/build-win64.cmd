@@ -2,8 +2,10 @@
 rem Builds the 64-bit release and the x64 MSI.
 rem Needs Visual Studio 2017/2019/2022 with the C++ toolset and Qt 5.9.9 msvc2017_64.
 rem Usage: tools\build-win64.cmd
+rem The 64-bit runtime goes to bin64\: bin\ belongs to the 32-bit build.
 setlocal
 set QT64=C:\Qt\Qt5.9.9\5.9.9\msvc2017_64
+set OUT64=%~dp0..\bin64
 
 set VCVARS=%ProgramW6432%\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat
 if not exist "%VCVARS%" set VCVARS=%ProgramW6432%\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat
@@ -24,15 +26,19 @@ if errorlevel 1 exit /b 1
 
 pushd "%~dp0.."
 if not exist build64 mkdir build64
+if not exist "%OUT64%" mkdir "%OUT64%"
 pushd build64
-"%QT64%\bin\qmake.exe" ..\unique.pro -spec win32-msvc "CONFIG+=release" "QMAKE_MSC_VER=1916"
+rem DESTDIR after the .pro file: unique.pro sets DESTDIR = $$PWD/bin and
+rem QMAKE_POST_LINK deploys Qt into $(DESTDIR), so without -after the 64-bit
+rem runtime would land in the 32-bit bin\.
+"%QT64%\bin\qmake.exe" ..\unique.pro -spec win32-msvc "CONFIG+=release" "QMAKE_MSC_VER=1916" -after "DESTDIR=%OUT64%"
 if errorlevel 1 goto :fail
 nmake /nologo release
 if errorlevel 1 goto :fail
 popd
 
 if not exist dist\stage-win64 mkdir dist\stage-win64
-copy /y build64\bin\Unique.exe dist\stage-win64\Unique.exe >nul
+copy /y "%OUT64%\Unique.exe" dist\stage-win64\Unique.exe >nul
 if errorlevel 1 goto :fail
 
 rem The MSI script also refreshes config from assets/defaults and the update channel.
@@ -40,7 +46,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File installer\build-msi.ps1 -Onl
 if errorlevel 1 goto :fail
 
 popd
-echo Done: dist\Unique-0.5.2-win64.msi
+echo Done: the x64 MSI is in dist\, the 64-bit runtime is in bin64\.
 exit /b 0
 
 :fail

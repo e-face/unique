@@ -33,15 +33,45 @@ if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue))
     throw 'cl.exe is not on PATH after vcvars64.bat'
 }
 
+# Two separate runtime directories, so the two architectures cannot break each
+# other: bin\ belongs to build-win32 (32-bit exe and 32-bit Qt), bin64\ belongs
+# to this script (64-bit exe and 64-bit Qt). Objects and makefiles stay in
+# build64\. The whole 32-bit runtime is fingerprinted here and compared after the
+# build: a DESTDIR regression fails loudly instead of leaving a 64-bit Qt in bin\.
+function Get-SharedBinState
+{
+    $state = @{}
+    $exe = Join-Path $repo 'bin\Unique.exe'
+    if (Test-Path -LiteralPath $exe)
+    {
+        $state['bin\Unique.exe'] = (Get-Item -LiteralPath $exe).LastWriteTimeUtc
+    }
+    foreach ($mask in @('bin\Qt5*.dll', 'bin\platforms\*', 'bin\imageformats\*', 'bin\iconengines\*', 'bin\bearer\*'))
+    {
+        foreach ($file in (Get-ChildItem -Path (Join-Path $repo $mask) -File -ErrorAction SilentlyContinue))
+        {
+            $state[$file.FullName.Substring($repo.Length).TrimStart('\')] = $file.LastWriteTimeUtc
+        }
+    }
+    return $state
+}
+
+$sharedBinBefore = Get-SharedBinState
+
 $build = Join-Path $repo 'build64'
+$out = Join-Path $repo 'bin64'
 if (-not (Test-Path -LiteralPath $build)) { New-Item -ItemType Directory -Path $build | Out-Null }
+if (-not (Test-Path -LiteralPath $out)) { New-Item -ItemType Directory -Path $out | Out-Null }
 $env:QMAKE_MSC_VER = '1916'
 $env:QMAKE_MSC_FULL_VER = '191627045'
 $start = Get-Date
 Push-Location $build
 try
 {
-    & (Join-Path $qt64 'bin\qmake.exe') '..\unique.pro' '-spec' (Join-Path $repo 'tools\mkspec-win64') 'CONFIG+=release' '-after' ('DESTDIR=' + (Join-Path $build 'bin')) 'QMAKE_MSC_VER=1916'
+    # DESTDIR must come after the .pro file: unique.pro sets DESTDIR = $$PWD/bin,
+    # and QMAKE_POST_LINK deploys Qt into $(DESTDIR). Without -after both the link
+    # and windeployqt would land in the 32-bit bin\.
+    & (Join-Path $qt64 'bin\qmake.exe') '..\unique.pro' '-spec' (Join-Path $repo 'tools\mkspec-win64') 'CONFIG+=release' '-after' ('DESTDIR=' + $out) 'QMAKE_MSC_VER=1916'
     if ($LASTEXITCODE -ne 0) { throw 'qmake failed' }
     & nmake.exe /nologo release
     if ($LASTEXITCODE -ne 0) { throw 'nmake failed' }
@@ -51,7 +81,7 @@ finally
     Pop-Location
 }
 
-$exe = Join-Path $build 'bin\Unique.exe'
+$exe = Join-Path $out 'Unique.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw "No 64-bit binary: $exe" }
 if ((Get-Item -LiteralPath $exe).LastWriteTime -lt $start)
 {
@@ -59,9 +89,40 @@ if ((Get-Item -LiteralPath $exe).LastWriteTime -lt $start)
 }
 Write-Output ("binary: " + (Get-Item -LiteralPath $exe).LastWriteTime + " " + (Get-Item -LiteralPath $exe).Length)
 
+$sharedBinAfter = Get-SharedBinState
+$touched = @()
+foreach ($key in $sharedBinAfter.Keys)
+{
+    if (-not $sharedBinBefore.ContainsKey($key) -or $sharedBinBefore[$key] -ne $sharedBinAfter[$key])
+    {
+        $touched += $key
+    }
+}
+foreach ($key in $sharedBinBefore.Keys)
+{
+    if (-not $sharedBinAfter.ContainsKey($key))
+    {
+        $touched += ($key + ' (removed)')
+    }
+}
+if ($touched.Count -gt 0)
+{
+    throw ('The 64-bit build touched the 32-bit runtime in bin\: ' + ($touched -join ', ') + '. DESTDIR must stay on bin64 (see QMAKE_POST_LINK in unique.pro)')
+}
+
+# The MSI stage mirrors what this script produced: the 64-bit exe plus the Qt
+# runtime that windeployqt deployed into bin64\, so the package can never carry a
+# 32-bit or a stale Qt next to the 64-bit exe.
 $stage = Join-Path $repo 'dist\stage-win64'
 if (-not (Test-Path -LiteralPath $stage)) { New-Item -ItemType Directory -Path $stage | Out-Null }
 Copy-Item -LiteralPath $exe -Destination (Join-Path $stage 'Unique.exe') -Force
+foreach ($name in @('*.dll', 'platforms', 'imageformats', 'iconengines', 'bearer', 'styles'))
+{
+    foreach ($item in (Get-ChildItem -Path (Join-Path $out $name) -ErrorAction SilentlyContinue))
+    {
+        Copy-Item -LiteralPath $item.FullName -Destination $stage -Recurse -Force
+    }
+}
 
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'installer\build-msi.ps1') -Only x64
 if ($LASTEXITCODE -ne 0) { throw 'MSI build failed' }

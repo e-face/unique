@@ -2377,25 +2377,22 @@ bool SettingsPage::runPresetDialog(WorkerPreset *preset, bool isNew)
     QStringList defaultIds = ToolCatalog::instance()->builtinIds();
     if (preset->toolIdsSet)
         defaultIds = preset->toolIds;
-    bool builtinsHeader = false;
-    QString pluginHeader;
+    // Every offer lands in the section named by its library. The built-in tools
+    // without a library keep the "Built-in" section, so the browser tools can
+    // show up as a separate "Web" category next to it and the MCP servers.
+    QString sectionTitle;
     QTreeWidgetItem *section = 0;
     {
         const QSignalBlocker blocker(toolsTree);
         foreach (const ToolOffer &offer, offers)
         {
-            if (offer.builtin)
+            const QString title = offer.libraryTitle.trimmed().isEmpty()
+                                      ? tr("Built-in")
+                                      : catalogText(offer.libraryTitle);
+            if (title != sectionTitle)
             {
-                if (!builtinsHeader)
-                {
-                    section = addHeader(tr("Built-in"));
-                    builtinsHeader = true;
-                }
-            }
-            else if (offer.libraryTitle != pluginHeader)
-            {
-                pluginHeader = offer.libraryTitle;
-                section = addHeader(catalogText(pluginHeader));
+                sectionTitle = title;
+                section = addHeader(sectionTitle);
             }
             if (section)
                 addOffer(section, offer, defaultIds.contains(offer.id));

@@ -3,6 +3,17 @@
 param([string] $Only = '')
 $ErrorActionPreference = 'Stop'
 
+# Журнал должен читаться: просим UTF-8 без BOM вместо UTF-16, который пишет
+# перенаправление PowerShell по умолчанию.
+try
+{
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+}
+catch
+{
+}
+$OutputEncoding = New-Object System.Text.UTF8Encoding $false
+
 $repo = Split-Path -Parent $PSScriptRoot
 $wix = Join-Path $repo 'build\wix-tool\wix.exe'
 if (-not (Test-Path -LiteralPath $wix))
@@ -188,6 +199,161 @@ function Write-FileList([string] $stage, [string] $archId, [string] $outFile)
     [System.IO.File]::WriteAllText($outFile, $sb.ToString(), $utf8)
 }
 
+function Get-BinDir([string] $archId)
+{
+    if ($archId -eq 'x64')
+    {
+        return (Join-Path $repo 'bin64')
+    }
+    return (Join-Path $repo 'bin')
+}
+
+function Copy-StagePayload([string] $stage, [string] $archId)
+{
+    # stage собирается заново каждый раз: иначе в пакет уезжает старый exe.
+    $binDir = Get-BinDir $archId
+    $srcExe = Join-Path $binDir 'Unique.exe'
+    if (-not (Test-Path -LiteralPath $srcExe))
+    {
+        throw "Нет исполняемого файла для пакета: $srcExe — сначала соберите эту разрядность"
+    }
+
+    # Документация и лицензии сторонних библиотек не собираются и должны пережить очистку.
+    $keepDir = Join-Path ([System.IO.Path]::GetTempPath()) ('unique-stage-keep-' + [Guid]::NewGuid().ToString('N'))
+    $keep = @()
+    foreach ($name in @('docs', 'thirdparty'))
+    {
+        $from = Join-Path $stage $name
+        if (Test-Path -LiteralPath $from)
+        {
+            New-Item -ItemType Directory -Force -Path $keepDir | Out-Null
+            Copy-Item -LiteralPath $from -Destination (Join-Path $keepDir $name) -Recurse -Force
+            $keep += $name
+        }
+    }
+
+    if (Test-Path -LiteralPath $stage)
+    {
+        Remove-Item -LiteralPath $stage -Recurse -Force
+    }
+    New-Item -ItemType Directory -Force -Path $stage | Out-Null
+
+    Copy-Item -LiteralPath $srcExe -Destination (Join-Path $stage 'Unique.exe') -Force
+    foreach ($dll in @(Get-ChildItem -LiteralPath $binDir -Filter '*.dll' -File))
+    {
+        Copy-Item -LiteralPath $dll.FullName -Destination $stage -Force
+    }
+    foreach ($dirName in @('platforms', 'imageformats', 'iconengines', 'bearer', 'plugins', 'models', 'vosk'))
+    {
+        $from = Join-Path $binDir $dirName
+        if (Test-Path -LiteralPath $from)
+        {
+            Copy-Item -LiteralPath $from -Destination (Join-Path $stage $dirName) -Recurse -Force
+        }
+    }
+    foreach ($name in $keep)
+    {
+        Copy-Item -LiteralPath (Join-Path $keepDir $name) -Destination (Join-Path $stage $name) -Recurse -Force
+    }
+    if (Test-Path -LiteralPath $keepDir)
+    {
+        Remove-Item -LiteralPath $keepDir -Recurse -Force
+    }
+    $license = Join-Path $repo 'LICENSE'
+    if (Test-Path -LiteralPath $license)
+    {
+        Copy-Item -LiteralPath $license -Destination $stage -Force
+    }
+
+    # В stage обязан лежать именно тот exe, что собран: тот же размер и то же время.
+    $stageExe = Join-Path $stage 'Unique.exe'
+    if (-not (Test-Path -LiteralPath $stageExe))
+    {
+        throw "В stage нет Unique.exe: $stageExe"
+    }
+    $src = Get-Item -LiteralPath $srcExe
+    $dst = Get-Item -LiteralPath $stageExe
+    if ($src.Length -ne $dst.Length)
+    {
+        throw ("В stage попал exe другого размера: {0} байт вместо {1} — stage не обновился ({2})" -f $dst.Length, $src.Length, $stageExe)
+    }
+    if ($dst.LastWriteTime -ne $src.LastWriteTime)
+    {
+        throw ("В stage exe не того времени: {0:yyyy-MM-dd HH:mm:ss} вместо {1:yyyy-MM-dd HH:mm:ss} — stage не обновился ({2})" -f $dst.LastWriteTime, $src.LastWriteTime, $stageExe)
+    }
+    Write-Output ("stage {0}: Unique.exe {1} байт, {2:yyyy-MM-dd HH:mm:ss} (из {3})" -f $archId, $dst.Length, $dst.LastWriteTime, (Split-Path -Leaf (Split-Path -Parent $srcExe)))
+}
+
+function Test-StageConfig([string] $stage)
+{
+    # Сверка stage с assets\defaults своим кодом: список файлов и размеры.
+    # mcp.ini, settings.ini и каталог ai в поставку не входят; update.ini
+    # намеренно берётся из installer\update и потому не сравнивается.
+    $source = Join-Path $repo 'assets\defaults'
+    $target = Join-Path $stage 'config'
+    if (-not (Test-Path -LiteralPath $target))
+    {
+        throw "В stage нет каталога config: $target"
+    }
+    $skipNames = @('mcp.ini', 'settings.ini')
+    $refRoot = (Resolve-Path -LiteralPath $source).Path.TrimEnd('\')
+    $tgtRoot = (Resolve-Path -LiteralPath $target).Path.TrimEnd('\')
+    $ref = @{}
+    foreach ($file in @(Get-ChildItem -LiteralPath $refRoot -Recurse -File))
+    {
+        $rel = $file.FullName.Substring($refRoot.Length).TrimStart('\')
+        if ($skipNames -contains (Split-Path -Leaf $rel))
+        {
+            continue
+        }
+        if ($rel -eq 'ai' -or $rel.StartsWith('ai\'))
+        {
+            continue
+        }
+        $ref[$rel] = $file.Length
+    }
+    $problems = @()
+    foreach ($rel in @($ref.Keys | Sort-Object))
+    {
+        $path = Join-Path $tgtRoot $rel
+        if (-not (Test-Path -LiteralPath $path))
+        {
+            $problems += ('нет в stage: ' + $rel)
+            continue
+        }
+        $size = (Get-Item -LiteralPath $path).Length
+        if ($size -ne $ref[$rel])
+        {
+            $problems += ('размер не совпал: {0} ({1} вместо {2})' -f $rel, $size, $ref[$rel])
+        }
+    }
+    foreach ($file in @(Get-ChildItem -LiteralPath $tgtRoot -Recurse -File))
+    {
+        $rel = $file.FullName.Substring($tgtRoot.Length).TrimStart('\')
+        if ($skipNames -contains (Split-Path -Leaf $rel))
+        {
+            continue
+        }
+        if ($rel -eq 'ai' -or $rel.StartsWith('ai\'))
+        {
+            continue
+        }
+        if ($rel -eq 'update.ini')
+        {
+            continue
+        }
+        if (-not $ref.ContainsKey($rel))
+        {
+            $problems += ('лишнее в stage: ' + $rel)
+        }
+    }
+    if ($problems.Count -gt 0)
+    {
+        throw ("Конфигурация stage не совпала с assets\defaults (кроме mcp.ini, settings.ini, ai):`n  " + ($problems -join "`n  "))
+    }
+    Write-Output ("config {0}: совпал с assets\defaults, {1} файлов" -f $stage, $ref.Count)
+}
+
 $outDir = Join-Path $repo 'build\wix'
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
@@ -220,12 +386,14 @@ foreach ($build in $builds)
     {
         continue
     }
+    Copy-StagePayload $build.Stage $build.ArchId
     Sync-Config $build.Stage
     # The update channel differs per architecture: assets/defaults carries the
     # 32-bit file, the x64 package must not point at the x86 download page.
     $updName = if ($build.ArchId -eq 'x64') { 'win64.ini' } else { 'win32.ini' }
     Copy-Item -LiteralPath (Join-Path $repo ('installer\update\' + $updName)) `
         -Destination (Join-Path $build.Stage 'config\update.ini') -Force
+    Test-StageConfig $build.Stage
     $wxi = Join-Path $outDir ("files-" + $build.ArchId + '.wxi')
     Write-FileList $build.Stage $build.ArchId $wxi
     & $wix build -arch $build.Arch -pdbtype none `
