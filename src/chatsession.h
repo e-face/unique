@@ -166,6 +166,8 @@ public:
     static bool save(const QList<ChatSnapshot> &chats, QString activeId);
     static bool load(QList<ChatSnapshot> *chats, QString *activeId);
     static bool loadChat(QString id, ChatSnapshot *shot);
+    /// True when the chat file of @p id already exists on disk.
+    static bool hasChatFile(const QString &id);
     static bool saveChat(const ChatSnapshot &shot);
     static void removeChat(QString id);
     static bool saveUiState(const ProjectUiState &ui);

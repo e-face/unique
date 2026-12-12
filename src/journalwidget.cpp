@@ -226,8 +226,25 @@ void JournalWidget::rememberEntry(const QString &author, const QString &text, bo
 
 //----------------------------------------------
 
+#include <QDateTime>
+
 void JournalWidget::rebuildFromEntries()
 {
+    // A full rebuild destroys and re-creates every entry widget, so it runs only
+    // when the entry list really changed: an identical list keeps the widgets.
+    QString signature;
+    for (int i = 0; i < _entries.size(); ++i)
+        signature += _entries.at(i).author + QLatin1Char('\x1f')
+                     + _entries.at(i).text + QLatin1Char('\x1e');
+    static QString s_lastSignature;
+    static int s_rebuilds = 0;
+    static qint64 s_windowStart = 0;
+    static qint64 s_lastMs = 0;
+    if (signature == s_lastSignature && !_entries.isEmpty())
+        return;
+    s_lastSignature = signature;
+
+    const qint64 started = QDateTime::currentMSecsSinceEpoch();
     const QList<JournalEntry> keep = _entries;
     _loading = true;
     resetUi();
@@ -235,6 +252,20 @@ void JournalWidget::rebuildFromEntries()
         addPermanent(entry.author, entry.text, entry.fromUser, entry.workerId);
     _entries = keep;
     _loading = false;
+
+    s_lastMs = QDateTime::currentMSecsSinceEpoch() - started;
+    ++s_rebuilds;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (s_windowStart == 0)
+        s_windowStart = now;
+    else if (now - s_windowStart >= 5000)
+    {
+        qDebug("journal rebuilds %d in %.1f s, entries %d, last %lld ms",
+               s_rebuilds, (now - s_windowStart) / 1000.0, _entries.size(),
+               static_cast<long long>(s_lastMs));
+        s_rebuilds = 0;
+        s_windowStart = now;
+    }
 }
 
 //----------------------------------------------
@@ -775,8 +806,16 @@ void JournalWidget::refreshLiveActionText()
 
     if (_liveActionIndex < 0 || _liveActionIndex >= _liveActions.size())
         _liveActionIndex = 0;
+    // The live status is republished only when its text really differs, so the
+    // fade timer does not touch the entry bubbles on every step.
+    static QString s_lastLiveStatus;
+    const QString liveText = _liveActions.at(_liveActionIndex).text;
     applyLiveActionFadeStyle();
-    publishLiveStatus();
+    if (liveText != s_lastLiveStatus)
+    {
+        s_lastLiveStatus = liveText;
+        publishLiveStatus();
+    }
 
     if (_liveRotateTimer && !_liveRotateTimer->isActive())
         _liveRotateTimer->start();

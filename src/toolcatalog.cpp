@@ -410,6 +410,26 @@ struct WebBuiltinRow
     const char *description;
 };
 
+// lupdate cannot see a title passed through a variable, so the titles of the web
+// builtins are listed here: only this keeps the ToolCatalog translations alive in
+// the .ts file. Nothing is executed, the array exists for the extraction pass.
+const char *const kWebBuiltinTitles[] = {
+    QT_TRANSLATE_NOOP("ToolCatalog", "Launch browser"),
+    QT_TRANSLATE_NOOP("ToolCatalog", "Attach to a browser"),
+    QT_TRANSLATE_NOOP("ToolCatalog", "Open tabs"),
+    QT_TRANSLATE_NOOP("ToolCatalog", "Browser status"),
+    QT_TRANSLATE_NOOP("ToolCatalog", "Open page"),
+    QT_TRANSLATE_NOOP("ToolCatalog", "Page screenshot"),
+    QT_TRANSLATE_NOOP("ToolCatalog", "Close browser"),
+    QT_TRANSLATE_NOOP("ToolCatalog", "Page structure"),
+    QT_TRANSLATE_NOOP("ToolCatalog", "Page text"),
+    QT_TRANSLATE_NOOP("ToolCatalog", "Computed style"),
+    QT_TRANSLATE_NOOP("ToolCatalog", "Evaluate in page"),
+    QT_TRANSLATE_NOOP("ToolCatalog", "Console lines"),
+    QT_TRANSLATE_NOOP("ToolCatalog", "Network requests"),
+    QT_TRANSLATE_NOOP("ToolCatalog", "Click the node"),
+};
+
 const WebBuiltinRow kWebBuiltins[] = {
     { "browser_launch", "Launch browser",
       "Starts a headless Chromium-based browser with the DevTools port open and returns "

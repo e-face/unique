@@ -1927,6 +1927,11 @@ Child workers will be removed and the chat will close.</source>
       <translation>О программе…</translation>
     </message>
     <message>
+      <location filename="../src/mainwindow.cpp" line="5064" />
+      <source>License…</source>
+      <translation>Лицензия…</translation>
+    </message>
+    <message>
       <location filename="../src/mainwindow.cpp" line="5283" />
       <source>Project work time: model requests and function calls</source>
       <translation>Время работы проекта: запросы к модели и вызовы функций</translation>
@@ -4847,6 +4852,98 @@ Continue working or finish the task?</source>
       <translation>Закрыть браузер</translation>
     </message>
     <message>
+      <source>Attach to a browser</source>
+      <translation>Подключение к браузеру</translation>
+    </message>
+    <message>
+      <source>Open tabs</source>
+      <translation>Открытые вкладки</translation>
+    </message>
+    <message>
+      <source>Page structure</source>
+      <translation>Структура страницы</translation>
+    </message>
+    <message>
+      <source>Page text</source>
+      <translation>Текст страницы</translation>
+    </message>
+    <message>
+      <source>Computed style</source>
+      <translation>Вычисленный стиль</translation>
+    </message>
+    <message>
+      <source>Evaluate in page</source>
+      <translation>Выполнить на странице</translation>
+    </message>
+    <message>
+      <source>Console lines</source>
+      <translation>Строки консоли</translation>
+    </message>
+    <message>
+      <source>Network requests</source>
+      <translation>Сетевые запросы</translation>
+    </message>
+    <message>
+      <source>Click the node</source>
+      <translation>Клик по узлу</translation>
+    </message>
+    <message>
+      <source>Starts a headless Chromium-based browser with the DevTools port open and returns the endpoint. One browser serves the whole program: a second call returns the running process. The browser is found by the browser/path setting, the UNIQUE_BROWSER variable, or the usual folders of Chrome, Edge, Chromium, Brave, Vivaldi, Opera and Yandex Browser.</source>
+      <translation>Запускает браузер на Chromium без окна с открытым портом DevTools и возвращает адрес подключения. Один браузер обслуживает всю программу: повторный вызов возвращает уже запущенный процесс. Браузер ищется по настройке browser/path, переменной UNIQUE_BROWSER или в обычных папках Chrome, Edge, Chromium, Brave, Vivaldi, Opera и Яндекс.Браузера.</translation>
+    </message>
+    <message>
+      <source>Connects to a browser that is already running with --remote-debugging-port and a separate --user-data-dir, and switches to the tab named by target. Nothing is started; the process stays foreign.</source>
+      <translation>Подключается к уже запущенному браузеру с --remote-debugging-port и отдельным --user-data-dir и переключается на вкладку, указанную в target. Ничего не запускается; процесс остаётся чужим.</translation>
+    </message>
+    <message>
+      <source>Lists the open tabs of the connected browser with id, kind, title, address and the chosen one.</source>
+      <translation>Показывает открытые вкладки подключённого браузера: id, вид, заголовок, адрес и какая выбрана.</translation>
+    </message>
+    <message>
+      <source>Reports whether the headless browser runs, its family, executable, DevTools port, endpoint, profile folder, version and the pages that are open.</source>
+      <translation>Сообщает, запущен ли браузер без окна: его семейство, исполняемый файл, порт DevTools, адрес подключения, папку профиля, версию и открытые страницы.</translation>
+    </message>
+    <message>
+      <source>Opens an address in the headless browser and waits for the load event. A local page (file:///, localhost, 127.0.0.1) opens at once; an outside address needs the user's confirmation, like a web search. Returns the final address and the page title.</source>
+      <translation>Открывает адрес в браузере без окна и ждёт события загрузки. Локальная страница (file:///, localhost, 127.0.0.1) открывается сразу; внешний адрес требует подтверждения пользователя, как поиск в интернете. Возвращает итоговый адрес и заголовок страницы.</translation>
+    </message>
+    <message>
+      <source>Saves a PNG of the open page; full_page also captures the part below the viewport. The file goes to the given project path, otherwise to ___project___/tmp. The browser has to be running: call browser_open first.</source>
+      <translation>Сохраняет PNG открытой страницы; full_page захватывает и часть ниже видимой области. Файл кладётся по указанному пути проекта, иначе в ___project___/tmp. Браузер должен быть запущен: сначала вызовите browser_open.</translation>
+    </message>
+    <message>
+      <source>Closes the headless browser and deletes its throwaway profile. Safe to call when the browser is already closed.</source>
+      <translation>Закрывает браузер без окна и удаляет его временный профиль. Безопасно вызывать, когда браузер уже закрыт.</translation>
+    </message>
+    <message>
+      <source>Shows the structure of the open page: a compact tag tree with id and classes, or the HTML of one node when a selector is given. depth limits the levels.</source>
+      <translation>Показывает структуру открытой страницы: компактное дерево тегов с id и классами или HTML одного узла, если задан selector. depth ограничивает число уровней.</translation>
+    </message>
+    <message>
+      <source>Returns the visible text of the page or of one node, cut at 20000 characters with an explicit truncation mark.</source>
+      <translation>Возвращает видимый текст страницы или одного узла, обрезанный на 20000 символах с явной пометкой об обрезке.</translation>
+    </message>
+    <message>
+      <source>Returns the computed style of a node as the browser calculates it, plus the bounding box: display, position, size, margins, paddings, fonts, colours, borders, overflow, opacity, z-index and the flex or grid properties of a layout box.</source>
+      <translation>Возвращает вычисленный стиль узла так, как его считает браузер, и рамку блока: display, position, размеры, отступы, шрифты, цвета, границы, overflow, opacity, z-index и свойства flex или grid у блока раскладки.</translation>
+    </message>
+    <message>
+      <source>Runs one JavaScript expression in the page with returnByValue and awaitPromise; a thrown error comes back as a short readable line.</source>
+      <translation>Выполняет одно выражение JavaScript на странице с returnByValue и awaitPromise; выброшенная ошибка возвращается короткой читаемой строкой.</translation>
+    </message>
+    <message>
+      <source>Returns the console and log lines collected since the page was opened: level, text, source and line. only_errors keeps the errors only.</source>
+      <translation>Возвращает строки консоли и журнала, собранные с момента открытия страницы: уровень, текст, источник и строка. only_errors оставляет только ошибки.</translation>
+    </message>
+    <message>
+      <source>Returns the requests of the page: method, address, status, resource type, mime type and size. only_failed keeps failures and 4xx/5xx answers.</source>
+      <translation>Возвращает запросы страницы: метод, адрес, статус, тип ресурса, mime-тип и размер. only_failed оставляет сбои и ответы 4xx/5xx.</translation>
+    </message>
+    <message>
+      <source>Scrolls the node into view, clicks its centre, waits and reports the address and the title before and after the click.</source>
+      <translation>Прокручивает узел в видимую область, щёлкает по его центру, ждёт и сообщает адрес и заголовок до и после клика.</translation>
+    </message>
+    <message>
       <source>Read file</source>
       <translation>Чтение файла</translation>
     </message>
@@ -5347,6 +5444,29 @@ Continue working or finish the task?</source>
     <message>
       <source>confirm system settings</source>
       <translation>подтверждать системные настройки</translation>
+    </message>
+  </context>
+  <context>
+    <name>LicenseDialog</name>
+    <message>
+      <location filename="../src/licensedialog.cpp" line="21" />
+      <source>License</source>
+      <translation>Лицензия</translation>
+    </message>
+    <message>
+      <location filename="../src/licensedialog.cpp" line="41" />
+      <source>The license text could not be loaded.</source>
+      <translation>Текст лицензии не удалось загрузить.</translation>
+    </message>
+    <message>
+      <location filename="../src/licensedialog.cpp" line="45" />
+      <source>Copy</source>
+      <translation>Копировать</translation>
+    </message>
+    <message>
+      <location filename="../src/licensedialog.cpp" line="46" />
+      <source>Close</source>
+      <translation>Закрыть</translation>
     </message>
   </context>
 </TS>

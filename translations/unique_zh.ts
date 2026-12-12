@@ -1931,6 +1931,12 @@ Child workers will be removed and the chat will close.</source>
       <translation>关于…</translation>
     </message>
     <message>
+      <location filename="../src/mainwindow.cpp" line="5074" />
+      <location filename="../src/mainwindow.cpp" line="5167" />
+      <source>License…</source>
+      <translation>许可证…</translation>
+    </message>
+    <message>
       <location filename="../src/mainwindow.cpp" line="5283" />
       <source>Project work time: model requests and function calls</source>
       <translation>项目工时：模型请求和函数调用</translation>
@@ -5480,6 +5486,25 @@ Continue working or finish the task?</source>
     <message>
       <source>confirm system settings</source>
       <translation>确认系统设置</translation>
+    </message>
+  </context>
+  <context>
+    <name>LicenseDialog</name>
+    <message>
+      <source>License</source>
+      <translation>许可证</translation>
+    </message>
+    <message>
+      <source>The license text could not be loaded.</source>
+      <translation>无法加载许可证文本。</translation>
+    </message>
+    <message>
+      <source>Copy</source>
+      <translation>复制</translation>
+    </message>
+    <message>
+      <source>Close</source>
+      <translation>关闭</translation>
     </message>
   </context>
 </TS>

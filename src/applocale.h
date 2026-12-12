@@ -11,7 +11,7 @@
 //----------------------------------------------
 
 /**
- * @brief Localization: Qt translations (.qm) for the interface, model/*.txt for
+ * @brief Localization: Qt translations (.qm) for the interface, model/<key>.txt for
  * the hidden prompt context.
  *
  * The source strings compiled into the code are English. Russian and Chinese

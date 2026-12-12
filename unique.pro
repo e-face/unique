@@ -33,6 +33,7 @@ HEADERS += \
     src/appicons.h \
     src/applocale.h \
     src/aboutdialog.h \
+    src/licensedialog.h \
     src/appsettings.h \
     src/appversion.h \
     src/balancedialog.h \
@@ -106,6 +107,7 @@ SOURCES += \
     src/agent.cpp \
     src/appicons.cpp \
     src/aboutdialog.cpp \
+    src/licensedialog.cpp \
     src/applocale.cpp \
     src/appsettings.cpp \
     src/balancedialog.cpp \
@@ -173,7 +175,9 @@ SOURCES += \
     src/terminalscreen.cpp \
     src/shellwindow.cpp
 
-RESOURCES += icons.qrc fonts.qrc
+RESOURCES += icons.qrc fonts.qrc license.qrc
+
+DISTFILES += LICENSE
 
 # Executable icon (Windows).
 win32:RC_ICONS = icon/unique.ico

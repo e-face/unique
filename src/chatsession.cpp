@@ -311,6 +311,13 @@ ChatSnapshot ChatSession::snapshot(bool sealing) const
 
 //----------------------------------------------
 
+bool ChatStore::hasChatFile(const QString &id)
+{
+    return QFile::exists(chatFilePath(id));
+}
+
+//----------------------------------------------
+
 void ChatSession::applySnapshotMeta(const ChatSnapshot &shot)
 {
     setId(shot.id);
@@ -321,7 +328,10 @@ void ChatSession::applySnapshotMeta(const ChatSnapshot &shot)
     _restoreMinimized = shot.minimized;
     _hasRestoreGeometry = !shot.geometry.isNull() || shot.maximized || shot.minimized;
     // Content is not applied: ensureContentLoaded() reads it on first activation.
+    // Metadata never counts as loaded content and never marks the chat dirty, so
+    // a restore on its own cannot rewrite the file.
     _contentLoaded = false;
+    _contentDirty = false;
 }
 
 //----------------------------------------------

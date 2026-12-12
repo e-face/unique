@@ -7,6 +7,7 @@
 #include "appsettings.h"
 #include "appversion.h"
 #include "aboutdialog.h"
+#include "licensedialog.h"
 #include "balancedialog.h"
 #include "chatsession.h"
 #include "composerinput.h"
@@ -674,6 +675,7 @@ MainWindow::MainWindow(QWidget *parent)
     , _helpStatsAction(0)
     , _helpUpdateAction(0)
     , _helpAboutAction(0)
+    , _helpLicenseAction(0)
     , _openProjectAction(0)
     , _newProjectMenu(0)
     , _newProjectDirectoryAction(0)
@@ -2996,6 +2998,14 @@ void MainWindow::sltShowBalance()
 
 //----------------------------------------------
 
+void MainWindow::sltShowLicense()
+{
+    LicenseDialog dialog(this);
+    dialog.exec();
+}
+
+//----------------------------------------------
+
 void MainWindow::sltShowAbout()
 {
     AboutDialog dialog(this);
@@ -5061,6 +5071,8 @@ void MainWindow::setupMenus()
     _helpMenu->addSeparator();
     _helpUpdateAction = _helpMenu->addAction(tr("Check for updates"));
     connect(_helpUpdateAction, SIGNAL(triggered()), this, SLOT(sltCheckUpdates()));
+    _helpLicenseAction = _helpMenu->addAction(tr("License…"));
+    connect(_helpLicenseAction, SIGNAL(triggered()), this, SLOT(sltShowLicense()));
     _helpAboutAction = _helpMenu->addAction(tr("About…"));
     connect(_helpAboutAction, SIGNAL(triggered()), this, SLOT(sltShowAbout()));
     refreshVersionControl();
@@ -5151,6 +5163,8 @@ void MainWindow::retranslateUi()
         _helpStatsAction->setText(tr("Statistics"));
     if (_helpUpdateAction)
         _helpUpdateAction->setText(tr("Check for updates"));
+    if (_helpLicenseAction)
+        _helpLicenseAction->setText(tr("License…"));
     if (_helpAboutAction)
         _helpAboutAction->setText(tr("About…"));
     if (_clearAction)
@@ -5723,7 +5737,12 @@ void MainWindow::saveOpenChats(bool wait)
         if (!session)
             continue;
         job.index.append(session->snapshot(_closing));
-        if (session->contentLoaded() && (session->contentDirty() || _closing || wait))
+        // A chat file is written only when its content is really loaded and has
+        // changed, or when the file does not exist yet. Metadata alone must never
+        // rewrite a file: that erased nine tool chats with empty feeds.
+        const bool missing = !ChatStore::hasChatFile(session->id());
+        if (session->contentLoaded()
+            && (session->contentDirty() || missing || _closing || wait))
         {
             job.dirty.append(session->snapshot(_closing));
             session->clearContentDirty();

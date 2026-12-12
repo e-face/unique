@@ -135,6 +135,7 @@ private slots:
     void sltShowMySchema();
     void sltShowStatistics();
     void sltShowAbout();
+    void sltShowLicense();
     void sltCheckUpdates();
     void sltShowBalance();
     void sltAppearanceApplied();
@@ -346,6 +347,7 @@ private:
     QAction             *_helpStatsAction;
     QAction             *_helpUpdateAction;
     QAction             *_helpAboutAction;
+    QAction             *_helpLicenseAction;
     QAction             *_openProjectAction;
     QMenu               *_newProjectMenu;
     QAction             *_newProjectDirectoryAction;
