@@ -1044,6 +1044,10 @@ Close programs that are holding the project files and try again.</source>
       <translation>项目已清空 —— 就像刚创建的一样。</translation>
     </message>
     <message>
+      <source>Project load finished</source>
+      <translation>项目加载完成</translation>
+    </message>
+    <message>
       <location filename="../src/mainwindow.cpp" line="1159" />
       <source>Opening project</source>
       <translation>正在打开项目</translation>
@@ -5130,16 +5134,24 @@ Continue working or finish the task?</source>
       <translation>读取文件</translation>
     </message>
     <message>
-      <source>Reads project text files. One call can pass several paths. For a long file the first line and the line count are set; the reply hints how to continue reading.</source>
-      <translation>读取项目中的文本文件。一次调用可以传入多个路径。长文件需设置起始行和行数；回复会提示如何继续读取。</translation>
+      <source>Reads project text files. One call can pass several paths. For a long file the first line and the line count are set; the reply hints how to continue reading. mode=outline gives declarations with line ranges, symbol=NAME only the body of one function, since=HASH only what changed since your previous call.</source>
+      <translation>读取项目中的文本文件。一次调用可以传入多个路径。长文件需设置起始行和行数；回复会提示如何继续读取。mode=outline 返回带行范围的声明，symbol=名称 只返回一个函数的正文，since=哈希 只返回自上次调用以来的改动。</translation>
     </message>
     <message>
       <source>List directory</source>
       <translation>目录列表</translation>
     </message>
     <message>
-      <source>Shows the files and folders of one project directory, without entering subfolders. An empty path or a dot means the project root.</source>
-      <translation>显示项目某一个目录中的文件和文件夹，不进入子目录。空路径或点表示项目根目录。</translation>
+      <source>Shows the project directory tree as text: two spaces per level, a slash after a folder, a size after a file. depth 1 to 3, at most 200 entries, optional glob such as *.cpp.</source>
+      <translation>以文本显示项目目录树：每层两个空格，文件夹后加斜杠，文件后加大小。depth 为 1 到 3，最多 200 条，可选 glob，例如 *.cpp。</translation>
+    </message>
+    <message>
+      <source>Session state</source>
+      <translation>会话状态</translation>
+    </message>
+    <message>
+      <source>Shows the state of the session in one block: how many workers run and wait, the budgets of the tree, and which file each worker holds.</source>
+      <translation>用一个区块显示会话状态：有多少个工作器在运行和等待、子树的预算，以及每个工作器占用的文件。</translation>
     </message>
     <message>
       <source>Search in project</source>
@@ -5252,6 +5264,122 @@ Continue working or finish the task?</source>
     <message>
       <source>Searches the internet and returns titles, addresses and short snippets. A snippet without a number, date or fact does not replace the page: the page is read in a separate call. The engine is set by the call: DuckDuckGo, Bing, Google or Yandex. Results from 1 to 30. The first call is confirmed by the user. If the result list was not parsed, that does not mean the web is empty.</source>
       <translation>搜索互联网并返回标题、地址和简短摘要。没有数字、日期或事实的摘要不能代替网页：网页需另一次调用读取。搜索引擎由调用指定：DuckDuckGo、Bing、Google 或 Yandex。结果数量 1 到 30。首次调用由用户确认。结果未被解析并不代表网上没有内容。</translation>
+    </message>
+    <message>
+      <source>Web</source>
+      <translation>网页</translation>
+    </message>
+    <message>
+      <source>Launch browser</source>
+      <translation>启动浏览器</translation>
+    </message>
+    <message>
+      <source>Starts a headless Chromium-based browser with the DevTools port open and returns the endpoint. One browser serves the whole program: a second call returns the running process. The browser is found by the browser/path setting, the UNIQUE_BROWSER variable, or the usual folders of Chrome, Edge, Chromium, Brave, Vivaldi, Opera and Yandex Browser.</source>
+      <translation>启动基于 Chromium 的无头浏览器并打开 DevTools 端口，返回调试端点。整个程序共用一个浏览器：第二次调用返回已在运行的进程。浏览器按 browser/path 设置、UNIQUE_BROWSER 变量或 Chrome、Edge、Chromium、Brave、Vivaldi、Opera、Yandex Browser 的常用目录查找。</translation>
+    </message>
+    <message>
+      <source>Attach to a browser</source>
+      <translation>连接到浏览器</translation>
+    </message>
+    <message>
+      <source>Connects to a browser that is already running with --remote-debugging-port and a separate --user-data-dir, and switches to the tab named by target. Nothing is started; the process stays foreign.</source>
+      <translation>连接到已用 --remote-debugging-port 和单独的 --user-data-dir 启动的浏览器，并切换到 target 指定的标签页。不会启动任何程序，该进程仍属于外部。</translation>
+    </message>
+    <message>
+      <source>Open tabs</source>
+      <translation>打开的标签页</translation>
+    </message>
+    <message>
+      <source>Lists the open tabs of the connected browser with id, kind, title, address and the chosen one.</source>
+      <translation>列出已连接浏览器中打开的标签页：编号、类型、标题、地址以及当前选中的那个。</translation>
+    </message>
+    <message>
+      <source>Browser status</source>
+      <translation>浏览器状态</translation>
+    </message>
+    <message>
+      <source>Reports whether the headless browser runs, its family, executable, DevTools port, endpoint, profile folder, version and the pages that are open.</source>
+      <translation>说明无头浏览器是否在运行，并给出其家族、可执行文件、DevTools 端口、端点、配置目录、版本以及已打开的页面。</translation>
+    </message>
+    <message>
+      <source>Open page</source>
+      <translation>打开页面</translation>
+    </message>
+    <message>
+      <source>Opens an address in the headless browser and waits for the load event. A local page (file:///, localhost, 127.0.0.1) opens at once; an outside address needs the user's confirmation, like a web search. Returns the final address and the page title.</source>
+      <translation>在无头浏览器中打开地址并等待加载完成。本地页面（file:///、localhost、127.0.0.1）立即打开；外部地址需要用户确认，与网络搜索相同。返回最终地址和页面标题。</translation>
+    </message>
+    <message>
+      <source>Page screenshot</source>
+      <translation>页面截图</translation>
+    </message>
+    <message>
+      <source>Saves a PNG of the open page; full_page also captures the part below the viewport. The file goes to the given project path, otherwise to ___project___/tmp. The browser has to be running: call browser_open first.</source>
+      <translation>把当前页面保存为 PNG；full_page 还会截取视口以下的部分。文件写入给定的项目路径，否则写入 ___project___/tmp。浏览器必须已在运行：先调用 browser_open。</translation>
+    </message>
+    <message>
+      <source>Close browser</source>
+      <translation>关闭浏览器</translation>
+    </message>
+    <message>
+      <source>Closes the headless browser and deletes its throwaway profile. Safe to call when the browser is already closed.</source>
+      <translation>关闭无头浏览器并删除其临时配置目录。浏览器已关闭时调用也安全。</translation>
+    </message>
+    <message>
+      <source>Page structure</source>
+      <translation>页面结构</translation>
+    </message>
+    <message>
+      <source>Shows the structure of the open page: a compact tag tree with id and classes, or the HTML of one node when a selector is given. depth limits the levels.</source>
+      <translation>显示当前页面的结构：带 id 和 class 的精简标签树；给出选择器时返回该节点的 HTML。depth 限制层级。</translation>
+    </message>
+    <message>
+      <source>Page text</source>
+      <translation>页面文本</translation>
+    </message>
+    <message>
+      <source>Returns the visible text of the page or of one node, cut at 20000 characters with an explicit truncation mark.</source>
+      <translation>返回页面或某个节点的可见文本，超过 20000 个字符时截断并明确标出。</translation>
+    </message>
+    <message>
+      <source>Computed style</source>
+      <translation>计算样式</translation>
+    </message>
+    <message>
+      <source>Returns the computed style of a node as the browser calculates it, plus the bounding box: display, position, size, margins, paddings, fonts, colours, borders, overflow, opacity, z-index and the flex or grid properties of a layout box.</source>
+      <translation>返回浏览器计算出的节点样式和边界框：display、position、尺寸、外边距、内边距、字体、颜色、边框、overflow、透明度、z-index，以及布局盒的 flex 或 grid 属性。</translation>
+    </message>
+    <message>
+      <source>Evaluate in page</source>
+      <translation>在页面中执行</translation>
+    </message>
+    <message>
+      <source>Runs one JavaScript expression in the page with returnByValue and awaitPromise; a thrown error comes back as a short readable line.</source>
+      <translation>在页面中以 returnByValue 和 awaitPromise 执行一个 JavaScript 表达式；抛出的错误以简短可读的一行返回。</translation>
+    </message>
+    <message>
+      <source>Console lines</source>
+      <translation>控制台输出</translation>
+    </message>
+    <message>
+      <source>Returns the console and log lines collected since the page was opened: level, text, source and line. only_errors keeps the errors only.</source>
+      <translation>返回自页面打开以来收集的控制台和日志行：级别、文本、来源和行号。only_errors 只保留错误。</translation>
+    </message>
+    <message>
+      <source>Network requests</source>
+      <translation>网络请求</translation>
+    </message>
+    <message>
+      <source>Returns the requests of the page: method, address, status, resource type, mime type and size. only_failed keeps failures and 4xx/5xx answers.</source>
+      <translation>返回页面的请求：方法、地址、状态、资源类型、mime 类型和大小。only_failed 只保留失败和 4xx/5xx 响应。</translation>
+    </message>
+    <message>
+      <source>Click the node</source>
+      <translation>点击节点</translation>
+    </message>
+    <message>
+      <source>Scrolls the node into view, clicks its centre, waits and reports the address and the title before and after the click.</source>
+      <translation>把节点滚动到可见区域，点击其中心，等待后报告点击前后的地址和标题。</translation>
     </message>
     <message>
       <source>Read page text</source>
@@ -5507,4 +5635,71 @@ Continue working or finish the task?</source>
       <translation>关闭</translation>
     </message>
   </context>
+<context>
+    <name>DebugWindow</name>
+    <message>
+        <source>Debug window</source>
+        <translation>调试窗口</translation>
+    </message>
+    <message>
+        <source>Show forwarded context between workers</source>
+        <translation>显示工作器之间转发的上下文</translation>
+    </message>
+    <message>
+        <source>View requests and responses</source>
+        <translation>查看请求与响应</translation>
+    </message>
+    <message>
+        <source>Worker</source>
+        <translation>工作器</translation>
+    </message>
+    <message>
+        <source>Show prefix</source>
+        <translation>显示前缀</translation>
+    </message>
+    <message>
+        <source>Worker prefix</source>
+        <translation>工作器前缀</translation>
+    </message>
+    <message>
+        <source>System prompt</source>
+        <translation>系统提示词</translation>
+    </message>
+    <message>
+        <source>The agent has no system prompt yet.</source>
+        <translation>代理还没有系统提示词。</translation>
+    </message>
+    <message>
+        <source>The agent is not created yet; the system prompt is not available.</source>
+        <translation>代理尚未创建，系统提示词不可用。</translation>
+    </message>
+    <message>
+        <source>The worker prefix is empty.</source>
+        <translation>工作器前缀为空。</translation>
+    </message>
+    <message>
+        <source>Confirm continuation of work</source>
+        <translation>确认继续工作</translation>
+    </message>
+    <message>
+        <source>Child worker answer</source>
+        <translation>子工作器的回答</translation>
+    </message>
+    <message>
+        <source>Forwarded context between workers</source>
+        <translation>工作器之间转发的上下文</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>继续</translation>
+    </message>
+    <message>
+        <source>Worker task</source>
+        <translation>工作器任务</translation>
+    </message>
+    <message>
+        <source>The worker task is empty.</source>
+        <translation>工作器任务为空。</translation>
+    </message>
+</context>
 </TS>

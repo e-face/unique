@@ -1564,6 +1564,10 @@ void Agent::sltResponseReceived(const LlmResponse &response)
                           .arg(ms).arg(stored.content.size()));
     }
 
+    // The reply is stored and shown: this is the boundary between two requests, so a
+    // clarification typed during the run can be delivered here.
+    emit requestCompleted();
+
     const bool wantsTools = (response.finishReason == QString::fromUtf8("tool_calls"))
                             || !stored.toolCalls.isEmpty();
     if (wantsTools)

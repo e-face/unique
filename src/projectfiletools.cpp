@@ -2,6 +2,7 @@
 //----------------------------------------------
 #include "appsettings.h"
 #include "filechangestore.h"
+#include "knowledgestore.h"
 #include "projectworkspace.h"
 #include "worker.h"
 #include "workermanager.h"
@@ -796,7 +797,10 @@ QString ReadFileAgentTool::description() const
         "continue a long file — truncated replies include a ready continuation call. "
         "Each file body is tagged [[filectx id=fcN ...]]. FILE_DROP removes a body only "
         "when the program setting to drop large files is on and that body is at least "
-        "the configured size. Smaller bodies stay even if you list them.");
+        "the configured size. Smaller bodies stay even if you list them. "
+        "mode=outline gives declarations with line ranges instead of the text; symbol=NAME "
+        "gives only the body of one function, method or class; since=HASH gives only what "
+        "changed since your previous call of that file.");
 }
 
 //----------------------------------------------
@@ -829,11 +833,33 @@ QJsonObject ReadFileAgentTool::parametersSchema() const
                  QString::fromUtf8("Maximum number of lines to return per file. "
                                    "Default: as many as fit in one chunk."));
 
+    QJsonObject mode;
+    mode.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    mode.insert(QString::fromUtf8("description"),
+                QString::fromUtf8("full (default) returns the text; outline returns the "
+                                  "declarations with line ranges instead of the text."));
+
+    QJsonObject symbol;
+    symbol.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    symbol.insert(QString::fromUtf8("description"),
+                  QString::fromUtf8("Function, method or class name, optionally as "
+                                    "Class::Name. Returns only its body with line numbers. "
+                                    "Needs exactly one path."));
+
+    QJsonObject since;
+    since.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    since.insert(QString::fromUtf8("description"),
+                 QString::fromUtf8("Hash from the previous answer for this file: only the "
+                                   "changed lines come back, or unchanged, hash=..."));
+
     QJsonObject properties;
     properties.insert(QString::fromUtf8("path"), path);
     properties.insert(QString::fromUtf8("paths"), paths);
     properties.insert(QString::fromUtf8("offset"), offset);
     properties.insert(QString::fromUtf8("limit"), limit);
+    properties.insert(QString::fromUtf8("mode"), mode);
+    properties.insert(QString::fromUtf8("symbol"), symbol);
+    properties.insert(QString::fromUtf8("since"), since);
 
     QJsonObject schema;
     schema.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
@@ -958,6 +984,395 @@ QString ReadFileAgentTool::readOne(QString relPath, int offset, int limit, bool 
 
 //----------------------------------------------
 
+//----------------------------------------------
+// Helpers behind the read_file modes: outline, symbol and since.
+
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QHash>
+#include <QPair>
+#include <QRegularExpression>
+
+namespace {
+
+QString navClipText(const QString &text, int maxChars)
+{
+    if (maxChars <= 0 || text.size() <= maxChars)
+        return text;
+    return text.left(maxChars - 3) + QString::fromUtf8("...");
+}
+
+/** Line where the block opened at startLine closes, by brace balance. */
+int navBlockEnd(const QStringList &lines, int startLine)
+{
+    int depth = 0;
+    bool opened = false;
+    for (int i = startLine; i < lines.size(); ++i)
+    {
+        const QString line = lines.at(i);
+        for (int j = 0; j < line.size(); ++j)
+        {
+            const QChar c = line.at(j);
+            if (c == QChar('{'))
+            {
+                ++depth;
+                opened = true;
+            }
+            else if (c == QChar('}'))
+            {
+                --depth;
+                if (opened && depth <= 0)
+                    return i;
+            }
+        }
+    }
+    return lines.size() - 1;
+}
+
+QString navNumbered(const QStringList &lines, int from, int to)
+{
+    QStringList out;
+    for (int i = from; i <= to && i < lines.size(); ++i)
+        out.append(QString::fromUtf8("%1: %2").arg(i + 1).arg(lines.at(i)));
+    return out.join(QString::fromUtf8("\n"));
+}
+
+QStringList navCppOutline(const QStringList &lines, int maxLines)
+{
+    QStringList out;
+    const QRegularExpression reClass(
+        QString::fromUtf8("^\\s*(?:class|struct)\\s+([A-Za-z_][A-Za-z0-9_]*).*$"));
+    const QRegularExpression reNamespace(
+        QString::fromUtf8("^\\s*namespace\\s+([A-Za-z_][A-Za-z0-9_]*).*$"));
+    const QRegularExpression reFunc(
+        QString::fromUtf8("^([A-Za-z_][A-Za-z0-9_:<>,\\* &]*?[\\*& ])"
+                          "([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)?)"
+                          "\\s*\\([^;]*$"));
+    for (int i = 0; i < lines.size() && out.size() < maxLines; ++i)
+    {
+        const QString line = lines.at(i);
+        const QString trimmed = line.trimmed();
+        if (trimmed.isEmpty() || trimmed.startsWith(QString::fromUtf8("//"))
+            || trimmed.startsWith(QString::fromUtf8("#")))
+            continue;
+        QRegularExpressionMatch match = reClass.match(line);
+        if (match.hasMatch())
+        {
+            out.append(QString::fromUtf8("%1-%2 class %3")
+                           .arg(i + 1).arg(navBlockEnd(lines, i) + 1)
+                           .arg(match.captured(1)));
+            continue;
+        }
+        match = reNamespace.match(line);
+        if (match.hasMatch())
+        {
+            out.append(QString::fromUtf8("%1 namespace %2")
+                           .arg(i + 1).arg(match.captured(1)));
+            continue;
+        }
+        match = reFunc.match(line);
+        if (match.hasMatch())
+        {
+            out.append(QString::fromUtf8("%1-%2 %3()")
+                           .arg(i + 1).arg(navBlockEnd(lines, i) + 1)
+                           .arg(match.captured(2)));
+        }
+    }
+    return out;
+}
+
+QStringList navMdOutline(const QStringList &lines, int maxLines)
+{
+    QStringList out;
+    const QRegularExpression reHead(QString::fromUtf8("^(#{1,6})\\s+(.+)$"));
+    for (int i = 0; i < lines.size() && out.size() < maxLines; ++i)
+    {
+        const QRegularExpressionMatch match = reHead.match(lines.at(i));
+        if (!match.hasMatch())
+            continue;
+        out.append(QString::fromUtf8("%1 %2 %3")
+                       .arg(i + 1).arg(match.captured(1), match.captured(2).trimmed()));
+    }
+    return out;
+}
+
+QStringList navJsonOutline(const QString &text)
+{
+    QStringList out;
+    const QJsonDocument doc = QJsonDocument::fromJson(text.toUtf8());
+    if (doc.isObject())
+    {
+        const QStringList keys = doc.object().keys();
+        for (int i = 0; i < keys.size(); ++i)
+            out.append(QString::fromUtf8("key %1").arg(keys.at(i)));
+        return out;
+    }
+    if (doc.isArray())
+    {
+        const QJsonArray array = doc.array();
+        out.append(QString::fromUtf8("array of %1 items").arg(array.size()));
+        if (!array.isEmpty() && array.at(0).isObject())
+        {
+            const QStringList keys = array.at(0).toObject().keys();
+            for (int i = 0; i < keys.size(); ++i)
+                out.append(QString::fromUtf8("key %1").arg(keys.at(i)));
+        }
+        return out;
+    }
+    out.append(QString::fromUtf8("not valid JSON"));
+    return out;
+}
+
+QStringList navPlainOutline(const QString &text, const QStringList &lines, int maxLines)
+{
+    QStringList out;
+    out.append(QString::fromUtf8("%1 lines, %2 chars")
+                   .arg(lines.size()).arg(text.size()));
+    const int head = qMin(3, lines.size());
+    for (int i = 0; i < head && out.size() < maxLines; ++i)
+        out.append(QString::fromUtf8("%1: %2").arg(i + 1).arg(lines.at(i)));
+    out.append(QString::fromUtf8("..."));
+    const int tail = qMax(lines.size() - 3, head);
+    for (int i = tail; i < lines.size() && out.size() < maxLines; ++i)
+        out.append(QString::fromUtf8("%1: %2").arg(i + 1).arg(lines.at(i)));
+    return out;
+}
+
+bool navReadAll(ProjectWorkspace *workspace, const QString &rel, QString *text, QString *error)
+{
+    QString absolute;
+    if (!workspace || !workspace->resolvePath(rel, true, false, &absolute, error, true))
+        return false;
+    QFile file(absolute);
+    if (!file.open(QIODevice::ReadOnly))
+    {
+        if (error)
+            *error = QString::fromUtf8("cannot open file: %1").arg(rel);
+        return false;
+    }
+    *text = QString::fromUtf8(file.readAll());
+    return true;
+}
+
+QString navOutlineOne(ProjectWorkspace *workspace, const QString &rel, QString *error)
+{
+    QString text;
+    if (!navReadAll(workspace, rel, &text, error))
+        return QString();
+    const QStringList lines = text.split(QChar('\n'));
+    const QString lower = rel.toLower();
+    QStringList body;
+    QString kind;
+    if (lower.endsWith(QString::fromUtf8(".cpp")) || lower.endsWith(QString::fromUtf8(".h")))
+    {
+        kind = QString::fromUtf8("cpp");
+        body = navCppOutline(lines, 80);
+    }
+    else if (lower.endsWith(QString::fromUtf8(".md")))
+    {
+        kind = QString::fromUtf8("md");
+        body = navMdOutline(lines, 80);
+    }
+    else if (lower.endsWith(QString::fromUtf8(".json")))
+    {
+        kind = QString::fromUtf8("json");
+        body = navJsonOutline(text);
+    }
+    else
+    {
+        kind = QString::fromUtf8("text");
+        body = navPlainOutline(text, lines, 80);
+    }
+    QString content = body.join(QString::fromUtf8("\n"));
+    if (content.trimmed().isEmpty())
+        content = QString::fromUtf8("(no declarations found)");
+    return QString::fromUtf8("===== %1 (%2, %3 lines) =====\n%4")
+        .arg(rel, kind).arg(lines.size()).arg(content);
+}
+
+QString navOutlineFiles(ProjectWorkspace *workspace, const QStringList &paths, bool *ok)
+{
+    QString report;
+    int good = 0;
+    const int budget = ProjectWorkspace::maxReadCallChars;
+    for (int i = 0; i < paths.size(); ++i)
+    {
+        QString error;
+        const QString block = navOutlineOne(workspace, paths.at(i), &error);
+        const QString chunk = block.isEmpty()
+            ? QString::fromUtf8("===== %1 =====\n%2").arg(paths.at(i), error)
+            : block;
+        if (!block.isEmpty())
+            ++good;
+        if (report.size() + chunk.size() > budget && !report.isEmpty())
+        {
+            report += QString::fromUtf8(
+                "\n[call budget exhausted; remaining paths not outlined]\n");
+            break;
+        }
+        report += chunk;
+        if (i + 1 < paths.size())
+            report += QChar('\n');
+    }
+    if (ok)
+        *ok = (good == paths.size());
+    return report;
+}
+
+QString navSymbolText(ProjectWorkspace *workspace, const QString &rel,
+                      const QString &symbol, bool *ok)
+{
+    QString text;
+    QString error;
+    if (!navReadAll(workspace, rel, &text, &error))
+    {
+        if (ok)
+            *ok = false;
+        return error;
+    }
+    const QStringList lines = text.split(QChar('\n'));
+
+    QString shortName = symbol;
+    const int separator = shortName.lastIndexOf(QString::fromUtf8("::"));
+    if (separator >= 0)
+        shortName = shortName.mid(separator + 2);
+    const QRegularExpression reName(
+        QString::fromUtf8("(^|[^A-Za-z0-9_])") + QRegularExpression::escape(shortName)
+        + QString::fromUtf8("\\s*\\("));
+
+    QStringList blocks;
+    int found = 0;
+    int total = 0;
+    for (int i = 0; i < lines.size(); ++i)
+    {
+        const QString trimmed = lines.at(i).trimmed();
+        if (trimmed.isEmpty() || trimmed.startsWith(QString::fromUtf8("//")))
+            continue;
+        if (!reName.match(lines.at(i)).hasMatch())
+            continue;
+        if (separator >= 0 && !lines.at(i).contains(symbol.left(separator)))
+            continue;
+        int open = -1;
+        for (int j = i; j < lines.size() && j <= i + 6; ++j)
+        {
+            if (lines.at(j).contains(QChar('{')))
+            {
+                open = j;
+                break;
+            }
+            if (lines.at(j).contains(QChar(';')))
+                break;
+        }
+        ++found;
+        if (open < 0)
+        {
+            blocks.append(QString::fromUtf8("%1: %2 (declaration only)")
+                              .arg(i + 1).arg(trimmed));
+            continue;
+        }
+        const int close = navBlockEnd(lines, open);
+        const QString body = navNumbered(lines, i, close);
+        total += body.size();
+        blocks.append(body);
+        if (total >= ProjectWorkspace::maxReadChunkChars)
+        {
+            blocks.append(QString::fromUtf8("... %1 more lines cut by the size limit")
+                              .arg(qMax(0, close - i + 1)));
+            break;
+        }
+    }
+
+    if (found == 0)
+    {
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8("symbol not found: %1\n%2")
+            .arg(symbol, navCppOutline(lines, 10).join(QString::fromUtf8("\n")));
+    }
+    if (ok)
+        *ok = true;
+    return navClipText(blocks.join(QString::fromUtf8("\n---\n")),
+                       ProjectWorkspace::maxReadChunkChars);
+}
+
+QHash<QString, QPair<qint64, QString> > &navSinceStore()
+{
+    static QHash<QString, QPair<qint64, QString> > store;
+    return store;
+}
+
+QString navSinceText(ProjectWorkspace *workspace, const QString &rel,
+                     const QString &since, bool *ok)
+{
+    Q_UNUSED(since);
+    QString absolute;
+    QString error;
+    if (!workspace || !workspace->resolvePath(rel, true, false, &absolute, &error, true))
+    {
+        if (ok)
+            *ok = false;
+        return error.trimmed().isEmpty()
+            ? QString::fromUtf8("no such file in the project: %1").arg(rel)
+            : error;
+    }
+    QString text;
+    if (!navReadAll(workspace, rel, &text, &error))
+    {
+        if (ok)
+            *ok = false;
+        return error;
+    }
+    const QString hash = QString::fromUtf8(
+        QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Md5)
+            .toHex().left(12));
+    QHash<QString, QPair<qint64, QString> > &store = navSinceStore();
+    const QString previous = store.value(absolute).second;
+    store.insert(absolute, qMakePair(QFileInfo(absolute).lastModified().toMSecsSinceEpoch(),
+                                     text));
+    const QStringList now = text.split(QChar('\n'));
+
+    if (previous.isEmpty())
+    {
+        const int shown = qMin(200, now.size());
+        if (ok)
+            *ok = true;
+        return navClipText(QString::fromUtf8("first call, hash=%1, %2 lines, showing %3\n")
+                               .arg(hash).arg(now.size()).arg(shown)
+                           + navNumbered(now, 0, shown - 1), 4000);
+    }
+    if (previous == text)
+    {
+        if (ok)
+            *ok = true;
+        return QString::fromUtf8("unchanged, hash=%1").arg(hash);
+    }
+
+    const QStringList before = previous.split(QChar('\n'));
+    int head = 0;
+    while (head < before.size() && head < now.size() && before.at(head) == now.at(head))
+        ++head;
+    int tailBefore = before.size() - 1;
+    int tailNow = now.size() - 1;
+    while (tailBefore >= head && tailNow >= head && before.at(tailBefore) == now.at(tailNow))
+    {
+        --tailBefore;
+        --tailNow;
+    }
+    const int from = qMin(head, now.size() - 1);
+    const int to = qMax(from, tailNow);
+    if (ok)
+        *ok = true;
+    return navClipText(QString::fromUtf8("changed: -%1 +%2 lines, hash=%3\n")
+                           .arg(qMax(0, tailBefore - head + 1))
+                           .arg(qMax(0, to - from + 1))
+                           .arg(hash)
+                       + navNumbered(now, from, to), 4000);
+}
+
+} // namespace
+
+//----------------------------------------------
+
 QString ReadFileAgentTool::invoke(QString argumentsJson, bool *ok)
 {
     QJsonObject args;
@@ -999,6 +1414,58 @@ QString ReadFileAgentTool::invoke(QString argumentsJson, bool *ok)
             *ok = false;
         return QString::fromUtf8("Too many paths (%1); max 32 per read_file call.")
             .arg(relPaths.size());
+    }
+
+    // Opening an item of the knowledge base means the item is in use:
+    // the store stamps it with the current user-request counter, which keeps it alive.
+    foreach (const QString &rel, relPaths)
+    {
+        QString absolute;
+        QString pathError;
+        if (_workspace
+            && _workspace->resolvePath(rel, false, false, &absolute, &pathError, true))
+            KnowledgeStore::instance()->markSeenByPath(absolute);
+    }
+
+    const QString mode = args.value(QString::fromUtf8("mode")).toString().trimmed().toLower();
+    const QString symbol = args.value(QString::fromUtf8("symbol")).toString().trimmed();
+    const QString since = args.value(QString::fromUtf8("since")).toString().trimmed();
+
+    if (!symbol.isEmpty() && !since.isEmpty())
+    {
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8("Use either symbol= or since=, not both.");
+    }
+    if (mode == QString::fromUtf8("outline") && (!symbol.isEmpty() || !since.isEmpty()))
+    {
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8("mode=outline cannot be combined with symbol= or since=.");
+    }
+    if (mode == QString::fromUtf8("outline"))
+        return navOutlineFiles(_workspace, relPaths, ok);
+    if (!symbol.isEmpty())
+    {
+        if (relPaths.size() != 1)
+        {
+            if (ok)
+                *ok = false;
+            return QString::fromUtf8("symbol= needs exactly one path, got %1.")
+                .arg(relPaths.size());
+        }
+        return navSymbolText(_workspace, relPaths.first(), symbol, ok);
+    }
+    if (!since.isEmpty())
+    {
+        if (relPaths.size() != 1)
+        {
+            if (ok)
+                *ok = false;
+            return QString::fromUtf8("since= needs exactly one path, got %1.")
+                .arg(relPaths.size());
+        }
+        return navSinceText(_workspace, relPaths.first(), since, ok);
     }
 
     if (relPaths.size() == 1)
@@ -1293,7 +1760,9 @@ QString ListDirectoryAgentTool::name() const
 QString ListDirectoryAgentTool::description() const
 {
     return QString::fromUtf8(
-        "List files in a project folder (not recursive). Empty path or \".\" is the project root.");
+        "Shows the project directory tree as text: two spaces per level, a slash after a "
+        "folder, a human readable size after a file. depth 1 to 3 (default 1), at most 200 "
+        "entries, and an optional glob such as *.cpp. No file contents are read.");
 }
 
 //----------------------------------------------
@@ -1303,17 +1772,146 @@ QJsonObject ListDirectoryAgentTool::parametersSchema() const
     QJsonObject path;
     path.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
     path.insert(QString::fromUtf8("description"),
-                QString::fromUtf8("Directory path relative to the project. "
-                                    "Empty or \".\" means the project root."));
+                QString::fromUtf8("Folder relative to the project. Empty or \".\" "
+                                  "means the project root."));
+
+    QJsonObject depth;
+    depth.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
+    depth.insert(QString::fromUtf8("description"),
+                 QString::fromUtf8("How many levels to descend, 1 to 3. Default 1."));
+
+    QJsonObject maxEntries;
+    maxEntries.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
+    maxEntries.insert(QString::fromUtf8("description"),
+                      QString::fromUtf8("How many entries to show, default 60, maximum 200."));
+
+    QJsonObject glob;
+    glob.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    glob.insert(QString::fromUtf8("description"),
+                QString::fromUtf8("Optional name filter, for example *.cpp or *.cpp;*.h. "
+                                  "Folders are always shown."));
 
     QJsonObject properties;
     properties.insert(QString::fromUtf8("path"), path);
+    properties.insert(QString::fromUtf8("depth"), depth);
+    properties.insert(QString::fromUtf8("max_entries"), maxEntries);
+    properties.insert(QString::fromUtf8("glob"), glob);
 
     QJsonObject schema;
     schema.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
     schema.insert(QString::fromUtf8("properties"), properties);
     return schema;
 }
+
+//----------------------------------------------
+
+//----------------------------------------------
+// The text tree behind list_directory.
+
+namespace {
+
+QString navHumanSize(qint64 bytes)
+{
+    if (bytes < 1024)
+        return QString::fromUtf8("%1 B").arg(bytes);
+    if (bytes < 1024 * 1024)
+        return QString::fromUtf8("%1 KB").arg(bytes / 1024);
+    return QString::fromUtf8("%1 MB").arg(bytes / (1024 * 1024));
+}
+
+QRegularExpression navGlobMask(const QString &glob)
+{
+    const QString trimmed = glob.trimmed();
+    if (trimmed.isEmpty())
+        return QRegularExpression();
+    QStringList parts;
+    foreach (const QString &one, trimmed.split(QChar(';'), QString::SkipEmptyParts))
+    {
+        QString pattern = QRegularExpression::escape(one.trimmed());
+        pattern.replace(QString::fromUtf8("\\*"), QString::fromUtf8(".*"));
+        pattern.replace(QString::fromUtf8("\\?"), QString::fromUtf8("."));
+        parts.append(pattern);
+    }
+    return QRegularExpression(QString::fromUtf8("^(") + parts.join(QString::fromUtf8("|"))
+                              + QString::fromUtf8(")$"));
+}
+
+void navTreeWalk(ProjectWorkspace *workspace, const QString &absolute, int level,
+                 int maxLevel, int *budget, const QRegularExpression &glob,
+                 bool useGlob, QStringList *lines)
+{
+    if (*budget <= 0)
+        return;
+    const QFileInfoList infos = QDir(absolute).entryInfoList(
+        QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot, QDir::DirsFirst | QDir::Name);
+    for (int i = 0; i < infos.size(); ++i)
+    {
+        if (*budget <= 0)
+            return;
+        const QFileInfo info = infos.at(i);
+        QString canon = QDir::cleanPath(info.canonicalFilePath());
+        if (canon.isEmpty())
+            canon = QDir::cleanPath(info.absoluteFilePath());
+        if (canon.isEmpty() || !workspace->contains(canon))
+            continue;
+        const QString indent(level * 2, QChar(' '));
+        if (info.isDir())
+        {
+            const int nested = QDir(canon).entryList(QDir::Dirs | QDir::Files
+                                                     | QDir::NoDotAndDotDot).size();
+            QString suffix;
+            if (level >= maxLevel && nested > 0)
+                suffix = QString::fromUtf8(" (+%1 files)").arg(nested);
+            lines->append(indent + info.fileName() + QString::fromUtf8("/") + suffix);
+            --(*budget);
+            if (level < maxLevel && nested > 0)
+                navTreeWalk(workspace, canon, level + 1, maxLevel, budget, glob, useGlob, lines);
+            continue;
+        }
+        if (useGlob && !glob.match(info.fileName()).hasMatch())
+            continue;
+        lines->append(indent + info.fileName() + QString::fromUtf8(" ")
+                      + navHumanSize(info.size()));
+        --(*budget);
+    }
+}
+
+QString listDirectoryTree(ProjectWorkspace *workspace, const QString &absolute,
+                          const QJsonObject &args, bool *ok)
+{
+    int depth = args.value(QString::fromUtf8("depth")).toInt(1);
+    if (depth < 1)
+        depth = 1;
+    if (depth > 3)
+        depth = 3;
+
+    int maxEntries = args.value(QString::fromUtf8("max_entries")).toInt(60);
+    if (maxEntries < 1)
+        maxEntries = 1;
+    if (maxEntries > 200)
+        maxEntries = 200;
+
+    const QString globText = args.value(QString::fromUtf8("glob")).toString();
+    const QRegularExpression glob = navGlobMask(globText);
+
+    QStringList lines;
+    int budget = maxEntries;
+    navTreeWalk(workspace, absolute, 0, depth, &budget, glob,
+                !globText.trimmed().isEmpty(), &lines);
+
+    QString out = lines.join(QString::fromUtf8("\n"));
+    if (budget <= 0)
+        out += QString::fromUtf8("\n… truncated, call again with a deeper path");
+    if (out.trimmed().isEmpty())
+        out = QString::fromUtf8("empty folder");
+    if (ok)
+        *ok = true;
+    if (out.size() > 6000)
+        out = out.left(5997) + QString::fromUtf8("...");
+    return out;
+}
+
+} // namespace
 
 //----------------------------------------------
 
@@ -1340,6 +1938,9 @@ QString ListDirectoryAgentTool::invoke(QString argumentsJson, bool *ok)
         return error;
     }
 
+    return listDirectoryTree(_workspace, absolute, args, ok);
+
+    // The old JSON listing is gone: one text-tree format only (see listDirectoryTree).
     QDir dir(absolute);
     const QFileInfoList infos = dir.entryInfoList(QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot,
                                                   QDir::DirsFirst | QDir::Name);
@@ -1389,3 +1990,5 @@ QString ListDirectoryAgentTool::invoke(QString argumentsJson, bool *ok)
         *ok = true;
     return QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Indented));
 }
+
+//----------------------------------------------

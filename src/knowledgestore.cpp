@@ -1,5 +1,8 @@
 #include "knowledgestore.h"
 //----------------------------------------------
+#ifndef UNIQUE_NO_APPSETTINGS
+#include "appsettings.h"
+#endif
 #include "chatsession.h"
 //----------------------------------------------
 #include <QDateTime>
@@ -17,30 +20,54 @@
 
 //----------------------------------------------
 
-static const int    kMaxEntries        = 300;
-static const int    kMaxLessonChars    = 2000;
+/** Index format: v5 keeps a reference, a label and the request stamp of the last read. */
+static const int    kIndexVersion      = 5;
+/** Length of an item id: it becomes the file name, so it must stay short. */
+static const int    kIdLength          = 10;
+static const int    kMaxEntries        = 50;
+static const int    kMaxLessonChars    = 4000;
 static const int    kMaxTaskChars      = 600;
+/** Fallback label length when the model passed no description: a few words, not a sentence. */
+static const int    kMaxDescriptionChars = 60;
+static const int    kMaxDescriptionWords = 8;
+/** A note body is a file of its own, so it may be longer than a single line. */
+static const int    kMaxNoteChars      = 4000;
 static const double kMergeThreshold    = 0.80;
-/** Task-similarity threshold for a hint: below it is noise that only spends tokens. */
-static const double kRecallThreshold   = 0.25;
 static const int    kMinCommonTokens   = 2;
-/** How many records go into the hint for a new worker. */
-static const int    kHintMaxEntries    = 3;
-/** Total hint size in characters, including the header. */
-static const int    kHintMaxChars      = 900;
-/** TTL of a lesson with no uses: 90 days. */
-static const qint64 kLessonTtlMs       = 90LL * 24 * 3600 * 1000;
-/** A note is one short line: it is read by every chat of the project. */
-static const int    kMaxNoteChars      = 200;
 static const int    kMaxNotes          = 40;
-/** Notes in the hint: a few, and never more than this many characters in total. */
-static const int    kHintMaxNotes      = 6;
-static const int    kHintNotesChars    = 600;
+
+/** How many user requests an item may stay unread. Comes from the program settings. */
+static int idleLimit()
+{
+#ifdef UNIQUE_NO_APPSETTINGS
+    return 30;
+#else
+    return AppSettings::instance()->knowledgeIdleRequests();
+#endif
+}
+
+//----------------------------------------------
+
+/**
+ * @brief Fields of a lesson as they are written into its file.
+ *        The index keeps only the label, so parsing happens once, on the way to disk.
+ */
+struct LegacyLesson
+{
+    QString task;
+    QString lessons;
+    QString command;
+    QString error;
+    QString fix;
+    QString path;
+    QString tags;
+};
 
 //----------------------------------------------
 
 KnowledgeStore::KnowledgeStore()
-    : _dirtyUses(false)
+    : _requestCounter(0)
+    , _dirtyUses(false)
 {
 }
 
@@ -61,14 +88,53 @@ QString KnowledgeStore::filePath() const
 
 //----------------------------------------------
 
+QString KnowledgeStore::knowledgeDir() const
+{
+    return ChatStore::storeDir() + QString::fromUtf8("/knowledge");
+}
+
+//----------------------------------------------
+
 QString KnowledgeStore::newId()
 {
     QString id = QUuid::createUuid().toString();
-    if (id.startsWith(QChar('{')))
-        id.remove(0, 1);
-    if (id.endsWith(QChar('}')))
-        id.chop(1);
-    return id;
+    id.remove(QChar('{'));
+    id.remove(QChar('}'));
+    id.remove(QChar('-'));
+    return id.left(kIdLength).toLower();
+}
+
+//----------------------------------------------
+
+QString KnowledgeStore::uniqueId() const
+{
+    for (int attempt = 0; attempt < 64; ++attempt)
+    {
+        const QString id = newId();
+        bool taken = false;
+        foreach (const KnowledgeEntry &entry, _entries)
+        {
+            if (entry.id == id)
+            {
+                taken = true;
+                break;
+            }
+        }
+        if (!taken)
+        {
+            foreach (const KnowledgeNote &note, _notes)
+            {
+                if (note.id == id)
+                {
+                    taken = true;
+                    break;
+                }
+            }
+        }
+        if (!taken)
+            return id;
+    }
+    return QString::fromUtf8("item%1").arg(_entries.size() + _notes.size());
 }
 
 //----------------------------------------------
@@ -156,32 +222,193 @@ void KnowledgeStore::ensureLoaded()
 void KnowledgeStore::invalidate()
 {
     _entries.clear();
+    _notes.clear();
+    _requestCounter = 0;
     _dirtyUses = false;
     _loadedDir.clear();
 }
 
 //----------------------------------------------
 
+static QString firstLine(const QString &text)
+{
+    foreach (const QString &raw, text.split(QChar('\n')))
+    {
+        const QString line = raw.trimmed();
+        if (!line.isEmpty())
+            return line;
+    }
+    return QString();
+}
+
 //----------------------------------------------
 
-static void parseLessonFields(const QString &lessons, KnowledgeEntry *entry)
+/**
+ * @brief Fallback label when the model passed no description: a few words of the task.
+ */
+static QString shortLabel(const QString &text)
 {
-    if (!entry)
+    QString value = firstLine(text).simplified();
+    if (value.isEmpty())
+        return value;
+    for (int i = 8; i < value.size(); ++i)
+    {
+        const QChar c = value.at(i);
+        const bool dot = (c == QChar('.')
+                          && (i + 1 >= value.size() || value.at(i + 1).isSpace()));
+        if (dot || c == QChar(':') || c == QChar(';') || c == QChar(','))
+        {
+            value = value.left(i);
+            break;
+        }
+    }
+    value = value.simplified();
+    const QStringList words = value.split(QChar(' '), QString::SkipEmptyParts);
+    if (words.size() > kMaxDescriptionWords)
+        value = words.mid(0, kMaxDescriptionWords).join(QString::fromUtf8(" "));
+    while (!value.isEmpty())
+    {
+        const QChar last = value.at(value.size() - 1);
+        if (!last.isSpace() && last != QChar('.') && last != QChar(':')
+            && last != QChar(';') && last != QChar(','))
+            break;
+        value.chop(1);
+    }
+    return value;
+}
+
+//----------------------------------------------
+
+/** The label for the index: the one the model wrote, or a short fallback. */
+static QString labelFor(const QString &proposed, const QString &task, const QString &body)
+{
+    const QString clean = proposed.simplified();
+    if (!clean.isEmpty())
+        return clean.size() <= kMaxDescriptionChars
+                   ? clean
+                   : clean.left(kMaxDescriptionChars - 1) + QString::fromUtf8("…");
+    const QString fallback = shortLabel(task.isEmpty() ? body : task);
+    return fallback.size() <= kMaxDescriptionChars
+               ? fallback
+               : fallback.left(kMaxDescriptionChars - 1) + QString::fromUtf8("…");
+}
+
+//----------------------------------------------
+
+/** Task line of an item file, or the first non-empty line when there is no such section. */
+static QString itemTaskLine(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return QString();
+    const QString text = QString::fromUtf8(file.readAll());
+    file.close();
+    const QStringList lines = text.split(QChar('\n'));
+    for (int i = 0; i < lines.size(); ++i)
+    {
+        if (lines.at(i).trimmed().compare(QString::fromUtf8("## Задача"), Qt::CaseInsensitive) != 0)
+            continue;
+        for (int j = i + 1; j < lines.size(); ++j)
+        {
+            const QString line = lines.at(j).trimmed();
+            if (!line.isEmpty() && !line.startsWith(QChar('#')))
+                return line;
+        }
+    }
+    return firstLine(text);
+}
+
+//----------------------------------------------
+
+/** One markdown section of an item file; an empty value writes nothing. */
+static QString itemSection(const char *title, const QString &value)
+{
+    const QString text = value.trimmed();
+    if (text.isEmpty())
+        return QString();
+    return QString::fromUtf8("## ") + QString::fromUtf8(title) + QString::fromUtf8("\n")
+           + text + QString::fromUtf8("\n\n");
+}
+
+//----------------------------------------------
+
+static QString entryBody(const QString &task, const LegacyLesson &lesson)
+{
+    QString body;
+    body += itemSection("Задача", task);
+    body += itemSection("Команда", lesson.command);
+    body += itemSection("Ошибка", lesson.error);
+    body += itemSection("Исправление", lesson.fix);
+    body += itemSection("Путь", lesson.path);
+    body += itemSection("Урок", lesson.lessons);
+    return body;
+}
+
+//----------------------------------------------
+
+/** CMD:/ERR:/FIX:/PATH:/TAGS: lines inside a lesson body. */
+static void parseLessonFields(const QString &lessons, LegacyLesson *lesson)
+{
+    if (!lesson)
         return;
     foreach (const QString &raw, lessons.split(QChar('\n')))
     {
         const QString line = raw.trimmed();
         if (line.startsWith(QString::fromUtf8("CMD:"), Qt::CaseInsensitive))
-            entry->command = line.mid(4).trimmed();
+            lesson->command = line.mid(4).trimmed();
         else if (line.startsWith(QString::fromUtf8("ERR:"), Qt::CaseInsensitive))
-            entry->error = line.mid(4).trimmed();
+            lesson->error = line.mid(4).trimmed();
         else if (line.startsWith(QString::fromUtf8("FIX:"), Qt::CaseInsensitive))
-            entry->fix = line.mid(4).trimmed();
+            lesson->fix = line.mid(4).trimmed();
         else if (line.startsWith(QString::fromUtf8("PATH:"), Qt::CaseInsensitive))
-            entry->path = line.mid(5).trimmed();
+            lesson->path = line.mid(5).trimmed();
         else if (line.startsWith(QString::fromUtf8("TAGS:"), Qt::CaseInsensitive))
-            entry->tags = line.mid(5).trimmed().toLower();
+            lesson->tags = line.mid(5).trimmed().toLower();
     }
+}
+
+//----------------------------------------------
+
+QString KnowledgeStore::writeItemFile(const QString &rel, const QString &body)
+{
+    if (rel.trimmed().isEmpty())
+        return QString();
+    const QString path = knowledgeDir() + QString::fromUtf8("/") + rel;
+    if (!QDir().mkpath(QFileInfo(path).absolutePath()))
+        return QString();
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return QString();
+    file.write(body.toUtf8());
+    if (!file.commit())
+        return QString();
+    return rel;
+}
+
+//----------------------------------------------
+
+void KnowledgeStore::dropEntryFile(const KnowledgeEntry &entry)
+{
+    if (entry.relPath.trimmed().isEmpty())
+        return;
+    QFile::remove(knowledgeDir() + QString::fromUtf8("/") + entry.relPath);
+}
+
+//----------------------------------------------
+
+void KnowledgeStore::dropNoteFile(const KnowledgeNote &note)
+{
+    if (note.relPath.trimmed().isEmpty())
+        return;
+    QFile::remove(knowledgeDir() + QString::fromUtf8("/") + note.relPath);
+}
+
+//----------------------------------------------
+
+int KnowledgeStore::requestCounter() const
+{
+    const_cast<KnowledgeStore *>(this)->ensureLoaded();
+    return _requestCounter;
 }
 
 //----------------------------------------------
@@ -190,15 +417,117 @@ void KnowledgeStore::load()
 {
     _entries.clear();
     _notes.clear();
+    _requestCounter = 0;
     _dirtyUses = false;
     QFile file(filePath());
     if (!file.exists() || !file.open(QIODevice::ReadOnly))
         return;
-    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+    // Read and close at once: the migration rewrites this very file, and Windows
+    // refuses to replace a file that still has an open handle.
+    const QByteArray raw = file.readAll();
+    file.close();
+    const QJsonDocument doc = QJsonDocument::fromJson(raw);
     if (!doc.isObject())
         return;
     const QJsonObject root = doc.object();
-    // Short keys are the stored form; the long ones are still read for older files.
+
+    if (root.value(QString::fromUtf8("v")).toInt(0) < kIndexVersion)
+    {
+        migrateLegacy(root);
+        return;
+    }
+
+    _requestCounter = root.value(QString::fromUtf8("q")).toInt();
+
+    const QJsonArray list = root.value(QString::fromUtf8("e")).toArray();
+    for (int i = 0; i < list.size(); ++i)
+    {
+        const QJsonObject object = list.at(i).toObject();
+        KnowledgeEntry entry;
+        entry.id = object.value(QString::fromUtf8("i")).toString();
+        entry.workerType = object.value(QString::fromUtf8("k")).toString();
+        entry.description = object.value(QString::fromUtf8("d")).toString();
+        entry.relPath = object.value(QString::fromUtf8("r")).toString();
+        entry.tags = object.value(QString::fromUtf8("g")).toString();
+        entry.created = qint64(object.value(QString::fromUtf8("a")).toDouble());
+        entry.seen = object.value(QString::fromUtf8("s")).toInt();
+        entry.ok = object.value(QString::fromUtf8("o")).toBool(true);
+        if (entry.description.trimmed().isEmpty() && entry.relPath.trimmed().isEmpty())
+            continue;
+        if (entry.id.isEmpty())
+            entry.id = newId();
+        _entries.append(entry);
+    }
+
+    const QJsonArray notes = root.value(QString::fromUtf8("n")).toArray();
+    for (int i = 0; i < notes.size(); ++i)
+    {
+        const QJsonObject object = notes.at(i).toObject();
+        KnowledgeNote note;
+        note.id = object.value(QString::fromUtf8("i")).toString();
+        note.description = object.value(QString::fromUtf8("d")).toString();
+        note.relPath = object.value(QString::fromUtf8("r")).toString();
+        note.tags = object.value(QString::fromUtf8("g")).toString();
+        note.created = qint64(object.value(QString::fromUtf8("a")).toDouble());
+        note.seen = object.value(QString::fromUtf8("s")).toInt();
+        if (note.description.trimmed().isEmpty() && note.relPath.trimmed().isEmpty())
+            continue;
+        if (note.id.isEmpty())
+            note.id = newId();
+        _notes.append(note);
+    }
+
+    // Self-healing: an id longer than kIdLength becomes the short form, and its file is
+    // renamed to match, so the item names in the index stay readable and cheap.
+    bool repaired = false;
+    for (int i = 0; i < _entries.size(); ++i)
+    {
+        KnowledgeEntry &entry = _entries[i];
+        if (entry.id.size() <= kIdLength)
+            continue;
+        const QString fresh = uniqueId();
+        const QString folder = entry.relPath.contains(QChar('/'))
+                                   ? entry.relPath.left(entry.relPath.indexOf(QChar('/')) + 1)
+                                   : QString::fromUtf8("lessons/");
+        const QString rel = folder + fresh + QString::fromUtf8(".md");
+        const QString oldPath = knowledgeDir() + QString::fromUtf8("/") + entry.relPath;
+        const QString newPath = knowledgeDir() + QString::fromUtf8("/") + rel;
+        if (!entry.relPath.isEmpty() && QFile::exists(oldPath))
+        {
+            if (!QFile::rename(oldPath, newPath))
+                continue;
+            entry.relPath = rel;
+        }
+        entry.id = fresh;
+        repaired = true;
+    }
+    for (int i = 0; i < _notes.size(); ++i)
+    {
+        KnowledgeNote &note = _notes[i];
+        if (note.id.size() <= kIdLength)
+            continue;
+        const QString fresh = uniqueId();
+        const QString rel = QString::fromUtf8("notes/") + fresh + QString::fromUtf8(".md");
+        const QString oldPath = knowledgeDir() + QString::fromUtf8("/") + note.relPath;
+        const QString newPath = knowledgeDir() + QString::fromUtf8("/") + rel;
+        if (!note.relPath.isEmpty() && QFile::exists(oldPath))
+        {
+            if (!QFile::rename(oldPath, newPath))
+                continue;
+            note.relPath = rel;
+        }
+        note.id = fresh;
+        repaired = true;
+    }
+    if (repaired)
+        save();
+}
+
+//----------------------------------------------
+
+void KnowledgeStore::migrateLegacy(const QJsonObject &root)
+{
+    // Long keys are read as well: the oldest files used them.
     const auto field = [](const QJsonObject &object, const char *shortKey,
                           const char *longKey) -> QString
     {
@@ -214,31 +543,38 @@ void KnowledgeStore::load()
     for (int i = 0; i < list.size(); ++i)
     {
         const QJsonObject object = list.at(i).toObject();
+        LegacyLesson lesson;
+        lesson.task = field(object, "t", "task");
+        lesson.lessons = field(object, "l", "lessons");
+        lesson.command = field(object, "c", "command");
+        lesson.error = field(object, "x", "error");
+        lesson.fix = field(object, "f", "fix");
+        lesson.path = field(object, "p", "path");
+        lesson.tags = field(object, "g", "tags");
+        if (lesson.command.isEmpty() && lesson.error.isEmpty())
+            parseLessonFields(lesson.lessons, &lesson);
+
         KnowledgeEntry entry;
-        entry.id = field(object, "i", "id");
+        entry.id = uniqueId();
         entry.workerType = field(object, "k", "workerType");
-        entry.task = field(object, "t", "task");
-        entry.lessons = field(object, "l", "lessons");
-        entry.command = field(object, "c", "command");
-        entry.error = field(object, "x", "error");
-        entry.fix = field(object, "f", "fix");
-        entry.path = field(object, "p", "path");
-        entry.tags = field(object, "g", "tags");
-        entry.created = qint64(object.contains(QString::fromUtf8("a"))
-                                   ? object.value(QString::fromUtf8("a")).toDouble()
-                                   : object.value(QString::fromUtf8("created")).toDouble());
-        entry.uses = object.contains(QString::fromUtf8("u"))
-                         ? object.value(QString::fromUtf8("u")).toInt()
-                         : object.value(QString::fromUtf8("uses")).toInt();
+        entry.tags = lesson.tags;
+        entry.created = qint64(object.value(QString::fromUtf8("a")).toDouble());
+        entry.seen = 0;
         entry.ok = object.contains(QString::fromUtf8("o"))
                        ? object.value(QString::fromUtf8("o")).toBool(true)
                        : object.value(QString::fromUtf8("ok")).toBool(true);
-        if (entry.command.isEmpty() && entry.error.isEmpty())
-            parseLessonFields(entry.lessons, &entry);
-        if (entry.lessons.trimmed().isEmpty())
+        entry.description = labelFor(field(object, "d", "description"),
+                                     lesson.task, lesson.lessons);
+        const QString oldRel = field(object, "r", "relPath");
+        const QString oldPath = knowledgeDir() + QString::fromUtf8("/") + oldRel;
+        const QString rel = QString::fromUtf8("lessons/") + entry.id + QString::fromUtf8(".md");
+        if (!oldRel.isEmpty() && QFile::exists(oldPath)
+            && QFile::rename(oldPath, knowledgeDir() + QString::fromUtf8("/") + rel))
+            entry.relPath = rel;
+        else
+            entry.relPath = writeItemFile(rel, entryBody(lesson.task, lesson));
+        if (entry.description.isEmpty() && entry.relPath.isEmpty())
             continue;
-        if (entry.id.isEmpty())
-            entry.id = newId();
         _entries.append(entry);
     }
 
@@ -246,18 +582,36 @@ void KnowledgeStore::load()
     for (int i = 0; i < notes.size(); ++i)
     {
         const QJsonObject object = notes.at(i).toObject();
+        const QString text = field(object, "t", "text").trimmed();
         KnowledgeNote note;
-        note.id = field(object, "i", "id");
-        note.text = field(object, "t", "text");
-        note.created = qint64(object.contains(QString::fromUtf8("a"))
-                                  ? object.value(QString::fromUtf8("a")).toDouble()
-                                  : object.value(QString::fromUtf8("created")).toDouble());
-        if (note.text.trimmed().isEmpty())
+        note.id = uniqueId();
+        note.tags = field(object, "g", "tags");
+        note.created = qint64(object.value(QString::fromUtf8("a")).toDouble());
+        note.seen = 0;
+        const QString oldRel = field(object, "r", "relPath");
+        const QString oldPath = knowledgeDir() + QString::fromUtf8("/") + oldRel;
+        const QString rel = QString::fromUtf8("notes/") + note.id + QString::fromUtf8(".md");
+        if (!oldRel.isEmpty() && QFile::exists(oldPath)
+            && QFile::rename(oldPath, knowledgeDir() + QString::fromUtf8("/") + rel))
+            note.relPath = rel;
+        else if (!text.isEmpty())
+            note.relPath = writeItemFile(rel, text + QString::fromUtf8("\n"));
+
+        QString label = field(object, "d", "description");
+        if (label.isEmpty())
+        {
+            const QString fromFile = itemTaskLine(knowledgeDir() + QString::fromUtf8("/")
+                                                  + note.relPath);
+            label = fromFile.isEmpty() ? text : fromFile;
+        }
+        note.description = clip(shortLabel(label), kMaxDescriptionChars);
+        if (note.description.isEmpty() && note.relPath.isEmpty())
             continue;
-        if (note.id.isEmpty())
-            note.id = newId();
         _notes.append(note);
     }
+
+    _requestCounter = 0;
+    save();
 }
 
 //----------------------------------------------
@@ -273,27 +627,16 @@ bool KnowledgeStore::save()
     foreach (const KnowledgeEntry &entry, _entries)
     {
         QJsonObject object;
-        if (!entry.id.isEmpty())
-            object.insert(QString::fromUtf8("i"), entry.id);
+        object.insert(QString::fromUtf8("i"), entry.id);
         if (!entry.workerType.isEmpty())
             object.insert(QString::fromUtf8("k"), entry.workerType);
-        if (!entry.task.isEmpty())
-            object.insert(QString::fromUtf8("t"), entry.task);
-        if (!entry.lessons.isEmpty())
-            object.insert(QString::fromUtf8("l"), entry.lessons);
-        if (!entry.command.isEmpty())
-            object.insert(QString::fromUtf8("c"), entry.command);
-        if (!entry.error.isEmpty())
-            object.insert(QString::fromUtf8("x"), entry.error);
-        if (!entry.fix.isEmpty())
-            object.insert(QString::fromUtf8("f"), entry.fix);
-        if (!entry.path.isEmpty())
-            object.insert(QString::fromUtf8("p"), entry.path);
+        object.insert(QString::fromUtf8("d"), clip(entry.description, kMaxDescriptionChars));
+        if (!entry.relPath.isEmpty())
+            object.insert(QString::fromUtf8("r"), entry.relPath);
         if (!entry.tags.isEmpty())
             object.insert(QString::fromUtf8("g"), entry.tags);
         object.insert(QString::fromUtf8("a"), double(entry.created));
-        if (entry.uses > 0)
-            object.insert(QString::fromUtf8("u"), entry.uses);
+        object.insert(QString::fromUtf8("s"), entry.seen);
         object.insert(QString::fromUtf8("o"), entry.ok);
         list.append(object);
     }
@@ -303,13 +646,19 @@ bool KnowledgeStore::save()
     {
         QJsonObject object;
         object.insert(QString::fromUtf8("i"), note.id);
-        object.insert(QString::fromUtf8("t"), note.text);
+        object.insert(QString::fromUtf8("d"), clip(note.description, kMaxDescriptionChars));
+        if (!note.relPath.isEmpty())
+            object.insert(QString::fromUtf8("r"), note.relPath);
+        if (!note.tags.isEmpty())
+            object.insert(QString::fromUtf8("g"), note.tags);
         object.insert(QString::fromUtf8("a"), double(note.created));
+        object.insert(QString::fromUtf8("s"), note.seen);
         notes.append(object);
     }
 
     QJsonObject root;
-    root.insert(QString::fromUtf8("v"), 3);
+    root.insert(QString::fromUtf8("v"), kIndexVersion);
+    root.insert(QString::fromUtf8("q"), _requestCounter);
     root.insert(QString::fromUtf8("e"), list);
     if (!notes.isEmpty())
         root.insert(QString::fromUtf8("n"), notes);
@@ -326,16 +675,75 @@ bool KnowledgeStore::save()
 
 //----------------------------------------------
 
-static bool olderAndLessUsed(const KnowledgeEntry &a, const KnowledgeEntry &b)
+static bool olderAndLessSeen(const KnowledgeEntry &a, const KnowledgeEntry &b)
 {
-    if (a.uses != b.uses)
-        return a.uses < b.uses;
+    if (a.seen != b.seen)
+        return a.seen < b.seen;
     return a.created < b.created;
 }
 
 //----------------------------------------------
 
-void KnowledgeStore::remember(WorkerType type, QString task, QString lessons, bool ok)
+void KnowledgeStore::bumpRequests()
+{
+    ensureLoaded();
+    ++_requestCounter;
+
+    const int limit = idleLimit();
+    for (int i = _entries.size() - 1; i >= 0; --i)
+    {
+        const KnowledgeEntry &entry = _entries.at(i);
+        if (_requestCounter - entry.seen <= limit)
+            continue;
+        dropEntryFile(entry);
+        _entries.removeAt(i);
+    }
+    for (int i = _notes.size() - 1; i >= 0; --i)
+    {
+        const KnowledgeNote &note = _notes.at(i);
+        if (_requestCounter - note.seen <= limit)
+            continue;
+        dropNoteFile(note);
+        _notes.removeAt(i);
+    }
+    save();
+}
+
+//----------------------------------------------
+
+void KnowledgeStore::markSeenByPath(const QString &path)
+{
+    const QString clean = QDir::cleanPath(path.trimmed());
+    if (clean.isEmpty())
+        return;
+    ensureLoaded();
+    const QString prefix = QDir::cleanPath(knowledgeDir()) + QString::fromUtf8("/");
+    if (!clean.startsWith(prefix, Qt::CaseInsensitive))
+        return;
+    const QString rel = clean.mid(prefix.size());
+    bool changed = false;
+    for (int i = 0; i < _entries.size(); ++i)
+    {
+        if (_entries.at(i).relPath.compare(rel, Qt::CaseInsensitive) != 0)
+            continue;
+        _entries[i].seen = _requestCounter;
+        changed = true;
+    }
+    for (int i = 0; i < _notes.size(); ++i)
+    {
+        if (_notes.at(i).relPath.compare(rel, Qt::CaseInsensitive) != 0)
+            continue;
+        _notes[i].seen = _requestCounter;
+        changed = true;
+    }
+    if (changed)
+        save();
+}
+
+//----------------------------------------------
+
+void KnowledgeStore::remember(WorkerType type, QString task, QString description,
+                              QString lessons, bool ok)
 {
     const QString text = clip(lessons, kMaxLessonChars);
     if (text.size() < 20)
@@ -345,10 +753,12 @@ void KnowledgeStore::remember(WorkerType type, QString task, QString lessons, bo
     const QString typeName = workerTypeToString(type);
     const QString taskText = clip(task, kMaxTaskChars);
     const QSet<QString> want = tokens(taskText);
-    KnowledgeEntry parsed;
-    parseLessonFields(text, &parsed);
+    LegacyLesson lesson;
+    parseLessonFields(text, &lesson);
+    lesson.lessons = text;
+    const QString label = labelFor(description, taskText, text);
 
-    // Dedup: a similar task, the same CMD, or a similar ERR.
+    // Dedup: a similar label of the same worker type is updated, not duplicated.
     int bestIndex = -1;
     double bestScore = 0;
     for (int i = 0; i < _entries.size(); ++i)
@@ -356,12 +766,11 @@ void KnowledgeStore::remember(WorkerType type, QString task, QString lessons, bo
         const KnowledgeEntry &entry = _entries.at(i);
         if (entry.workerType != typeName)
             continue;
-        double score = similarity(want, tokens(entry.task));
-        if (!parsed.command.isEmpty() && entry.command == parsed.command)
-            score = qMax(score, 0.85);
-        if (!parsed.error.isEmpty() && !entry.error.isEmpty()
-            && similarity(tokens(parsed.error), tokens(entry.error)) >= 0.6)
-            score = qMax(score, 0.82);
+        double score = similarity(want, tokens(entry.description));
+        if (!entry.description.isEmpty())
+            score = qMax(score, similarity(tokens(label), tokens(entry.description)));
+        if (!entry.tags.isEmpty())
+            score = qMax(score, similarity(want, tokens(entry.tags)));
         if (score > bestScore)
         {
             bestScore = score;
@@ -369,199 +778,93 @@ void KnowledgeStore::remember(WorkerType type, QString task, QString lessons, bo
         }
     }
 
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (bestIndex >= 0 && bestScore >= kMergeThreshold)
     {
         KnowledgeEntry &entry = _entries[bestIndex];
-        QString merged = text;
-        foreach (const QString &line, entry.lessons.split(QChar('\n')))
-        {
-            const QString trimmed = line.trimmed();
-            if (trimmed.isEmpty() || merged.contains(trimmed))
-                continue;
-            if (merged.size() + trimmed.size() + 1 > kMaxLessonChars)
-                break;
-            merged += QChar('\n') + trimmed;
-        }
-        entry.lessons = merged;
-        entry.task = taskText;
-        entry.created = QDateTime::currentMSecsSinceEpoch();
+        if (!description.simplified().isEmpty())
+            entry.description = label;
+        entry.created = now;
+        entry.seen = _requestCounter;
         entry.ok = ok;
-        if (!parsed.command.isEmpty())
-            entry.command = parsed.command;
-        if (!parsed.error.isEmpty())
-            entry.error = parsed.error;
-        if (!parsed.fix.isEmpty())
-            entry.fix = parsed.fix;
-        if (!parsed.path.isEmpty())
-            entry.path = parsed.path;
-        if (!parsed.tags.isEmpty())
-            entry.tags = parsed.tags;
+        if (!lesson.tags.isEmpty())
+            entry.tags = lesson.tags;
+        if (entry.relPath.isEmpty())
+            entry.relPath = QString::fromUtf8("lessons/") + entry.id + QString::fromUtf8(".md");
+        const QString rel = writeItemFile(entry.relPath, entryBody(taskText, lesson));
+        if (!rel.isEmpty())
+            entry.relPath = rel;
         save();
         return;
     }
 
     KnowledgeEntry entry;
-    entry.id = newId();
+    entry.id = uniqueId();
     entry.workerType = typeName;
-    entry.task = taskText;
-    entry.lessons = text;
-    entry.command = parsed.command;
-    entry.error = parsed.error;
-    entry.fix = parsed.fix;
-    entry.path = parsed.path;
-    entry.tags = parsed.tags;
-    entry.created = QDateTime::currentMSecsSinceEpoch();
+    entry.description = label;
+    entry.tags = lesson.tags;
+    entry.created = now;
+    entry.seen = _requestCounter;
     entry.ok = ok;
+    entry.relPath = writeItemFile(QString::fromUtf8("lessons/") + entry.id
+                                      + QString::fromUtf8(".md"),
+                                  entryBody(taskText, lesson));
     _entries.append(entry);
 
     if (_entries.size() > kMaxEntries)
     {
-        qStableSort(_entries.begin(), _entries.end(), olderAndLessUsed);
+        qStableSort(_entries.begin(), _entries.end(), olderAndLessSeen);
         while (_entries.size() > kMaxEntries)
+        {
+            dropEntryFile(_entries.first());
             _entries.removeFirst();
+        }
     }
     save();
 }
 
 //----------------------------------------------
 
-struct KnowledgeMatch
-{
-    int    index;
-    double score;
-};
-
-//----------------------------------------------
-
-static bool betterMatch(const KnowledgeMatch &a, const KnowledgeMatch &b)
-{
-    return a.score > b.score;
-}
-
-//----------------------------------------------
-
-QList<KnowledgeEntry> KnowledgeStore::recall(WorkerType type, QString task, int maxCount)
+QString KnowledgeStore::hintFor(WorkerType, QString)
 {
     ensureLoaded();
-    QList<KnowledgeEntry> out;
-    if (_entries.isEmpty() || maxCount <= 0)
-        return out;
+    if (_entries.isEmpty() && _notes.isEmpty())
+        return QString();
 
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    // Evict stale entries that were never used again.
-    for (int i = _entries.size() - 1; i >= 0; --i)
-    {
-        const KnowledgeEntry &e = _entries.at(i);
-        if (e.uses <= 0 && e.created > 0 && (now - e.created) > kLessonTtlMs)
-            _entries.removeAt(i);
-    }
-
-    const QString typeName = workerTypeToString(type);
-    const QSet<QString> want = tokens(task);
-    if (want.isEmpty())
-        return out;
-
-    QList<KnowledgeMatch> matches;
-    for (int i = 0; i < _entries.size(); ++i)
-    {
-        const KnowledgeEntry &entry = _entries.at(i);
-        // Fail-closed recall: failed lessons are only a weak signal.
-        // Tags and CMD count up to the threshold; otherwise the error-type index does not fire.
-        double score = similarity(want, tokens(entry.task));
-        score = qMax(score, 0.8 * similarity(want, tokens(entry.lessons)));
-        if (!entry.tags.isEmpty())
-            score = qMax(score, 0.75 * similarity(want, tokens(entry.tags)));
-        if (!entry.command.isEmpty())
-            score = qMax(score, 0.7 * similarity(want, tokens(entry.command)));
-        if (!entry.error.isEmpty())
-            score = qMax(score, 0.7 * similarity(want, tokens(entry.error)));
-        if (score < kRecallThreshold)
-            continue;
-        if (entry.workerType == typeName)
-            score += 0.15;
-        if (entry.ok)
-            score += 0.20;
-        else
-            score -= 0.25;
-        if (entry.uses > 0)
-            score += qMin(0.15, 0.03 * entry.uses);
-        KnowledgeMatch match;
-        match.index = i;
-        match.score = score;
-        matches.append(match);
-    }
-    qStableSort(matches.begin(), matches.end(), betterMatch);
-
-    for (int i = 0; i < matches.size() && out.size() < maxCount; ++i)
-    {
-        KnowledgeEntry &entry = _entries[matches.at(i).index];
-        ++entry.uses;
-        _dirtyUses = true;
-        out.append(entry);
-    }
-    return out;
-}
-
-//----------------------------------------------
-
-QString KnowledgeStore::hintFor(WorkerType type, QString task)
-{
-    QString text;
-    const QStringList notes = noteLines(kHintMaxNotes, kHintNotesChars);
-    if (!notes.isEmpty())
-    {
-        text = QString::fromUtf8(
-            "Project notes (kept for every chat of this project; trust them over "
-            "re-discovery):");
-        foreach (const QString &line, notes)
-            text += QString::fromUtf8("\n") + line;
-    }
-
-    const QList<KnowledgeEntry> found = recall(type, task, kHintMaxEntries);
-    if (found.isEmpty())
-        return text;
-
-    // The hint goes into every worker's first message, so its
-    // size is capped hard: the best record is given more fully, the rest by budget.
+    QString text = QString::fromUtf8(
+        "Project knowledge (the whole index; each line is one item, its body is a file "
+        "under ___project___/knowledge/. An item nobody opens for %1 user requests is "
+        "deleted):")
+        .arg(idleLimit());
     text += QString::fromUtf8(
-        "\n\nExperience of previous workers (retrieval-first; prefer these lessons before "
-        "re-discovering commands/paths). Verified entries are marked; treat failed ones "
-        "as warnings only:");
-    int n = 0;
-    foreach (const KnowledgeEntry &entry, found)
+        "\nIf the index holds an entry that looks similar to your current task or to one of "
+        "its steps, read the file that entry points to with read_file before you act — unless "
+        "that file is already in your context. Never guess the body from the label, and do "
+        "not reuse an entry about another task just because the words are alike.");
+
+    if (!_notes.isEmpty())
     {
-        const int budget = kHintMaxChars - text.size();
-        if (budget < 120)
-            break;
-        ++n;
-        QString head = QString::fromUtf8("\n%1. [%2%3] task: %4")
-                           .arg(n)
-                           .arg(entry.workerType)
-                           .arg(entry.ok ? QString::fromUtf8(", ok")
-                                         : QString::fromUtf8(", failed"))
-                           .arg(clip(entry.task, 120).simplified());
-        if (!entry.tags.isEmpty())
-            head += QString::fromUtf8("\n   TAGS: ") + clip(entry.tags, 80);
-        if (!entry.command.isEmpty())
-            head += QString::fromUtf8("\n   CMD: ") + clip(entry.command, 120);
-        if (!entry.error.isEmpty())
-            head += QString::fromUtf8("\n   ERR: ") + clip(entry.error, 120);
-        if (!entry.fix.isEmpty())
-            head += QString::fromUtf8("\n   FIX: ") + clip(entry.fix, 120);
-        if (!entry.path.isEmpty())
-            head += QString::fromUtf8("\n   PATH: ") + clip(entry.path, 120);
-        head += QString::fromUtf8("\n   lessons: ");
-        QString lessons = entry.lessons.trimmed();
-        const int room = budget - head.size();
-        if (room < 40)
-            break;
-        if (lessons.size() > room)
-            lessons = lessons.left(room - 3).trimmed() + QString::fromUtf8("...");
-        lessons.replace(QChar('\n'), QString::fromUtf8("\n   "));
-        text += head + lessons;
+        text += QString::fromUtf8("\nRules given by the user (follow them, do not rewrite "
+                                  "them on your own):");
+        foreach (const KnowledgeNote &note, _notes)
+        {
+            text += QString::fromUtf8("\n- %1 — ___project___/knowledge/%2")
+                        .arg(clip(note.description, kMaxDescriptionChars))
+                        .arg(note.relPath);
+        }
     }
-    if (n == 0)
-        return text;
+    if (!_entries.isEmpty())
+    {
+        text += QString::fromUtf8("\nLessons of previous workers (context, verify before "
+                                  "reuse; \"failed\" marks a dead end):");
+        foreach (const KnowledgeEntry &entry, _entries)
+        {
+            text += QString::fromUtf8("\n- %1%2 — ___project___/knowledge/%3")
+                        .arg(clip(entry.description, kMaxDescriptionChars))
+                        .arg(entry.ok ? QString() : QString::fromUtf8(" [failed]"))
+                        .arg(entry.relPath);
+        }
+    }
     return text;
 }
 
@@ -575,41 +878,54 @@ int KnowledgeStore::count()
 
 //----------------------------------------------
 
-QString KnowledgeStore::rememberNote(QString text, QString tags)
+QString KnowledgeStore::rememberNote(QString text, QString description, QString tags)
 {
-    // One line and a hard cap: every chat reads the notes, so each one must cost almost nothing.
-    QString value = clip(text.simplified(), kMaxNoteChars);
-    const QString trimmedTags = tags.simplified();
-    if (!trimmedTags.isEmpty())
-    {
-        const QString suffix = QString::fromUtf8(" [") + clip(trimmedTags, 60)
-                               + QString::fromUtf8("]");
-        if (value.size() + suffix.size() <= kMaxNoteChars)
-            value += suffix;
-    }
+    const QString value = clip(text, kMaxNoteChars);
     if (value.size() < 4)
         return QString();
     ensureLoaded();
 
-    const QSet<QString> want = tokens(value);
+    const QString label = labelFor(description, QString(), value);
+    const QString trimmedTags = tags.simplified();
+    const QSet<QString> want = tokens(label + QString::fromUtf8(" ") + trimmedTags);
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+
     for (int i = 0; i < _notes.size(); ++i)
     {
-        if (similarity(want, tokens(_notes.at(i).text)) >= kMergeThreshold)
+        if (similarity(want, tokens(_notes.at(i).description)) >= kMergeThreshold)
         {
-            _notes[i].text = value;
-            _notes[i].created = QDateTime::currentMSecsSinceEpoch();
+            _notes[i].description = label;
+            if (!trimmedTags.isEmpty())
+                _notes[i].tags = trimmedTags;
+            _notes[i].created = now;
+            _notes[i].seen = _requestCounter;
+            if (_notes.at(i).relPath.isEmpty())
+                _notes[i].relPath = QString::fromUtf8("notes/") + _notes.at(i).id
+                                    + QString::fromUtf8(".md");
+            const QString rel = writeItemFile(_notes.at(i).relPath,
+                                              value + QString::fromUtf8("\n"));
+            if (!rel.isEmpty())
+                _notes[i].relPath = rel;
             save();
             return _notes.at(i).id;
         }
     }
 
     KnowledgeNote note;
-    note.id = newId();
-    note.text = value;
-    note.created = QDateTime::currentMSecsSinceEpoch();
+    note.id = uniqueId();
+    note.description = label;
+    note.tags = trimmedTags;
+    note.created = now;
+    note.seen = _requestCounter;
+    note.relPath = writeItemFile(QString::fromUtf8("notes/") + note.id
+                                     + QString::fromUtf8(".md"),
+                                 value + QString::fromUtf8("\n"));
     _notes.append(note);
     while (_notes.size() > kMaxNotes)
+    {
+        dropNoteFile(_notes.first());
         _notes.removeFirst();
+    }
     save();
     return note.id;
 }
@@ -631,12 +947,13 @@ int KnowledgeStore::forgetNote(QString idOrText)
     {
         const KnowledgeNote &note = _notes.at(i);
         bool hit = (note.id == want);
-        if (!hit && want.size() >= 4 && note.text.contains(want, Qt::CaseInsensitive))
+        if (!hit && want.size() >= 4 && note.description.contains(want, Qt::CaseInsensitive))
             hit = true;
-        if (!hit && similarity(wantTokens, tokens(note.text)) >= 0.60)
+        if (!hit && similarity(wantTokens, tokens(note.description)) >= 0.60)
             hit = true;
         if (hit)
         {
+            dropNoteFile(note);
             _notes.removeAt(i);
             ++removed;
         }
@@ -663,7 +980,11 @@ QStringList KnowledgeStore::noteLines(int maxNotes, int maxChars)
     int used = 0;
     for (int i = 0; i < _notes.size() && out.size() < maxNotes; ++i)
     {
-        const QString line = QString::fromUtf8("- ") + _notes.at(i).text;
+        const KnowledgeNote &note = _notes.at(i);
+        QString line = QString::fromUtf8("- ") + clip(note.description, kMaxDescriptionChars);
+        line += note.relPath.trimmed().isEmpty()
+                    ? QString::fromUtf8(" — file missing")
+                    : QString::fromUtf8(" — ___project___/knowledge/") + note.relPath;
         if (used + line.size() > maxChars && !out.isEmpty())
             break;
         used += line.size();

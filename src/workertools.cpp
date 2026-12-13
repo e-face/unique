@@ -1129,28 +1129,38 @@ QString RememberNoteTool::name() const
 QString RememberNoteTool::description() const
 {
     return QString::fromUtf8(
-        "Keep one brief note for this project. Every chat and worker of the same project "
-        "reads the notes on start, so a fact learned once is not rediscovered. Notes live "
-        "in ___project___/knowledge.json and never leave the project. Write one line, a "
-        "fact or a rule, at most 200 characters: no retelling, no plan, nothing that is "
-        "already in the files. A similar note is updated instead of duplicated. The reply "
-        "returns the note id, which forget_note takes.");
+        "Keep one project rule that the user stated in a request. Notes are only for rules "
+        "the user introduced: a convention, a ban, a required order of work. Never write a "
+        "note from your own findings, a plan or a retold task — that belongs in the lessons "
+        "of complete_task. When the user asks to correct, add to or drop an earlier rule, "
+        "update the note with the same id or delete it with forget_note instead of adding a "
+        "second one. A note stores a short label (description, a few words, for example "
+        "\"сборка под windows64\") and the rule itself as a file in ___project___/knowledge/. "
+        "Every chat of the project reads the whole index on start, so the label must say "
+        "when the rule applies. The reply returns the note id.");
 }
 
 //----------------------------------------------
 
 QJsonObject RememberNoteTool::parametersSchema() const
 {
+    QJsonObject description;
+    description.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    description.insert(QString::fromUtf8("description"),
+                        QString::fromUtf8("Short label of the rule in a few words, for "
+                                          "example \"сборка под windows64\". This is what every "
+                                          "chat sees in the index."));
     QJsonObject text;
     text.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
     text.insert(QString::fromUtf8("description"),
-                QString::fromUtf8("One brief fact or rule for this project, one line, "
-                                  "at most 200 characters."));
+                QString::fromUtf8("The rule itself, as the user stated it. Stored as a file, "
+                                  "so it may be a few lines."));
     QJsonObject tags;
     tags.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
     tags.insert(QString::fromUtf8("description"),
                 QString::fromUtf8("Optional few words to find the note later."));
     QJsonObject properties;
+    properties.insert(QString::fromUtf8("description"), description);
     properties.insert(QString::fromUtf8("text"), text);
     properties.insert(QString::fromUtf8("tags"), tags);
     QJsonArray required;
@@ -1175,8 +1185,9 @@ QString RememberNoteTool::invoke(QString argumentsJson, bool *ok)
         return error;
     }
     const QString text = args.value(QString::fromUtf8("text")).toString();
+    const QString description = args.value(QString::fromUtf8("description")).toString();
     const QString tags = args.value(QString::fromUtf8("tags")).toString();
-    const QString id = KnowledgeStore::instance()->rememberNote(text, tags);
+    const QString id = KnowledgeStore::instance()->rememberNote(text, description, tags);
     if (id.isEmpty())
     {
         if (ok)
@@ -1786,7 +1797,7 @@ QString CompleteTaskTool::description() const
         "Call it when your part is done, not to ask the parent to finish it. "
         "A check-only executor must pass verified plus structured evidence "
         "{command, output, artifact?, digest?} and must not have edited the project. "
-        "lessons format: lines CMD:/ERR:/FIX:/PATH:/TAGS:.");
+        "lessons format: lines CMD:/ERR:/FIX:/PATH:/TAGS:. Pass description: a label of a few words for the knowledge index, written by you.");
 }
 
 //----------------------------------------------
@@ -1844,9 +1855,18 @@ QJsonObject CompleteTaskTool::parametersSchema() const
     evidence.insert(QString::fromUtf8("properties"), evidenceProps);
     evidence.insert(QString::fromUtf8("required"), evidenceRequired);
 
+    QJsonObject shortDescription;
+    shortDescription.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    shortDescription.insert(QString::fromUtf8("description"),
+                            QString::fromUtf8(
+                                "Label of this lesson in a few words for the knowledge index, "
+                                "for example \"сборка под windows64\". Every chat reads the "
+                                "whole index, so the label must say when the lesson applies. "
+                                "Never a truncated sentence: you write the label yourself."));
     QJsonObject properties;
     properties.insert(QString::fromUtf8("result"), result);
     properties.insert(QString::fromUtf8("lessons"), lessons);
+    properties.insert(QString::fromUtf8("description"), shortDescription);
     properties.insert(QString::fromUtf8("verified"), verified);
     properties.insert(QString::fromUtf8("evidence"), evidence);
 
@@ -1930,6 +1950,7 @@ QString CompleteTaskTool::invoke(QString argumentsJson, bool *ok)
 
     QString result = args.value(QString::fromUtf8("result")).toString();
     const QString lessons = args.value(QString::fromUtf8("lessons")).toString().trimmed();
+    const QString shortDescription = args.value(QString::fromUtf8("description")).toString().trimmed();
     const bool hasVerified = args.contains(QString::fromUtf8("verified"));
     const bool verified = args.value(QString::fromUtf8("verified")).toBool();
 
@@ -2002,7 +2023,7 @@ QString CompleteTaskTool::invoke(QString argumentsJson, bool *ok)
     }
 
     if (!lessons.isEmpty())
-        KnowledgeStore::instance()->remember(_owner->type(), _owner->task(), lessons, success);
+        KnowledgeStore::instance()->remember(_owner->type(), _owner->task(), shortDescription, lessons, success);
 
     WorkerManager *manager = qobject_cast<WorkerManager *>(_owner->parent());
     if (manager)

@@ -8,6 +8,7 @@
 #include "appversion.h"
 #include "aboutdialog.h"
 #include "licensedialog.h"
+#include "debugwindow.h"
 #include "balancedialog.h"
 #include "chatsession.h"
 #include "composerinput.h"
@@ -698,6 +699,7 @@ MainWindow::MainWindow(QWidget *parent)
     , _vcsSwitchBranchAction(0)
     , _vcsAddAction(0)
     , _inspectCheck(0)
+    , _debugWindow(0)
     , _composerBar(0)
     , _graphThumb(0)
     , _thumbRefreshPending(false)
@@ -1158,6 +1160,42 @@ void MainWindow::discardSessionUi()
 
 //----------------------------------------------
 
+//----------------------------------------------
+
+void MainWindow::showDebugWindow()
+{
+    if (!_debugWindow)
+        _debugWindow = new DebugWindow(_workers, this);
+    _debugWindow->refreshWorkers();
+    _debugWindow->show();
+    _debugWindow->raise();
+    _debugWindow->activateWindow();
+}
+
+//----------------------------------------------
+
+void MainWindow::announceProjectLoaded()
+{
+    if (!statusBar())
+        return;
+    // Several steps run after the load itself (tab restore, worker resume, the chat
+    // feed) and each may write its own caption. The confirmation is therefore shown
+    // now and refreshed twice, so the last writer cannot hide it.
+    const QString text = tr("Project load finished");
+    statusBar()->clearMessage();
+    statusBar()->showMessage(text, 4000);
+    QTimer::singleShot(900, this, [this, text]() {
+        if (statusBar() && !_closing)
+            statusBar()->showMessage(text, 3500);
+    });
+    QTimer::singleShot(1800, this, [this, text]() {
+        if (statusBar() && !_closing)
+            statusBar()->showMessage(text, 3000);
+    });
+}
+
+//----------------------------------------------
+
 void MainWindow::switchToProject(QString workspaceRoot, bool loadExisting)
 {
     beginStatusProgress(tr("Opening project"), 0);
@@ -1225,9 +1263,36 @@ void MainWindow::switchToProject(QString workspaceRoot, bool loadExisting)
     sltBusyChanged(false);
     updateComposerState();
     updateProjectActions();
+    // The team dock is rebuilt under a busy window while the project loads, so it can
+    // keep a stale frame: repaint it now and once more after the layout settles.
+    forceTeamDockRepaint();
+    QTimer::singleShot(0, this, SLOT(forceTeamDockRepaint()));
     endStatusProgress();
-    if (statusBar())
-        statusBar()->clearMessage();
+    announceProjectLoaded();
+}
+
+//----------------------------------------------
+
+void MainWindow::forceTeamDockRepaint()
+{
+    if (!_graphThumbDock)
+        return;
+    if (QWidget *content = _graphThumbDock->widget())
+    {
+        if (QLayout *layout = content->layout())
+            layout->activate();
+        content->updateGeometry();
+        content->update();
+        content->repaint();
+    }
+    if (_graphThumb)
+    {
+        _graphThumb->updateGeometry();
+        _graphThumb->update();
+        _graphThumb->repaint();
+    }
+    _graphThumbDock->update();
+    _graphThumbDock->repaint();
 }
 
 //----------------------------------------------
@@ -1692,6 +1757,14 @@ void MainWindow::sendRootComposerMessage(QString text, QJsonArray contentParts)
     if (session->worker() && !session->worker()->isRoot())
         return;
 
+    // Service commands are handled before anything else: while the agent is busy the
+    // text would otherwise become a clarification and reach the model.
+    if (text.trimmed().compare(QString::fromUtf8("#7.DEBUG.window"),
+                               Qt::CaseInsensitive) == 0)
+    {
+        showDebugWindow();
+        return;
+    }
     // The agent is busy: the text is a clarification, not a new task. It only
     // joins the queue here. The feed shows it exactly once, when the worker
     // flushes the queue between two requests (Worker::sltFlushClarifications):
@@ -1736,6 +1809,8 @@ void MainWindow::sendRootComposerMessage(QString text, QJsonArray contentParts)
         if (!prefix.isEmpty())
             session->agent()->injectContext(prefix);
     }
+    // A real user request starts here: it is the clock of the knowledge base.
+    KnowledgeStore::instance()->bumpRequests();
     if (!contentParts.isEmpty())
     {
         session->agent()->setTurnAuthor(tr("User"));
@@ -2064,33 +2139,22 @@ void MainWindow::sltInspectToggled(bool)
 
 void MainWindow::sltInspectRequested(const QString &title, const QString &text)
 {
-    showInspectDialog(title, text);
+    // Requests and responses go to the debug window: no modal dialog, and the agent
+    // only waits when the user asked for confirmation in that window.
+    if (!_debugWindow)
+        _debugWindow = new DebugWindow(_workers, this);
+    _debugWindow->showInspect(title, text);
 }
 
 //----------------------------------------------
 
-void MainWindow::showInspectDialog(QString title, QString text)
+void MainWindow::sltForwardedContext(const QString &title, const QString &text)
 {
-    QDialog dialog(this);
-    dialog.setWindowTitle(title);
-    dialog.setModal(true);
-    dialog.setWindowModality(Qt::ApplicationModal);
-    dialog.resize(720, 520);
-
-    QPlainTextEdit *edit = new QPlainTextEdit(&dialog);
-    edit->setReadOnly(true);
-    edit->setPlainText(text);
-    edit->setLineWrapMode(QPlainTextEdit::WidgetWidth);
-
-    QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
-    buttons->button(QDialogButtonBox::Ok)->setText(tr("Continue"));
-    connect(buttons, SIGNAL(accepted()), &dialog, SLOT(accept()));
-
-    QVBoxLayout *layout = new QVBoxLayout(&dialog);
-    layout->addWidget(edit, 1);
-    layout->addWidget(buttons);
-
-    dialog.exec();
+    // Nothing to show without the debug window: the chat must stay clean, and forcing
+    // the window open for a forwarded text is not wanted.
+    if (!_debugWindow)
+        return;
+    _debugWindow->showInspect(title, text);
 }
 
 //----------------------------------------------
@@ -3168,6 +3232,8 @@ void MainWindow::sltAppearanceApplied()
         _graph->applyTheme();
     if (_journal)
         _journal->applyTheme();
+    if (_debugWindow)
+        _debugWindow->applyTheme();
     _graphDirty = true;
     rebuildGraphIfVisible();
     // A new palette leaves stale pixels in widgets that keep their own cached
@@ -4258,7 +4324,9 @@ void MainWindow::setupUi()
     _projectSettingsPage = new SettingsPage(SettingsKindProject, this);
     _settingsPage->setWorkerManager(_workers);
     _projectSettingsPage->setWorkerManager(_workers);
-    _inspectCheck = _settingsPage->inspectCheck();
+    if (!_debugWindow)
+        _debugWindow = new DebugWindow(_workers, this);
+    _inspectCheck = _debugWindow->inspectCheck();
 
     if (_inspectCheck)
         connect(_inspectCheck, SIGNAL(toggled(bool)),
@@ -5451,6 +5519,8 @@ void MainWindow::attachSessionUi(ChatSession *session)
             this, SLOT(sltWorkerForceReport()));
     connect(chat, SIGNAL(compactRequested()),
             this, SLOT(sltCompactRequested()));
+    connect(chat, SIGNAL(forwardedContext(QString,QString)),
+            this, SLOT(sltForwardedContext(QString,QString)), Qt::UniqueConnection);
     if (session->agent())
     {
         connect(session->agent(), SIGNAL(contextUsageChanged(int,int)),
@@ -5825,7 +5895,12 @@ void MainWindow::sltChatSaveFinished()
         return;
     }
     if (statusBar() && _progressDepth <= 0)
-        statusBar()->clearMessage();
+    {
+        // A late progress end (the chat feed is built after the project is opened)
+        // must not erase the project-load confirmation.
+        if (statusBar()->currentMessage() != tr("Project load finished"))
+            statusBar()->clearMessage();
+    }
 }
 
 //----------------------------------------------

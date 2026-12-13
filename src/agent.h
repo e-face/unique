@@ -63,6 +63,8 @@ public:
     void recordLocalExchange(QString userText, QString assistantText, int ingress = 1);
     void setSystemPrompt(QString prompt);
     QString systemPrompt() const;
+    /** The system prompt exactly as the next request sends it (tools included). */
+    QString requestSystemPromptText() const { return effectiveSystemPrompt(); }
     /** Write the current system prompt into an already loaded history. */
     void rewriteSystemPrompt();
     void setProjectDirectory(QString path);
@@ -205,6 +207,8 @@ signals:
     void forwardedContext(const QString &text);
     void failed(const QString &error);
     void busyChanged(bool busy);
+    /** A model reply is fully handled: the loop is between two requests. */
+    void requestCompleted();
     void compactingChanged(bool compacting);
     void contextUsageChanged(int usedTokens, int limitTokens);
     void usageUpdated(int promptTokens, int completionTokens, int totalTokens,

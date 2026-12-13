@@ -1040,6 +1040,10 @@ Close programs that are holding the project files and try again.</source>
       <translation>Проект очищен — как только что созданный.</translation>
     </message>
     <message>
+      <source>Project load finished</source>
+      <translation>Загрузка проекта завершена</translation>
+    </message>
+    <message>
       <location filename="../src/mainwindow.cpp" line="1159" />
       <source>Opening project</source>
       <translation>Открытие проекта</translation>
@@ -4948,16 +4952,24 @@ Continue working or finish the task?</source>
       <translation>Чтение файла</translation>
     </message>
     <message>
-      <source>Reads project text files. One call can pass several paths. For a long file the first line and the line count are set; the reply hints how to continue reading.</source>
-      <translation>Читает текстовые файлы проекта. За один вызов можно передать несколько путей. Для длинного файла задаются первая строка и число строк; ответ подсказывает, как читать дальше.</translation>
+      <source>Reads project text files. One call can pass several paths. For a long file the first line and the line count are set; the reply hints how to continue reading. mode=outline gives declarations with line ranges, symbol=NAME only the body of one function, since=HASH only what changed since your previous call.</source>
+      <translation>Читает текстовые файлы проекта. За один вызов можно передать несколько путей. Для длинного файла задаются первая строка и число строк; ответ подсказывает, как читать дальше. mode=outline отдаёт объявления с диапазонами строк, symbol=ИМЯ — только тело одной функции, since=ХЭШ — только изменения с прошлого вызова.</translation>
     </message>
     <message>
       <source>List directory</source>
       <translation>Список каталога</translation>
     </message>
     <message>
-      <source>Shows the files and folders of one project directory, without entering subfolders. An empty path or a dot means the project root.</source>
-      <translation>Показывает файлы и папки одного каталога проекта, без входа во вложенные. Пустой путь или точка — корень проекта.</translation>
+      <source>Shows the project directory tree as text: two spaces per level, a slash after a folder, a size after a file. depth 1 to 3, at most 200 entries, optional glob such as *.cpp.</source>
+      <translation>Показывает дерево каталогов проекта текстом: два пробела на уровень, после папки косая черта, после файла размер. depth от 1 до 3, не больше 200 записей, необязательная маска glob, например *.cpp.</translation>
+    </message>
+    <message>
+      <source>Session state</source>
+      <translation>Состояние сессии</translation>
+    </message>
+    <message>
+      <source>Shows the state of the session in one block: how many workers run and wait, the budgets of the tree, and which file each worker holds.</source>
+      <translation>Показывает состояние сессии одним блоком: сколько воркеров работает и ждёт, бюджеты дерева и какой файл держит каждый воркер.</translation>
     </message>
     <message>
       <source>Search in project</source>
@@ -5062,6 +5074,10 @@ Continue working or finish the task?</source>
     <message>
       <source>Asks the user for permission before an action: a web search when the tool does not run it itself, and also deletion, renaming, overwriting and other destructive file changes. The answer is approved or rejected. The Always option remembers the program.</source>
       <translation>Спрашивает у пользователя разрешение до действия: поиск в сети, если его выполняет не сам инструмент, а также удаление, переименование, перезапись и другие опасные изменения файлов. Ответ — разрешено или отклонено. Вариант «Всегда» запоминает программу.</translation>
+    </message>
+    <message>
+      <source>Web</source>
+      <translation>Веб</translation>
     </message>
     <message>
       <source>Web search</source>
@@ -5469,4 +5485,71 @@ Continue working or finish the task?</source>
       <translation>Закрыть</translation>
     </message>
   </context>
+<context>
+    <name>DebugWindow</name>
+    <message>
+        <source>Debug window</source>
+        <translation>Отладочное окно</translation>
+    </message>
+    <message>
+        <source>Show forwarded context between workers</source>
+        <translation>Показывать пересылаемый контекст между воркерами</translation>
+    </message>
+    <message>
+        <source>View requests and responses</source>
+        <translation>Просмотр запросов и ответов</translation>
+    </message>
+    <message>
+        <source>Worker</source>
+        <translation>Воркер</translation>
+    </message>
+    <message>
+        <source>Show prefix</source>
+        <translation>Показать префикс</translation>
+    </message>
+    <message>
+        <source>Worker prefix</source>
+        <translation>Префикс воркера</translation>
+    </message>
+    <message>
+        <source>System prompt</source>
+        <translation>Системный промпт</translation>
+    </message>
+    <message>
+        <source>The agent has no system prompt yet.</source>
+        <translation>У агента пока нет системного промпта.</translation>
+    </message>
+    <message>
+        <source>The agent is not created yet; the system prompt is not available.</source>
+        <translation>Агент ещё не создан; системный промпт недоступен.</translation>
+    </message>
+    <message>
+        <source>The worker prefix is empty.</source>
+        <translation>Префикс воркера пуст.</translation>
+    </message>
+    <message>
+        <source>Confirm continuation of work</source>
+        <translation>Подтверждать продолжение работы</translation>
+    </message>
+    <message>
+        <source>Child worker answer</source>
+        <translation>Ответ дочернего воркера</translation>
+    </message>
+    <message>
+        <source>Forwarded context between workers</source>
+        <translation>Пересылаемый контекст между воркерами</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Продолжить</translation>
+    </message>
+    <message>
+        <source>Worker task</source>
+        <translation>Задача воркера</translation>
+    </message>
+    <message>
+        <source>The worker task is empty.</source>
+        <translation>Задача воркера пуста.</translation>
+    </message>
+</context>
 </TS>

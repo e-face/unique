@@ -34,6 +34,7 @@ HEADERS += \
     src/applocale.h \
     src/aboutdialog.h \
     src/licensedialog.h \
+    src/debugwindow.h \
     src/appsettings.h \
     src/appversion.h \
     src/balancedialog.h \
@@ -102,12 +103,13 @@ HEADERS += \
     src/terminalscreen.h \
     src/shellwindow.h \
     src/workertypes.h
-
+    \
 SOURCES += \
     src/agent.cpp \
     src/appicons.cpp \
     src/aboutdialog.cpp \
     src/licensedialog.cpp \
+    src/debugwindow.cpp \
     src/applocale.cpp \
     src/appsettings.cpp \
     src/balancedialog.cpp \
@@ -204,7 +206,7 @@ win32 {
             $(COPY_FILE) $$shell_path($$PWD/3rdparty/pdfium/bin/pdfium.dll) $(DESTDIR)
     }
     QMAKE_POST_LINK += $$escape_expand(\\n\\t) \
-        $$shell_quote($$shell_path($$[QT_INSTALL_BINS]/windeployqt)) --release --compiler-runtime --no-translations $(DESTDIR_TARGET)
+        $$shell_path($$[QT_INSTALL_BINS]/windeployqt) --release --compiler-runtime --no-translations $(DESTDIR_TARGET)
 }
 
 #----------------------------------------------

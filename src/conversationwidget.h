@@ -171,6 +171,8 @@ public:
 
 signals:
     void sendRequested(const QString &text);
+    /** Delivery or forwarded text goes to the debug window instead of the chat. */
+    void forwardedContext(QString title, QString text);
     void stopRequested();
     void workerInterruptRequested();
     void reportToParentRequested();

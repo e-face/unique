@@ -10,8 +10,8 @@
  * @brief Cached project overview: the directory tree and key files.
  *
  * Built deterministically, without calling the model. Invalidated when
- * the root changes or workers write files. Inserted into the child's first
- * message so it does not spend tokens on scouting.
+ * the root changes or workers write files. Shown in the interface; it is no
+ * longer inserted into a worker's first message - workers ask project_map.
  */
 class ProjectBrief
 {

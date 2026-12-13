@@ -23,6 +23,7 @@ class ProjectTreeDock;
 class ProjectWorkspace;
 class QAction;
 class QCheckBox;
+class DebugWindow;
 class QCloseEvent;
 class QEvent;
 class QMenu;
@@ -100,6 +101,7 @@ private slots:
     void sltChatUserMessage(const QString &text);
     void sltInspectToggled(bool enabled);
     void sltInspectRequested(const QString &title, const QString &text);
+    void sltForwardedContext(const QString &title, const QString &text);
     void sltWorkerCreated(Worker *worker);
     void sltWorkerFinished();
     void sltWorkerAboutToBeRemoved(Worker *worker);
@@ -245,6 +247,14 @@ private:
     void persistAndStopCurrentProject();
     void discardSessionUi();
     void switchToProject(QString workspaceRoot, bool loadExisting);
+    /** Confirm the end of a project load in the status bar and keep it visible. */
+    void announceProjectLoaded();
+    /** Show the non-modal debug window (hidden request #7.DEBUG.window). */
+    void showDebugWindow();
+    /** Repaint the whole team dock subtree: a project load can leave a stale frame. */
+private slots:
+    void forceTeamDockRepaint();
+private:
     void openProjectAt(QString workspace);
     void rememberRecentProject(QString root);
     void forgetRecentProject(QString root);
@@ -302,7 +312,6 @@ private:
     void setAllStopEnabled(bool enabled);
     bool anySessionBusy() const;
     void applyInspectToAllSessions();
-    void showInspectDialog(QString title, QString text);
     QList<Worker *> pendingConfirmationWorkers() const;
     void cycleConfirmation(int delta);
     void updatePermissionHighlights();
@@ -370,6 +379,7 @@ private:
     QAction             *_vcsSwitchBranchAction;
     QAction             *_vcsAddAction;
     QCheckBox           *_inspectCheck;
+    DebugWindow         *_debugWindow;
     ComposerInput       *_composerBar;
     GraphThumb          *_graphThumb;
     QPlainTextEdit      *_composer;

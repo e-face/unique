@@ -1049,7 +1049,8 @@ void ConversationWidget::setAgent(Agent *agent)
     connect(_agent, SIGNAL(serviceNotice(QString)),
             this, SLOT(sltNotice(QString)));
     connect(_agent, SIGNAL(interruptionQuestion(QString)),
-            this, SLOT(sltInterruptionQuestion(QString)));    connect(_agent, SIGNAL(forwardedContext(QString)),
+            this, SLOT(sltInterruptionQuestion(QString)));
+    connect(_agent, SIGNAL(forwardedContext(QString)),
             this, SLOT(sltForwardedContext(QString)));
     connect(_agent, SIGNAL(failed(QString)),
             this, SLOT(sltFailed(QString)));
@@ -2186,16 +2187,12 @@ void ConversationWidget::sltUserMessage(const QString &text)
     if (ingress == AgentUserIngressSystem)
         return;
     // Reports gathered from child workers are model context, not a human message:
-    // showing them as "You" in the parent chat was wrong.
+    // they go to the debug window and never to the chat.
     if (text.startsWith(QString::fromUtf8("All child workers have answered")))
     {
-        // Show what the child delivered, but never as the user's own message.
         const QString contextKind = QString::fromUtf8("forwarded");
-        const QString contextTitle = titleForKind(contextKind);
-        recordDisplay(contextKind, contextTitle, text, contextKind);
-        _pinBottom = true;
-        addPlainBubble(contextTitle, text, QString::fromUtf8("noticeMsg"),
-                       false, false, false, contextKind);
+        recordDisplay(contextKind, titleForKind(contextKind), text, contextKind);
+        emit forwardedContext(tr("Child worker answer"), text);
         return;
     }
     _reportShown = false;
@@ -2559,8 +2556,8 @@ void ConversationWidget::sltForwardedContext(const QString &text)
     recordDisplay(kind, title, text, kind);
     if (!AppSettings::instance()->showForwardedContext())
         return;
-    addPlainBubble(title, text, QString::fromUtf8("noticeMsg"), false,
-                   false, false, kind);
+    // The switch now controls the debug window, not the chat.
+    emit forwardedContext(tr("Forwarded context between workers"), text);
 }
 
 //----------------------------------------------

@@ -141,6 +141,14 @@ public:
     QList<Worker *> groupMembers(QString groupId) const;
     QString allocatePersonName() const;
     /**
+     * @brief Reports for the file_owners and agent_state tools.
+     *
+     * The tool classes hold no WorkerManager pointer, so they ask through a
+     * worker; these two stay the only public way to the same text.
+     */
+    QString fileOwnersReport() const { return fileOwnershipSummary(); }
+    QString loadReport() const { return loadSummary(); }
+    /**
      * @brief A message to the parent or a child. Blocks until the reply.
      *
      * Not used for members of the same group. There it is group_speak or group_await.
@@ -242,6 +250,8 @@ public:
     bool canSpawnLeafUnder(Worker *parent) const;
     QString limitsSummaryFor(Worker *worker) const;
     QString loadSummary() const;
+    /** Worker-tree state block: limits, load and file ownership, one text for the prefix. */
+    QString stateSummaryFor(Worker *worker) const;
     /**
      * @brief The variable part of the startup context (limits and current load).
      *

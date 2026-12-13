@@ -229,23 +229,6 @@ SettingsPage::SettingsPage(SettingsKind kind, QWidget *parent)
         root->addWidget(buildProjectBox());
     else
     {
-        _viewBox = new QGroupBox(tr("Display"), this);
-        _showForwardedCheck = new QCheckBox(
-            tr("Show forwarded context between workers"), _viewBox);
-        _showForwardedCheck->setToolTip(
-            tr("Child worker reports and other forwarded context "
-               "in worker chats and in the log. Does not affect model history."));
-        _inspectCheck = new QCheckBox(tr("View requests and responses"), _viewBox);
-        _inspectCheck->setToolTip(tr("Every text request and every model response "
-                                     "is shown in a modal window. While the window is open, "
-                                     "no data is sent to the model."));
-        QVBoxLayout *viewLay = new QVBoxLayout(_viewBox);
-        viewLay->addWidget(_showForwardedCheck);
-        viewLay->addWidget(_inspectCheck);
-        root->addWidget(_viewBox);
-        connect(_showForwardedCheck, SIGNAL(toggled(bool)),
-                this, SLOT(sltShowForwardedToggled(bool)));
-
         _contextBox = new QGroupBox(tr("Context"), this);
         _dropLargeFilesCheck = new QCheckBox(
             tr("Drop large files from context"), _contextBox);

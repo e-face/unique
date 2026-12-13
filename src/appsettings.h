@@ -184,6 +184,11 @@ struct WorkspaceSettings
     int                    maxWorkerDepth;
     int                    maxConcurrentWorkers;
     int                    llmTimeoutSec;
+    /**
+     * How many user requests a knowledge item may stay unread before it is
+     * dropped: the counter in knowledge.json minus the item's last read value.
+     */
+    int                    knowledgeIdleRequests;
 };
 
 //----------------------------------------------
@@ -423,6 +428,8 @@ public:
     int  llmTimeoutSec(SettingsKind kind) const;
     void setLlmTimeoutSec(int seconds);
     void setLlmTimeoutSec(SettingsKind kind, int seconds);
+    int  knowledgeIdleRequests() const;
+    void setKnowledgeIdleRequests(int requests);
     /** Full profiles always come from the program settings (config/ai). */
     QList<LlmProfile> profiles() const;
     /** Profile keys whose sealed value this computer could not open. */

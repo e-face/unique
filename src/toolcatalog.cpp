@@ -202,11 +202,13 @@ struct BuiltinRow
 const BuiltinRow kBuiltins[] = {
     { "read_file", "Read file",
       "Reads project text files. One call can pass several paths. "
-      "For a long file the first line and the line count are set; the reply hints how to continue reading.",
+      "For a long file the first line and the line count are set; the reply hints how to continue reading. "
+      "mode=outline gives declarations with line ranges, symbol=NAME only the body of one function, "
+      "since=HASH only what changed since your previous call.",
       false },
     { "list_directory", "List directory",
-      "Shows the files and folders of one project directory, without entering subfolders. "
-      "An empty path or a dot means the project root.",
+      "Shows the project directory tree as text: two spaces per level, a slash after a folder, "
+      "a size after a file. depth 1 to 3, at most 200 entries, optional glob such as *.cpp.",
       false },
     { "search_files", "Search in project",
       "Searches an exact substring across project files. You can set a folder, a name mask "
@@ -428,6 +430,8 @@ const char *const kWebBuiltinTitles[] = {
     QT_TRANSLATE_NOOP("ToolCatalog", "Console lines"),
     QT_TRANSLATE_NOOP("ToolCatalog", "Network requests"),
     QT_TRANSLATE_NOOP("ToolCatalog", "Click the node"),
+    // The category title of the browser tools goes through the same catalogue.
+    QT_TRANSLATE_NOOP("ToolCatalog", "Web"),
 };
 
 const WebBuiltinRow kWebBuiltins[] = {
@@ -671,7 +675,7 @@ void ToolCatalog::ensureLoaded()
             offer.id, QString::fromUtf8("description"), QString(),
             QCoreApplication::translate("ToolCatalog", kWebBuiltins[i].description));
         offer.libraryId = QString::fromUtf8(kWebLibraryId);
-        offer.libraryTitle = QString::fromUtf8(kWebLibraryTitle);
+        offer.libraryTitle = QCoreApplication::translate("ToolCatalog", kWebLibraryTitle);
         offer.builtin = true;
         offer.decisionsOnly = false;
         _offers.append(offer);

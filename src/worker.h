@@ -275,6 +275,8 @@ private slots:
     void sltFinishWaitingChildren();
     void sltFlushFollowUps();
     void sltFlushClarifications();
+    /** A model reply is done: hold the loop and let the queue in, if any. */
+    void sltClarificationWindow();
     void sltPruneUnusedChildren();
     void sltIdleAfterBusy();
 
@@ -317,6 +319,7 @@ private:
     bool          _needsParentReport;
     bool          _parentReportNudged;
     bool          _continueRetry;
+    int           _resumeTries;
     bool          _permissionLoopActive;
     bool          _askingUser;
     bool          _consoleInputLoopActive;

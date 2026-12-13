@@ -51,6 +51,10 @@ static const int kMaxWorkerDepth              = 8;
 static const int kMinConcurrentWorkers        = 1;
 static const int kMaxConcurrentWorkers        = 64;
 static const int kDefaultLlmTimeoutSec        = 300;
+/** Knowledge item lifetime by user requests: 30 requests without being read. */
+static const int kDefaultKnowledgeIdleRequests = 30;
+static const int kMinKnowledgeIdleRequests     = 1;
+static const int kMaxKnowledgeIdleRequests     = 1000;
 static const int kMinLlmTimeoutSec            = 30;
 static const int kMaxLlmTimeoutSec            = 3600;
 static const int kDefaultRoleToolIterations[4] = { 1000, 1000, 1000, 1000 };
@@ -89,6 +93,7 @@ WorkspaceSettings::WorkspaceSettings()
     , maxWorkerDepth(kDefaultMaxWorkerDepth)
     , maxConcurrentWorkers(kDefaultMaxConcurrentWorkers)
     , llmTimeoutSec(kDefaultLlmTimeoutSec)
+    , knowledgeIdleRequests(kDefaultKnowledgeIdleRequests)
 {
     for (int i = 0; i < 3; ++i)
         workerProfileId[i].clear();
@@ -551,6 +556,11 @@ void AppSettings::loadWorkspaceIni(QSettings *settings, WorkspaceSettings *bundl
                                    settings->value(QString::fromUtf8("llm/requestTimeoutSec"),
                                                    kDefaultLlmTimeoutSec).toInt(),
                                    kMaxLlmTimeoutSec);
+    bundle->knowledgeIdleRequests =
+        qBound(kMinKnowledgeIdleRequests,
+               settings->value(QString::fromUtf8("knowledge/maxIdleRequests"),
+                               kDefaultKnowledgeIdleRequests).toInt(),
+               kMaxKnowledgeIdleRequests);
 
     const char *keys[] = { "manager", "executor", "tester" };
     for (int i = 0; i < 3; ++i)
@@ -589,6 +599,8 @@ void AppSettings::saveWorkspaceIni(QSettings *settings, const WorkspaceSettings 
     settings->setValue(QString::fromUtf8("workers/maxDepth"), bundle.maxWorkerDepth);
     settings->setValue(QString::fromUtf8("workers/maxConcurrent"), bundle.maxConcurrentWorkers);
     settings->setValue(QString::fromUtf8("llm/requestTimeoutSec"), bundle.llmTimeoutSec);
+    settings->setValue(QString::fromUtf8("knowledge/maxIdleRequests"),
+                       bundle.knowledgeIdleRequests);
     settings->remove(QString::fromUtf8("workers/roleBudget"));
     const char *keys[] = { "manager", "executor", "tester" };
     for (int i = 0; i < 3; ++i)
@@ -2304,6 +2316,25 @@ void AppSettings::setLlmTimeoutSec(SettingsKind kind, int seconds)
     schedulePersist(kind);
     if (kind == activeKind())
         scheduleWorkerLimitsSignal();
+}
+
+//----------------------------------------------
+
+int AppSettings::knowledgeIdleRequests() const
+{
+    return ws(activeKind()).knowledgeIdleRequests;
+}
+
+//----------------------------------------------
+
+void AppSettings::setKnowledgeIdleRequests(int requests)
+{
+    const int value = qBound(kMinKnowledgeIdleRequests, requests, kMaxKnowledgeIdleRequests);
+    WorkspaceSettings &bundle = ws(activeKind());
+    if (bundle.knowledgeIdleRequests == value)
+        return;
+    bundle.knowledgeIdleRequests = value;
+    schedulePersist(activeKind());
 }
 
 //----------------------------------------------

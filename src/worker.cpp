@@ -576,6 +576,8 @@ void Worker::bindAgent()
         return;
     connect(_session->agent(), SIGNAL(busyChanged(bool)),
             this, SLOT(sltBusyChanged(bool)));
+    connect(_session->agent(), SIGNAL(requestCompleted()),
+            this, SLOT(sltClarificationWindow()));
     connect(_session->agent(), SIGNAL(assistantMessage(QString)),
             this, SLOT(sltAssistantMessage(QString)));
     connect(_session->agent(), SIGNAL(failed(QString)),
@@ -1514,17 +1516,6 @@ QString Worker::composeStartPrefix() const
         if (!startup.trimmed().isEmpty())
             parts.append(startup);
     }
-    if (_type != WorkerTypeTool)
-    {
-        QString brief = ProjectBrief::instance()->text().trimmed();
-        // A child does not need the whole tree: it is one tool call away, and this
-        // text is paid in every worker of the tree.
-        if (!_parentWorker && brief.size() > 1200)
-            brief = brief.left(1197)
-                    + QString::fromUtf8("\n... (full tree: list_directory)");
-        if (!brief.isEmpty())
-            parts.append(brief);
-    }
     if (_parentWorker)
     {
         QString arch = _parentWorker->architecture().trimmed();
@@ -1556,6 +1547,13 @@ QString Worker::composeStartPrefix() const
     const QString hint = KnowledgeStore::instance()->hintFor(_type, _task);
     if (!hint.isEmpty())
         parts.append(hint);
+    // The state of the tree closes the prefix: a worker reads it right before its task.
+    if (manager)
+    {
+        const QString state = manager->stateSummaryFor(const_cast<Worker *>(this));
+        if (!state.trimmed().isEmpty())
+            parts.append(state);
+    }
     return parts.join(QString::fromUtf8("\n\n"));
 }
 
@@ -2567,6 +2565,24 @@ void Worker::sltResumeAfterError()
 {
     if (_completed || !_session || !_session->agent())
         return;
+    // The agent may still be busy with the request that failed: sending a message
+    // now would raise "the agent is busy" back into sltFailed and the card would
+    // come back on its own. Wait for the agent instead.
+    if (_session->agent()->isBusy())
+    {
+        ++_resumeTries;
+        if (_resumeTries > 60)
+        {
+            _resumeTries = 0;
+            _lastError = tr("The agent is still busy after waiting; nothing was sent.");
+            setState(WorkerStateWaitingContinuation);
+            emit continuationRequested(_lastError);
+            return;
+        }
+        QTimer::singleShot(800, this, SLOT(sltResumeAfterError()));
+        return;
+    }
+    _resumeTries = 0;
     _skipIdleComplete = false;
     setState(WorkerStateRunning);
     if (_resumeContinueChat)
@@ -2600,8 +2616,24 @@ void Worker::sltResumeAfterError()
 
 //----------------------------------------------
 
+void Worker::sltClarificationWindow()
+{
+    if (_userStopped || _completed || _pendingClarifications.isEmpty())
+        return;
+    if (!_session || !_session->agent() || _state != WorkerStateRunning)
+        return;
+    // This runs inside the agent's own loop: hold it at the boundary and let the normal
+    // flush path deliver the text as a user follow-up, exactly as a tool batch does.
+    _session->agent()->holdForExternal();
+    QMetaObject::invokeMethod(this, "sltFlushClarifications", Qt::QueuedConnection);
+}
+
+//----------------------------------------------
+
 void Worker::sltBusyChanged(bool busy)
 {
+    if (!busy)
+        _resumeTries = 0;
     if (busy)
     {
         _userStopped = false;
@@ -2825,9 +2857,13 @@ void Worker::sltFailed(const QString &error)
         return;
     _skipIdleComplete = true;
     _resumeContinueChat = false;
+    // The same error while the card is already shown must not open it again.
+    const bool sameError = (_state == WorkerStateWaitingContinuation)
+        && (error == _lastError);
     _lastError = error;
     setState(WorkerStateWaitingContinuation);
-    emit continuationRequested(error);
+    if (!sameError)
+        emit continuationRequested(error);
 }
 
 //----------------------------------------------

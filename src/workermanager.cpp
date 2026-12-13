@@ -247,6 +247,23 @@ QString WorkerManager::loadSummary() const
 
 //----------------------------------------------
 
+/**
+ * The state of the tree in one block: depth and budgets, how many workers run and wait,
+ * and which file each worker holds. It is the last part of a worker's prefix, because
+ * it is the only piece that changes from run to run.
+ */
+QString WorkerManager::stateSummaryFor(Worker *worker) const
+{
+    QString text = limitsSummaryFor(worker);
+    text += QString::fromUtf8("\n") + loadSummary();
+    const QString owners = fileOwnershipSummary().trimmed();
+    if (!owners.isEmpty())
+        text += QString::fromUtf8("\nFile ownership:\n") + owners;
+    return text;
+}
+
+//----------------------------------------------
+
 void WorkerManager::requestStart(Worker *worker)
 {
     if (!worker || !_workers.contains(worker))
@@ -2741,22 +2758,41 @@ QString WorkerManager::fileOwnershipSummary() const
 
 QString WorkerManager::workspaceCardText() const
 {
+    // The card lives in the open project. storeDir() is the chat store and can be
+    // empty or point at another working copy early in a session, so the project root
+    // from the settings is checked too: saying "missing" while the file is right
+    // there is worse than looking twice.
+    QStringList candidates;
     const QString dir = ChatStore::storeDir();
-    if (dir.isEmpty())
-        return QString();
-    const QString path = dir + QString::fromUtf8("/workspace_card.md");
-    QFile file(path);
-    if (!file.exists())
+    if (!dir.isEmpty())
+        candidates.append(dir + QString::fromUtf8("/workspace_card.md"));
+    const QString root = AppSettings::instance()->projectRoot();
+    if (!root.isEmpty())
+    {
+        candidates.append(root + QString::fromUtf8("/___project___/workspace_card.md"));
+        candidates.append(root + QString::fromUtf8("/workspace_card.md"));
+    }
+    QString path;
+    for (int i = 0; i < candidates.size(); ++i)
+    {
+        if (QFile::exists(candidates.at(i)))
+        {
+            path = candidates.at(i);
+            break;
+        }
+    }
+    if (path.isEmpty())
         return QString::fromUtf8(
             "Workspace card: missing (optional ___project___/workspace_card.md with Build/Run/"
             "Lint/Src/Tmp conventions). Prefer creating it so workers stop rediscovering the env.");
+    QFile file(path);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
         return QString();
     QString text = QString::fromUtf8(file.readAll()).trimmed();
     if (text.isEmpty())
         return QString();
-    if (text.size() > 2500)
-        text = text.left(2497) + QString::fromUtf8("…");
+    // The card goes into the prefix whole: a truncated card silently loses rules,
+    // so the file itself must stay short instead.
     return QString::fromUtf8("Workspace card:\n") + text;
 }
 
@@ -3032,6 +3068,12 @@ static void addFileAndShellTools(Agent *agent, ProjectWorkspace *workspace, Work
     agent->addTool(new RenameFileAgentTool(workspace, worker, agent));
     agent->addTool(new ReadFileAgentTool(workspace, agent));
     agent->addTool(new ListDirectoryAgentTool(workspace, agent));
+
+
+
+
+
+
     addLookupTools(agent, workspace, worker);
     addBrowserTools(agent, workspace, worker);
     agent->addTool(new RunCommandAgentTool(workspace, worker, agent));
@@ -4149,14 +4191,10 @@ QString WorkerManager::startupContextFor(Worker *worker) const
 {
     if (!worker)
         return QString();
-    QString text = limitsSummaryFor(worker);
-    text += QString::fromUtf8("\n") + loadSummary();
+    QString text;
     const QString card = workspaceCardText();
     if (!card.isEmpty())
-        text += QString::fromUtf8("\n") + card;
-    const QString owners = fileOwnershipSummary();
-    if (!owners.isEmpty())
-        text += QString::fromUtf8("\n") + owners;
+        text = card;
     const AppLocale *locale = AppLocale::instance();
     if (!worker->personName().isEmpty())
         text += locale->model(QString::fromUtf8("ctx_your_name"),
