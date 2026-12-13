@@ -2002,8 +2002,10 @@ void ConversationWidget::syncRunningState()
 
 void ConversationWidget::sltBusyChanged(bool busy)
 {
-    _sendButton->setEnabled(_userInputEnabled && !busy);
-    _input->setReadOnly(!_userInputEnabled || busy);
+    // A busy agent must not lock the field: a clarification typed now is queued and
+    // delivered at the next request boundary.
+    _sendButton->setEnabled(_userInputEnabled);
+    _input->setReadOnly(!_userInputEnabled);
     if (_reportButton)
         _reportButton->setEnabled(true);
     if (busy)

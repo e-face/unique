@@ -1770,11 +1770,51 @@ void MainWindow::sendRootComposerMessage(QString text, QJsonArray contentParts)
     // flushes the queue between two requests (Worker::sltFlushClarifications):
     // that path marks it as a clarification and puts it in the right place.
     // Showing it here as well would add a second, premature user message.
-    if (session->agent() && session->agent()->isBusy()
-        && session->worker() && session->worker()->state() == WorkerStateRunning
+    // Anything typed while the worker already has a task is a clarification, not a new
+    // task: the queue is the only safe path, whatever the agent and worker state are.
+    if (session->worker()
+        && !session->worker()->task().trimmed().isEmpty()
         && contentParts.isEmpty())
     {
-        session->worker()->queueUserClarification(text);
+        Worker *target = session->worker();
+        // More than one worker in the tree: the user picks who gets the clarification.
+        if (_workers && _workers->workers().size() > 1)
+        {
+            QList<Worker *> order = _workers->roots();
+            foreach (Worker *candidate, _workers->workers())
+            {
+                if (!order.contains(candidate))
+                    order.append(candidate);
+            }
+            QMenu menu(this);
+            AppSettings *appSettings = AppSettings::instance();
+            menu.setStyleSheet(QString::fromUtf8(
+                "QMenu { background: %1; color: %2; border: 1px solid %3; }"
+                "QMenu::item:selected { background: %4; color: %2; }")
+                                   .arg(appSettings->inputColor().name(),
+                                        appSettings->textColor().name(),
+                                        appSettings->borderColor().name(),
+                                        appSettings->accentColor().name()));
+            foreach (Worker *candidate, order)
+            {
+                if (!candidate)
+                    continue;
+                const QString stateText = candidate->state() == WorkerStateRunning
+                                              ? tr("working") : tr("idle");
+                const QString typeText = candidate->isRoot() ? tr("root") : tr("child");
+                QAction *item = menu.addAction(
+                    QString::fromUtf8("%1 — %2 (%3)")
+                        .arg(candidate->title(), typeText, stateText));
+                item->setData(candidate->id());
+            }
+            QAction *chosen = menu.exec(QCursor::pos());
+            if (!chosen)
+                return;                       // cancelled: nothing sent, field kept
+            target = _workers->workerById(chosen->data().toString());
+            if (!target)
+                return;
+        }
+        target->queueUserClarification(text);
         updateComposerState();
         return;
     }
@@ -7066,8 +7106,9 @@ void MainWindow::updateComposerState()
 
     // A clarification may be sent while the agent works: it waits in the queue and
     // reaches the model at the next free moment, so the running task is not cut.
-    const bool canClarify = worker && agent && agent->isBusy()
-                            && worker->state() == WorkerStateRunning;
+    // While the agent works the send button stays alive: the text becomes a
+    // clarification and reaches the model at the next request boundary.
+    const bool canClarify = worker && !worker->task().trimmed().isEmpty();
     const bool canSend = hasOpenProject() && session && !_resetting
                          && ((!busy && !waiting) || canClarify);
     const bool active = anyWorkActive();

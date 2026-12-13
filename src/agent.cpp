@@ -1260,6 +1260,31 @@ void Agent::sendUserMessage(QString text, int ingress)
     if (_history.isEmpty())
         resetHistory();
 
+    // The context is checked BEFORE the turn is written: the request itself must not
+    // turn into material for the summary it triggers, and it has to be sent after the
+    // compression instead of disappearing with it.
+    if (_tracksContext)
+    {
+        const int projected = estimatedPromptTokens() + trimmed.size() / 4 + 1;
+        const int limit = contextLimit();
+        if (limit > 0 && projected * 1000 >= limit * kCompactRatioPermille)
+        {
+            _pendingUserMessage = trimmed;
+            _pendingUserIngress = ingress;
+            _followUpAnchor = trimmed;
+            _compactThenChat = true;
+            _overflowRetried = false;
+            _stopAfterTools = false;
+            _heldForExternal = false;
+            _pendingContinueChat = false;
+            setBusy(true);
+            emit notice(tr("Compacting the previous part of the conversation with the model…"));
+            const bool emergency = projected * 1000 >= limit * kEmergencyRatioPermille;
+            runCompact(emergency ? CompactEmergency : CompactRegular);
+            return;
+        }
+    }
+
     beginUserTurn(trimmed, ingress);
     setBusy(true);
     setPhase(PhaseChat);
@@ -1294,6 +1319,39 @@ void Agent::sendUserMultimodal(QString text, QJsonArray contentParts, int ingres
     setBusy(true);
     setPhase(PhaseChat);
     maybeOptimizeThenComplete();
+}
+
+//----------------------------------------------
+
+void Agent::queueUserInjection(const QString &text, int ingress)
+{
+    const QString trimmed = text.trimmed();
+    if (trimmed.isEmpty())
+        return;
+    if (!_busy)
+    {
+        // No run is going: the text is an ordinary user message and starts the turn.
+        sendUserMessage(trimmed, ingress);
+        return;
+    }
+    // FIFO: the texts are pulled in at the first request boundary in the same order.
+    _queuedInjections.append(qMakePair(trimmed, ingress));
+}
+
+//----------------------------------------------
+
+void Agent::drainUserInjections()
+{
+    if (_queuedInjections.isEmpty())
+        return;
+    const QList<QPair<QString, int> > pending = _queuedInjections;
+    _queuedInjections.clear();
+    for (int i = 0; i < pending.size(); ++i)
+    {
+        // The same path an ordinary user message takes: one bubble in the chat and one
+        // user message in the history, so the next request carries it.
+        beginUserTurn(pending.at(i).first, pending.at(i).second);
+    }
 }
 
 //----------------------------------------------
@@ -1566,6 +1624,9 @@ void Agent::sltResponseReceived(const LlmResponse &response)
 
     // The reply is stored and shown: this is the boundary between two requests, so a
     // clarification typed during the run can be delivered here.
+    // A clarification typed during the run comes in here, at the boundary between two
+    // requests, so the next request already carries it and the run is not interrupted.
+    drainUserInjections();
     emit requestCompleted();
 
     const bool wantsTools = (response.finishReason == QString::fromUtf8("tool_calls"))
@@ -1591,6 +1652,13 @@ void Agent::sltResponseReceived(const LlmResponse &response)
 
     setPhase(PhaseIdle);
     setBusy(false);
+    // The run is over: a clarification that arrived meanwhile is delivered as an
+    // ordinary user message instead of sitting in the queue.
+    if (!_queuedInjections.isEmpty())
+    {
+        const QPair<QString, int> next = _queuedInjections.takeFirst();
+        sendUserMessage(next.first, next.second);
+    }
 }
 
 //----------------------------------------------

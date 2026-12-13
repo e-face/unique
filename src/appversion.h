@@ -3,6 +3,6 @@
 
 /** Unique application version (window title and About). */
 #define UNIQUE_APP_NAME    "Unique"
-#define UNIQUE_APP_VERSION "0.5.3"
+#define UNIQUE_APP_VERSION "0.5.4"
 
 #endif // APPVERSION_H

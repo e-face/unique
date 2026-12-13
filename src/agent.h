@@ -63,6 +63,10 @@ public:
     void recordLocalExchange(QString userText, QString assistantText, int ingress = 1);
     void setSystemPrompt(QString prompt);
     QString systemPrompt() const;
+    /** Queue a user text for the next request boundary, or send it if the run is over. */
+    void queueUserInjection(const QString &text, int ingress);
+    /** Pull queued user texts into the history; called between two requests. */
+    void drainUserInjections();
     /** The system prompt exactly as the next request sends it (tools included). */
     QString requestSystemPromptText() const { return effectiveSystemPrompt(); }
     /** Write the current system prompt into an already loaded history. */
@@ -301,6 +305,7 @@ private:
     int                _summaryChunkTotal;
     ContextOptimizer   _optimizer;
     QString            _systemPrompt;
+    QList<QPair<QString, int> > _queuedInjections;
     QString            _projectDirectory;
     Phase              _phase;
     int                _maxToolIterations;

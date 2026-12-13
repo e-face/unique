@@ -460,8 +460,8 @@ void Worker::clearPendingFollowUps()
 {
     _pendingFollowUps.clear();
     _pendingAuthors.clear();
-    // Stop also drops clarifications the user queued but never delivered.
-    _pendingClarifications.clear();
+    // Clarifications are not dropped here: they live in the agent queue and a normal
+    // completion must deliver them. Only an explicit stop discards the queue.
 }
 
 //----------------------------------------------
@@ -495,11 +495,6 @@ void Worker::sltFlushClarifications()
     if (!_session || !_session->agent())
         return;
     Agent *agent = _session->agent();
-    // One request at a time: a clarification never cuts a running request short.
-    if (agent->isBusy() || agent->isWaitingToolBudget())
-        return;
-    if (_state != WorkerStateRunning)
-        return;
     const QString text = _pendingClarifications.takeFirst();
     // Deliberately not sendFollowUp(): that path clears the work plan and resets
     // the report counters, which would break the task the user only wanted to
@@ -511,7 +506,9 @@ void Worker::sltFlushClarifications()
             "Keep the current plan and continue from where you are: do not start "
             "over and do not drop finished steps.\n\n"));
     agent->setTurnAuthor(tr("User"));
-    agent->sendUserMessage(prefix + text, AgentUserIngressFollowUp);
+    // The agent owns delivery: while a run is going the text is pulled in at the next
+    // request boundary, otherwise it goes out as an ordinary user message.
+    agent->queueUserInjection(prefix + text, AgentUserIngressFollowUp);
     if (!_pendingClarifications.isEmpty())
         QMetaObject::invokeMethod(this, "sltFlushClarifications", Qt::QueuedConnection);
 }
@@ -2618,14 +2615,11 @@ void Worker::sltResumeAfterError()
 
 void Worker::sltClarificationWindow()
 {
-    if (_userStopped || _completed || _pendingClarifications.isEmpty())
+    if (_completed || !_session || !_session->agent())
         return;
-    if (!_session || !_session->agent() || _state != WorkerStateRunning)
-        return;
-    // This runs inside the agent's own loop: hold it at the boundary and let the normal
-    // flush path deliver the text as a user follow-up, exactly as a tool batch does.
-    _session->agent()->holdForExternal();
-    QMetaObject::invokeMethod(this, "sltFlushClarifications", Qt::QueuedConnection);
+    // Nothing is held and nothing is stopped: the agent pulls the queued texts into the
+    // history at its own request boundary.
+    _session->agent()->drainUserInjections();
 }
 
 //----------------------------------------------
