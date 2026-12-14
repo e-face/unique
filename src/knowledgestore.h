@@ -125,7 +125,7 @@ private:
     static QSet<QString> tokens(QString text);
     static double similarity(const QSet<QString> &a, const QSet<QString> &b);
     static QString clip(QString text, int maxChars);
-    static QString newId();
+    QString newId() const;
 
     QString              _loadedDir;
     QList<KnowledgeEntry> _entries;

@@ -1,5 +1,5 @@
 #include "knowledgestore.h"
-//----------------------------------------------
+#include "idgen.h"
 #ifndef UNIQUE_NO_APPSETTINGS
 #include "appsettings.h"
 #endif
@@ -95,9 +95,13 @@ QString KnowledgeStore::knowledgeDir() const
 
 //----------------------------------------------
 
-QString KnowledgeStore::newId()
+QString KnowledgeStore::newId() const
 {
-    QString id = QUuid::createUuid().toString();
+    // A member function now: the index is visible, so the id cannot repeat.
+    QStringList taken;
+    foreach (const KnowledgeEntry &entry, _entries)
+        taken.append(entry.id);
+    QString id = uniqueNewId(taken);
     id.remove(QChar('{'));
     id.remove(QChar('}'));
     id.remove(QChar('-'));

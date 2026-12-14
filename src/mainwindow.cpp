@@ -9,6 +9,7 @@
 #include "aboutdialog.h"
 #include "licensedialog.h"
 #include "debugwindow.h"
+#include "idgen.h"
 #include "balancedialog.h"
 #include "chatsession.h"
 #include "composerinput.h"
@@ -1742,6 +1743,25 @@ void MainWindow::sltSendRequested(const QString &text)
 
 //----------------------------------------------
 
+bool MainWindow::rootWorkInProgress() const
+{
+    ChatSession *session = rootSession();
+    if (!session)
+        return false;
+    if (session->agent() && session->agent()->isBusy())
+        return true;
+    Worker *worker = session->worker();
+    if (!worker)
+        return false;
+    // A finished task keeps its text, so the text alone never means "work is going".
+    const WorkerState state = worker->state();
+    return state == WorkerStateRunning || state == WorkerStateWaitingChildren
+           || state == WorkerStateWaitingApproval
+           || state == WorkerStateWaitingContinuation;
+}
+
+//----------------------------------------------
+
 void MainWindow::sendRootComposerMessage(QString text, QJsonArray contentParts)
 {
     if (!hasOpenProject())
@@ -1772,9 +1792,9 @@ void MainWindow::sendRootComposerMessage(QString text, QJsonArray contentParts)
     // Showing it here as well would add a second, premature user message.
     // Anything typed while the worker already has a task is a clarification, not a new
     // task: the queue is the only safe path, whatever the agent and worker state are.
-    if (session->worker()
-        && !session->worker()->task().trimmed().isEmpty()
-        && contentParts.isEmpty())
+    // A clarification exists only while work is really going. The task text stays after
+    // a task is finished, so it is the run state that decides, not the text.
+    if (rootWorkInProgress() && contentParts.isEmpty())
     {
         Worker *target = session->worker();
         // More than one worker in the tree: the user picks who gets the clarification.
@@ -5525,6 +5545,17 @@ ChatSession *MainWindow::createSession(QString id, QString title)
     ChatSession *session = new ChatSession(this);
     if (!id.trimmed().isEmpty())
         session->setId(id);
+    else
+    {
+        // No id given: make one that no open session uses.
+        QStringList takenSessionIds;
+        foreach (ChatSession *existingSession, _sessions)
+        {
+            if (existingSession)
+                takenSessionIds.append(existingSession->id());
+        }
+        session->setId(uniqueNewId(takenSessionIds));
+    }
     session->setTitle(title.isEmpty() ? nextChatTitle() : title);
     rememberChatNumber(session->title());
     if (!_loadingProject)
@@ -7106,9 +7137,9 @@ void MainWindow::updateComposerState()
 
     // A clarification may be sent while the agent works: it waits in the queue and
     // reaches the model at the next free moment, so the running task is not cut.
-    // While the agent works the send button stays alive: the text becomes a
+    // While the work is going the send button stays alive: the text becomes a
     // clarification and reaches the model at the next request boundary.
-    const bool canClarify = worker && !worker->task().trimmed().isEmpty();
+    const bool canClarify = rootWorkInProgress();
     const bool canSend = hasOpenProject() && session && !_resetting
                          && ((!busy && !waiting) || canClarify);
     const bool active = anyWorkActive();

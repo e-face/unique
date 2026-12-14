@@ -214,6 +214,8 @@ private:
     void applyProjectToAllSessions();
     ChatSession *currentSession() const;
     ChatSession *rootSession() const;
+    /** True while the chief really works: the agent is busy or the worker is not idle. */
+    bool rootWorkInProgress() const;
     ChatSession *sessionByWidget(ConversationWidget *widget) const;
     ChatSession *sessionByAgent(QObject *agent) const;
     ChatSession *sessionByTabWidget(QWidget *widget) const;

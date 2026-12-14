@@ -1,5 +1,5 @@
 #include "mcphub.h"
-//----------------------------------------------
+#include "idgen.h"
 #include "agent.h"
 #include "agenttool.h"
 #include "applocale.h"
@@ -1192,9 +1192,9 @@ void McpHub::reconnectAll()
 
 //----------------------------------------------
 
-static QString freshId()
+static QString freshId(const QStringList &taken)
 {
-    QString id = QUuid::createUuid().toString();
+    QString id = uniqueNewId(taken);
     id.remove(QLatin1Char('{'));
     id.remove(QLatin1Char('}'));
     return id;
@@ -1203,7 +1203,12 @@ static QString freshId()
 QString McpHub::addServer(McpServerConfig config)
 {
     if (config.id.trimmed().isEmpty())
-        config.id = freshId();
+    {
+        QStringList takenServerIds;
+        foreach (const McpServerConfig &existingServer, _servers)
+            takenServerIds.append(existingServer.id);
+        config.id = freshId(takenServerIds);
+    }
     config.name = config.name.trimmed();
     _servers.append(config);
     save();
@@ -1340,7 +1345,7 @@ QString McpHub::openInstance(const QString &templateId, const QString &ownerId,
         return QString();
     }
 
-    const QString instanceId = freshId();
+    const QString instanceId = freshId(QStringList());
     McpSession *session = new McpSession(config, instanceId, ownerId, 0);
     _sessions.append(session);
     emit changed();

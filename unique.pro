@@ -35,6 +35,7 @@ HEADERS += \
     src/aboutdialog.h \
     src/licensedialog.h \
     src/debugwindow.h \
+    src/idgen.h \
     src/appsettings.h \
     src/appversion.h \
     src/balancedialog.h \
@@ -110,6 +111,7 @@ SOURCES += \
     src/aboutdialog.cpp \
     src/licensedialog.cpp \
     src/debugwindow.cpp \
+    src/idgen.cpp \
     src/applocale.cpp \
     src/appsettings.cpp \
     src/balancedialog.cpp \

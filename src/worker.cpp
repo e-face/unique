@@ -1,4 +1,5 @@
 #include "worker.h"
+#include "idgen.h"
 #include <QCoreApplication>
 //----------------------------------------------
 #include "agent.h"
@@ -68,7 +69,7 @@ Worker::Worker(QObject *parent)
     , _taskFinished(false)
     , _idleNudges(0)
 {
-    QString id = QUuid::createUuid().toString();
+    QString id = uniqueNewId();
     if (id.startsWith(QChar('{')))
         id.remove(0, 1);
     if (id.endsWith(QChar('}')))

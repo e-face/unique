@@ -549,7 +549,7 @@ private:
     static QString sanitizeProfileFileStem(QString id);
     int profileIndexById(QString id) const;
     void ensureWorkerProfileIds(WorkspaceSettings *bundle);
-    static QString newProfileId();
+    QString newProfileId();
     void applyLightDefaults();
     bool projectWorkspaceSeeded() const;
     void seedProjectFromDefaults();

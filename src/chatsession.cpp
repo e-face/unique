@@ -1,5 +1,5 @@
 #include "chatsession.h"
-//----------------------------------------------
+#include "idgen.h"
 #include "agent.h"
 #include "openaicompatibleclient.h"
 #include "worker.h"
@@ -118,7 +118,7 @@ ChatSession::~ChatSession()
 
 QString ChatSession::makeId()
 {
-    QString id = QUuid::createUuid().toString();
+    QString id = uniqueNewId();
     if (id.startsWith(QChar('{')))
         id.remove(0, 1);
     if (id.endsWith(QChar('}')))

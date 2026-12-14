@@ -1,5 +1,5 @@
 #include "appsettings.h"
-//----------------------------------------------
+#include "idgen.h"
 #include "applocale.h"
 #include "secretbox.h"
 #include "modelcapabilities.h"
@@ -2441,7 +2441,11 @@ qint64 AppSettings::requestCount() const
 
 QString AppSettings::newProfileId()
 {
-    QString id = QUuid::createUuid().toString();
+    // A member function now: the existing profiles are visible, so the id cannot repeat.
+    QStringList takenProfileIds;
+    foreach (const LlmProfile &existingProfile, _defaults.profiles)
+        takenProfileIds.append(existingProfile.id);
+    QString id = uniqueNewId(takenProfileIds);
     if (id.startsWith(QChar('{')))
         id.remove(0, 1);
     if (id.endsWith(QChar('}')))
@@ -3114,7 +3118,10 @@ void AppSettings::ensureWorkerPresetsSeeded(WorkspaceSettings *bundle)
         const int row = 1;
 
         WorkerPreset preset;
-        preset.id = QUuid::createUuid().toString().remove(QChar('{')).remove(QChar('}'));
+        QStringList takenPresetIds;
+        foreach (const WorkerPreset &existingPreset, bundle->workerPresets)
+            takenPresetIds.append(existingPreset.id);
+        preset.id = uniqueNewId(takenPresetIds).remove(QChar('{')).remove(QChar('}'));
         preset.type = types[i];
         preset.profileId = bundle->workerProfileId[row];
         if (preset.profileId.isEmpty() && !_defaults.profiles.isEmpty())
@@ -3223,7 +3230,12 @@ void AppSettings::loadWorkerPresets(QSettings *settings, WorkspaceSettings *bund
         preset.toolIdsSet = settings->value(QString::fromUtf8("toolsSet"), false).toBool();
         preset.toolIds = settings->value(QString::fromUtf8("tools")).toStringList();
         if (preset.id.isEmpty())
-            preset.id = QUuid::createUuid().toString().remove(QChar('{')).remove(QChar('}'));
+        {
+            QStringList takenPresetIds;
+            foreach (const WorkerPreset &existingPreset, bundle->workerPresets)
+                takenPresetIds.append(existingPreset.id);
+            preset.id = uniqueNewId(takenPresetIds).remove(QChar('{')).remove(QChar('}'));
+        }
         if (preset.profileId.isEmpty())
             continue;
         syncPresetTaskKind(&preset);
@@ -3277,7 +3289,12 @@ QString AppSettings::addWorkerPreset(SettingsKind kind, WorkerPreset preset, QSt
     }
     syncPresetTaskKind(&preset);
     if (preset.id.trimmed().isEmpty())
-        preset.id = QUuid::createUuid().toString().remove(QChar('{')).remove(QChar('}'));
+    {
+        QStringList takenPresetIds;
+        foreach (const WorkerPreset &existingPreset, bundle.workerPresets)
+            takenPresetIds.append(existingPreset.id);
+        preset.id = uniqueNewId(takenPresetIds).remove(QChar('{')).remove(QChar('}'));
+    }
     bundle.workerPresets.append(preset);
     ensureRootWorkerPresetId(&bundle);
     if (kind == SettingsKindDefaults && _projectOpen

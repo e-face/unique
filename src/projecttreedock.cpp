@@ -904,6 +904,11 @@ void ProjectTreeDock::startOsWatch()
     stopOsWatch();
     if (_root.isEmpty())
         return;
+    // The file level watcher: ReadDirectoryChangesW over the project root in its own
+    // low priority thread. Without it nothing calls sltOsPathChanged, so changed
+    // files never flash in the tree.
+    _osWatch = new ProjectTreeWatchThread(this, _root);
+    _osWatch->start();
     // Directory watching gets its own thread. The worker is created here on the
     // UI thread, then moved: everything it creates afterwards (the watcher and
     // its handles) belongs to the worker thread.

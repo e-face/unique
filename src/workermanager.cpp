@@ -1,4 +1,6 @@
 #include "workermanager.h"
+#include "idgen.h"
+#include <QSettings>
 //----------------------------------------------
 #include "agent.h"
 #include "chatsession.h"
@@ -54,6 +56,12 @@ WorkerManager::WorkerManager(ProjectWorkspace *workspace, QObject *parent)
     , _completeCount(0)
     , _limitsApplyTimer(0)
 {
+    // The counters live in the same ini as the program settings, so they survive a restart.
+    {
+        QSettings telemetry(AppSettings::settingsFilePath(), QSettings::IniFormat);
+        _spawnCount = telemetry.value(QString::fromUtf8("workers/spawned"), 0).toInt();
+        _completeCount = telemetry.value(QString::fromUtf8("workers/completed"), 0).toInt();
+    }
     connect(AppSettings::instance(), SIGNAL(workerLimitsChanged()),
             this, SLOT(sltLimitsChanged()));
     connect(AppSettings::instance(), SIGNAL(workerPresetsChanged()),
@@ -426,7 +434,15 @@ Worker *WorkerManager::createRoot(ChatSession *session)
 Worker *WorkerManager::createWorker(WorkerType type, QString id, ChatSession *session,
                                     Worker *parent, QString task, QString llmProfileId)
 {
+    // The id is made here, where the live workers are visible, so it cannot repeat.
+    QStringList takenWorkerIds;
+    foreach (Worker *existingWorker, _workers)
+    {
+        if (existingWorker)
+            takenWorkerIds.append(existingWorker->id());
+    }
     Worker *worker = new Worker(this);
+    worker->setId(uniqueNewId(takenWorkerIds));
     worker->setType(type);
     if (!id.trimmed().isEmpty())
         worker->setId(id);
@@ -1052,6 +1068,12 @@ Worker *WorkerManager::spawn(Worker *parent, WorkerType type, QString task, QStr
     if (checkOnly)
         child->setCheckOnly(true);
     ++_spawnCount;
+    {
+        QSettings telemetry(AppSettings::settingsFilePath(), QSettings::IniFormat);
+        telemetry.setValue(QString::fromUtf8("workers/spawned"), _spawnCount);
+        telemetry.setValue(QString::fromUtf8("workers/completed"), _completeCount);
+        telemetry.sync();
+    }
     emit treeChanged();
     return child;
 }
@@ -2684,6 +2706,10 @@ QString WorkerManager::changedFilesForChildren(Worker *parent) const
 void WorkerManager::noteTaskCompleted()
 {
     ++_completeCount;
+    QSettings telemetry(AppSettings::settingsFilePath(), QSettings::IniFormat);
+    telemetry.setValue(QString::fromUtf8("workers/spawned"), _spawnCount);
+    telemetry.setValue(QString::fromUtf8("workers/completed"), _completeCount);
+    telemetry.sync();
 }
 
 //----------------------------------------------
