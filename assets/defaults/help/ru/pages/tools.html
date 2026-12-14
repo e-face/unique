@@ -1,0 +1,23 @@
+<h1>Инструменты</h1>
+<p>Инструмент — то, что модель может вызвать по имени. Список доступных функций печатается в начале каждого разговора; там же указаны их номера в словаре <span class="code">functions_id=…</span>, а в строках пресетов и воркеров стоят только номера.</p>
+
+<h2>Базовые функции</h2>
+<table>
+<tr><th>Функция</th><th>Что делает</th></tr>
+<tr><td><span class="code">read_file</span>, <span class="code">write_file</span>, <span class="code">replace_in_file</span></td><td>Чтение и правка файлов проекта.</td></tr>
+<tr><td><span class="code">run_command</span></td><td>Запуск программы в оболочке, например сборки или теста.</td></tr>
+<tr><td><span class="code">list_directory</span>, <span class="code">search_files</span></td><td>Список каталога и поиск по файлам.</td></tr>
+<tr><td><span class="code">plan_work</span></td><td>Записать план работы — он виден в журнале и в чате.</td></tr>
+<tr><td><span class="code">delegate_task</span></td><td>Поручить часть работы дочернему исполнителю.</td></tr>
+<tr><td><span class="code">create_tool</span>, <span class="code">run_tool</span></td><td>Создать инструмент из пресета <span class="code">type=tool</span> и вызвать его.</td></tr>
+<tr><td><span class="code">ask_user</span></td><td>Задать вопрос человеку, если данных не хватает.</td></tr>
+<tr><td><span class="code">complete_task</span></td><td>Вернуть отчёт родителю или ответить пользователю.</td></tr>
+</table>
+
+<h2>Свои инструменты и MCP</h2>
+<p>Инструмент создаётся из пресета с <span class="code">type=tool</span>. У такого пресета есть свой профиль модели, свои параметры и своя модальность: картинки, речь, видео, звук.</p>
+<p>Внешние инструменты подключаются через <a href="unique://help/mcp">MCP-серверы</a> — это настраивается в <a href="unique://dialog/settings/mcp">«Настройки: MCP-серверы»</a>.</p>
+
+<h2>Права и лимиты</h2>
+<p>В разделе <a href="unique://dialog/settings/security">«Настройки: контроль действий»</a> включается ручное подтверждение опасных действий. Лимиты вызовов функций и воркеров задаются на проект и общие.</p>
+<p class="note">Если инструмент не указан в списке воркера, модель его не вызовет — сначала добавьте его в пресет.</p>

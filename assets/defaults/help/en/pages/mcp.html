@@ -1,0 +1,17 @@
+<h1>MCP</h1>
+<p>MCP (Model Context Protocol) connects external tools to Unique. A server has two kinds: a local program (<span class="code">stdio</span>) or an HTTP address (<span class="code">http</span>).</p>
+
+<h2>Adding a server</h2>
+<ol>
+<li>Open <a href="unique://dialog/settings/mcp">Settings: MCP servers</a>.</li>
+<li>Press the add button and give a name, the kind of connection, the command with arguments or the address.</li>
+<li>A server is started for every worker separately: two workers never share one instance.</li>
+</ol>
+
+<h2>Good to know</h2>
+<ul>
+<li>The tools of a server appear for a worker only when they are chosen in its preset.</li>
+<li>If a server does not answer, its tools are simply not listed; the conversation keeps working.</li>
+<li>A working directory and environment variables can be given for a server.</li>
+</ul>
+<p class="warn">Connect only servers you trust: their tools act on your behalf.</p>

@@ -24,6 +24,7 @@ class ProjectWorkspace;
 class QAction;
 class QCheckBox;
 class DebugWindow;
+class HelpWindow;
 class QCloseEvent;
 class QEvent;
 class QMenu;
@@ -138,10 +139,22 @@ private slots:
     void sltShowStatistics();
     void sltShowAbout();
     void sltShowLicense();
+    /** Open the built-in help, optionally on one page. */
+    void sltShowHelp();
+    /** unique://page/<id> from the help window. */
+    void sltHelpOpenPage(const QString &target);
+    /** unique://dialog/<id>[/<arg>] from the help window. */
+    void sltHelpOpenDialog(const QString &dialog, const QString &arg);
+    /** unique://menu/<menu>[/<item>] from the help window. */
+    void sltHelpOpenMenu(const QString &menu, const QString &item);
     void sltCheckUpdates();
     void sltShowBalance();
     void sltAppearanceApplied();
     void sltProfilesChanged();
+    /** The key combinations of the project were changed in the settings. */
+    void sltHotkeysChanged();
+    /** Show or hide the project tree panel from its key combination. */
+    void sltToggleProjectTree();
     void sltDefaultProfilesChanged();
     void sltApplyClientsFromProfiles();
     void sltRemoveWorkersForProfile(const QString &profileId);
@@ -157,6 +170,8 @@ private slots:
     void sltComposerClearAttachments();
     void sltComposerRemoveAttachment(int index);
     void sltComposerOpenAttachment(QString relativePath);
+    /** A request was taken from the history: its files replace the attached ones. */
+    void sltComposerHistoryAttachments(QStringList relativePaths);
     void sltComposerFilesDropped(const QStringList &absolutePaths);
     void sltComposerPasteHint(QString text, bool force);
     void sltStopAll();
@@ -253,6 +268,25 @@ private:
     void announceProjectLoaded();
     /** Show the non-modal debug window (hidden request #7.DEBUG.window). */
     void showDebugWindow();
+    /**
+     * @brief One table of the targets help links may point at.
+     *
+     * kind is "page" (unique://page/<id>) or "dialog" (unique://dialog/<id>[/<arg>]).
+     * An unknown id is not fatal: false comes back and the caller says so.
+     */
+    bool openHelpTarget(const QString &kind, const QString &id, const QString &arg, QString *reason);
+    /** Create the help window once and show it on a page. */
+    void showHelpPage(const QString &pageId);
+    /** Raise the main window and confirm the wanted tab is the current one. */
+    bool focusMainWindow(QWidget *expected);
+    /** unique://menu/<menu>[/<item>]: pop the menu up under its menu bar button. */
+    bool openHelpMenu(const QString &menuCode, const QString &itemCode, QString *reason);
+    /** Put the project tree dock back into the layout and make it visible. */
+    void showProjectTreeDock();
+    /** Apply the key combinations of the registry to the actions of the window. */
+    void applyHotkeys();
+    /** The actions that answer to one command of the registry. */
+    QList<QAction *> hotkeyTargets(const QString &id) const;
     /** Repaint the whole team dock subtree: a project load can leave a stale frame. */
 private slots:
     void forceTeamDockRepaint();
@@ -349,6 +383,7 @@ private:
     QAction             *_quitAction;
     QAction             *_windowChatAction;
     QAction             *_windowShellAction;
+    QAction             *_projectTreeAction;
     QAction             *_windowGraphAction;
     QAction             *_windowJournalAction;
     QAction             *_windowSettingsAction;
@@ -356,6 +391,7 @@ private:
     QAction             *_workerInterruptAction;
     QAction             *_workerReportAction;
     QAction             *_helpStatsAction;
+    QAction             *_helpGuideAction;
     QAction             *_helpUpdateAction;
     QAction             *_helpAboutAction;
     QAction             *_helpLicenseAction;
@@ -382,6 +418,7 @@ private:
     QAction             *_vcsAddAction;
     QCheckBox           *_inspectCheck;
     DebugWindow         *_debugWindow;
+    HelpWindow          *_helpWindow;
     ComposerInput       *_composerBar;
     GraphThumb          *_graphThumb;
     QPlainTextEdit      *_composer;

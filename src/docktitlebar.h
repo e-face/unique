@@ -4,6 +4,7 @@
 #include <QWidget>
 
 class QLabel;
+class QPushButton;
 
 //----------------------------------------------
 
@@ -18,13 +19,20 @@ public:
 
     void setTitle(QString title);
     void applyTheme(QString panel, QString text, QString border, QString muted);
+    /** Show a "?" button that asks for the help of this panel. */
+    void setHelpEnabled(bool enabled);
+    bool helpEnabled() const;
+
+signals:
+    void helpRequested();
 
 protected:
     virtual QSize sizeHint() const;
     virtual QSize minimumSizeHint() const;
 
 private:
-    QLabel *_label;
+    QLabel      *_label;
+    QPushButton *_help;
 };
 
 #endif // DOCKTITLEBAR_H

@@ -1,6 +1,7 @@
 #ifndef COMPOSERINPUT_H
 #define COMPOSERINPUT_H
 
+#include "requesthistory.h"
 //----------------------------------------------
 #include <QFrame>
 #include <QList>
@@ -13,11 +14,17 @@ class QCheckBox;
 class QComboBox;
 class QEvent;
 class QHBoxLayout;
+class QHideEvent;
+class QKeyEvent;
 class QLabel;
+class QListWidget;
 class QMimeData;
+class QMoveEvent;
+class QMouseEvent;
 class QPlainTextEdit;
 class QProgressBar;
 class QPushButton;
+class QResizeEvent;
 class QScrollArea;
 class QToolButton;
 class QVBoxLayout;
@@ -42,6 +49,8 @@ public:
     void setCapsHint(QString text, QString toolTip = QString());
     void setAttachments(const QStringList &relativePaths,
                         const QList<QPixmap> &thumbs);
+    /** True while the list of the sent requests is shown above the field. */
+    bool isHistoryListShown() const;
     void activateAttachment(int index);
     void setSendEnabled(bool on);
     void setStopEnabled(bool on);
@@ -68,6 +77,8 @@ signals:
     void filesDropped(const QStringList &absolutePaths);
     void pasteHint(QString text, bool force);
     void attachmentOpenRequested(QString relativePath);
+    /** A request was taken from the history: these files replace the attached ones. */
+    void historyAttachmentsChosen(QStringList relativePaths);
 
 protected:
     virtual bool eventFilter(QObject *watched, QEvent *event);
@@ -76,6 +87,13 @@ protected:
     virtual void dragLeaveEvent(QDragLeaveEvent *event);
     virtual void dropEvent(QDropEvent *event);
     virtual void paintEvent(QPaintEvent *event);
+    /** The list of the history keeps the place above the field when the frame moves or grows. */
+    virtual void resizeEvent(QResizeEvent *event);
+    virtual void moveEvent(QMoveEvent *event);
+    /** A click in the field closes the list of the history. */
+    virtual void mousePressEvent(QMouseEvent *event);
+    /** Leaving the screen closes the list of the history. */
+    virtual void hideEvent(QHideEvent *event);
 
 private slots:
     void sltRemoveChip();
@@ -89,6 +107,8 @@ private slots:
     void sltSpeechTranscript(QString text);
     void sltSpeechFailed(QString message);
     void sltSpeechListening(bool on);
+    /** Typing, pasting and undo drop the list of the history. */
+    void sltComposerContentsChanged();
 
 private:
     friend class ComposerEditor;
@@ -103,6 +123,21 @@ private:
     void applySpeechText(const QString &said);
     void updateMicAppearance();
     void refreshContextMeter();
+    //--- list of the repository actions of the "Actions" combo
+    void styleVcsActions();
+    //--- history of the sent requests (the panel above the field)
+    void ensureHistoryPanel();
+    void styleHistoryPanel();
+    void positionHistoryPanel();
+    void fillHistoryPanel();
+    bool showHistoryList();
+    void hideHistoryList();
+    bool isHistoryListVisible() const;
+    void moveHistorySelection(int delta);
+    void applyHistoryEntry(int index);
+    /** The cursor stands on the first visual line of the request. */
+    bool isCursorOnFirstLine() const;
+    bool historyKeyPressed(QKeyEvent *key);
 
     QWidget        *_attachHost;
     QHBoxLayout    *_attachLayout;
@@ -129,6 +164,17 @@ private:
     QString         _micLiveColor;
     bool            _dropHighlight;
     QStringList     _attachmentPaths;
+    //--- history of the sent requests
+    QListWidget             *_historyPanel;
+    QList<RequestHistoryItem> _historyItems;
+    int                      _historyIndex;
+    int                      _historyRowHeight;
+    QString                  _themePanel;
+    QString                  _themeInput;
+    QString                  _themeText;
+    QString                  _themeBorder;
+    QString                  _themeMuted;
+    QString                  _themeAccent;
 };
 
 #endif // COMPOSERINPUT_H

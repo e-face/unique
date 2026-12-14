@@ -1,0 +1,17 @@
+<h1>MCP</h1>
+<p>MCP（Model Context Protocol）把外部工具接入 Unique。服务器有两种：本地程序（<span class="code">stdio</span>）和 HTTP 地址（<span class="code">http</span>）。</p>
+
+<h2>添加服务器</h2>
+<ol>
+<li>打开 <a href="unique://dialog/settings/mcp">设置：MCP 服务器</a>。</li>
+<li>点击添加按钮，填写名称、连接方式、带参数的命令或地址。</li>
+<li>每个工作器单独启动一个服务器实例：两个工作器不会共用一个实例。</li>
+</ol>
+
+<h2>需要知道的</h2>
+<ul>
+<li>服务器的工具只有在工作器的预设中选中后才会出现。</li>
+<li>如果服务器没有响应，它的工具就不会列出；对话仍然继续。</li>
+<li>可以为服务器指定工作目录和环境变量。</li>
+</ul>
+<p class="warn">只接入你信任的服务器：它们的工具会以你的身份行事。</p>

@@ -1,5 +1,6 @@
 #include "settingspage.h"
 //----------------------------------------------
+#include "hotkeys.h"
 #include "applocale.h"
 #include "appsettings.h"
 #include "modelprofilepresets.h"
@@ -8,18 +9,25 @@
 #include "workermanager.h"
 #include "workertypes.h"
 //----------------------------------------------
+#include <QAction>
+#include <QApplication>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QCursor>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFont>
+#include <QFontMetrics>
 #include <QFormLayout>
 #include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QHeaderView>
+#include <QKeyEvent>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -36,6 +44,7 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTimer>
+#include <QToolTip>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -207,6 +216,9 @@ SettingsPage::SettingsPage(SettingsKind kind, QWidget *parent)
     , _mcpEditButton(0)
     , _mcpRemoveButton(0)
     , _mcpRefreshButton(0)
+    , _hotkeysBox(0)
+    , _hotkeysTree(0)
+    , _hotkeysResetAllButton(0)
 {
     setWidgetResizable(true);
     setFrameShape(QFrame::NoFrame);
@@ -254,7 +266,12 @@ SettingsPage::SettingsPage(SettingsKind kind, QWidget *parent)
     }
     root->addWidget(buildSecurityBox());
     if (_kind == SettingsKindDefaults)
+    {
         root->addWidget(buildAppearanceBox());
+        // The combinations are general program settings (config/settings.ini),
+        // so the section lives on the page of the program settings.
+        root->addWidget(buildHotkeysBox());
+    }
     root->addStretch(1);
     setWidget(host);
     reloadAll();
@@ -305,6 +322,7 @@ void SettingsPage::reloadAll()
     refreshPermissionsList();
     loadProfiles();
     loadWorkerLimits();
+    reloadHotkeys();
     if (_showForwardedCheck)
     {
         const QSignalBlocker blocker(_showForwardedCheck);
@@ -397,6 +415,40 @@ void SettingsPage::sltModelLanguageComboChanged(int index)
     if (code.isEmpty())
         return;
     AppSettings::instance()->setModelLanguage(code);
+}
+
+//----------------------------------------------
+
+bool SettingsPage::scrollToSection(const QString &section)
+{
+    // The ids are the ones the help links use: unique://dialog/settings/<id>.
+    const QString key = section.trimmed().toLower();
+    QGroupBox *box = 0;
+    if (key == QString::fromUtf8("models") || key == QString::fromUtf8("api"))
+        box = _apiBox;
+    else if (key == QString::fromUtf8("workers"))
+        box = _workersBox;
+    else if (key == QString::fromUtf8("appearance") || key == QString::fromUtf8("view"))
+        box = _appearanceBox ? _appearanceBox : _viewBox;
+    else if (key == QString::fromUtf8("language"))
+        box = _languageGroup;
+    else if (key == QString::fromUtf8("context"))
+        box = _contextBox;
+    else if (key == QString::fromUtf8("security"))
+        box = _securityBox;
+    else if (key == QString::fromUtf8("mcp"))
+        box = _mcpBox;
+    else if (key == QString::fromUtf8("project"))
+        box = _projectBox;
+    else if (key == QString::fromUtf8("hotkeys"))
+        box = _hotkeysBox;
+    if (!box)
+    {
+        // An unknown section still opens the page itself.
+        return false;
+    }
+    ensureWidgetVisible(box, 0, 24);
+    return true;
 }
 
 //----------------------------------------------
@@ -677,6 +729,9 @@ void SettingsPage::retranslateUi()
         setFormLabelText(_appearanceForm, _chatOtherColorButton,
                          tr("Chat: other messages:"));
     }
+
+    if (_hotkeysBox)
+        _hotkeysBox->setTitle(tr("Hot keys"));
 
     reloadAll();
     updateProfileCapHint();
@@ -2564,6 +2619,477 @@ QWidget *SettingsPage::buildProjectBox()
     QVBoxLayout *layout = new QVBoxLayout(box);
     layout->addWidget(_projectPathLabel);
     return box;
+}
+
+//----------------------------------------------
+
+QWidget *SettingsPage::buildHotkeysBox()
+{
+    _hotkeysBox = new QGroupBox(tr("Hot keys"), this);
+    QGroupBox *box = _hotkeysBox;
+    box->setObjectName(QString::fromUtf8("hotkeysBox"));
+
+    _hotkeysTree = new QTreeWidget(box);
+    _hotkeysTree->setObjectName(QString::fromUtf8("hotkeysTree"));
+    _hotkeysTree->setColumnCount(3);
+    _hotkeysTree->setRootIsDecorated(true);
+    // The rows of this list carry two buttons, and their height is set per row
+    // (see reloadHotkeys). One height for all rows would take the height of the
+    // first group row, which has no buttons, and cut the buttons above and below.
+    _hotkeysTree->setUniformRowHeights(false);
+    _hotkeysTree->setSelectionMode(QAbstractItemView::SingleSelection);
+    _hotkeysTree->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    _hotkeysTree->setMinimumHeight(260);
+    // The list needs no column titles, so the header is hidden. A hidden header
+    // does not resize its sections by itself, therefore the widths of the three
+    // columns are set by hand in updateHotkeyColumns().
+    _hotkeysTree->setHeaderHidden(true);
+    _hotkeysTree->header()->setStretchLastSection(false);
+    _hotkeysTree->header()->setSectionResizeMode(QHeaderView::Fixed);
+    _hotkeysTree->viewport()->installEventFilter(this);
+
+    _hotkeysResetAllButton = new QPushButton(tr("Reset all"), box);
+    _hotkeysResetAllButton->setObjectName(QString::fromUtf8("hotkeysResetAll"));
+    connect(_hotkeysResetAllButton, SIGNAL(clicked()), this, SLOT(sltHotkeyResetAll()));
+
+    QVBoxLayout *layout = new QVBoxLayout(box);
+    layout->addWidget(_hotkeysTree);
+    layout->addWidget(_hotkeysResetAllButton, 0, Qt::AlignRight);
+    return box;
+}
+
+//----------------------------------------------
+
+void SettingsPage::reloadHotkeys()
+{
+    if (!_hotkeysTree || !_hotkeysBox)
+        return;
+    _hotkeysTree->clear();
+    Hotkeys *hotkeys = Hotkeys::instance();
+    hotkeys->reload();
+    // The button under the list and the rows below follow the interface font,
+    // so neither of them may be cut at a large font.
+    const QFontMetrics treeMetrics(_hotkeysTree->font());
+    if (_hotkeysResetAllButton)
+    {
+        _hotkeysResetAllButton->setMinimumHeight(
+            qMax(_hotkeysResetAllButton->sizeHint().height(),
+                 treeMetrics.height() + 16));
+        _hotkeysResetAllButton->setMinimumWidth(
+            _hotkeysResetAllButton->sizeHint().width());
+    }
+    const QStringList groups = hotkeys->groups();
+    const QList<HotkeyAction> actions = hotkeys->actions();
+    for (int g = 0; g < groups.count(); ++g)
+    {
+        QTreeWidgetItem *groupItem = new QTreeWidgetItem(_hotkeysTree);
+        groupItem->setText(0, hotkeys->groupTitle(groups.at(g)));
+        groupItem->setFlags(Qt::ItemIsEnabled);
+        QFont bold = groupItem->font(0);
+        bold.setBold(true);
+        groupItem->setFont(0, bold);
+        for (int i = 0; i < actions.count(); ++i)
+        {
+            const HotkeyAction &action = actions.at(i);
+            if (action.group != groups.at(g))
+                continue;
+            QTreeWidgetItem *row = new QTreeWidgetItem(groupItem);
+            row->setText(0, action.label);
+            row->setData(0, Qt::UserRole, action.id);
+            row->setText(1, action.key.isEmpty() ? tr("Not assigned") : action.key);
+            if (hotkeys->isChanged(action.id))
+            {
+                row->setToolTip(1, tr("Default: %1").arg(
+                    action.defaultKey.isEmpty() ? tr("Not assigned")
+                                                : action.defaultKey));
+            }
+            QWidget *cell = new QWidget(_hotkeysTree);
+            QHBoxLayout *cellLayout = new QHBoxLayout(cell);
+            cellLayout->setContentsMargins(2, 1, 2, 1);
+            cellLayout->setSpacing(4);
+            QPushButton *change = new QPushButton(tr("Change…"), cell);
+            change->setObjectName(QString::fromUtf8("hotkeyChange"));
+            change->setProperty("hotkeyId", action.id);
+            change->setToolTip(tr("Press the combination after the button is clicked."));
+            connect(change, SIGNAL(clicked()), this, SLOT(sltHotkeyChange()));
+            QPushButton *reset = new QPushButton(tr("Reset"), cell);
+            reset->setObjectName(QString::fromUtf8("hotkeyReset"));
+            reset->setProperty("hotkeyId", action.id);
+            reset->setToolTip(tr("Back to the default combination of the program."));
+            connect(reset, SIGNAL(clicked()), this, SLOT(sltHotkeyReset()));
+            // A button is as tall as its text plus the padding and the border of
+            // the style sheet, and the size hint depends on that style sheet, so
+            // both buttons are polished before they are measured. The interface
+            // font can be as large as 24 pt, so the height comes from the font
+            // and not from a fixed number, and the layout may not squeeze the
+            // button below it.
+            change->ensurePolished();
+            reset->ensurePolished();
+            const QFontMetrics metrics(change->font());
+            const int buttonHeight = qMax(change->sizeHint().height(),
+                                          metrics.height() + 16);
+            change->setMinimumHeight(buttonHeight);
+            change->setMinimumWidth(change->sizeHint().width());
+            reset->setMinimumHeight(buttonHeight);
+            reset->setMinimumWidth(reset->sizeHint().width());
+            cellLayout->addWidget(change);
+            cellLayout->addWidget(reset);
+            _hotkeysTree->setItemWidget(row, 2, cell);
+            // A row of a tree takes its height from the size hint of its items
+            // and not from the widget inside it, so the height of the buttons is
+            // given to the row: otherwise the buttons are cut above and below.
+            const QSize cellHint = cell->sizeHint();
+            row->setSizeHint(2, QSize(cellHint.width(),
+                                      qMax(cellHint.height(), metrics.height() + 20)));
+        }
+        groupItem->setExpanded(true);
+    }
+    updateHotkeyColumns();
+    showHotkeyPrompt();
+}
+
+//----------------------------------------------
+
+void SettingsPage::updateHotkeyColumns()
+{
+    if (!_hotkeysTree || _hotkeysTree->columnCount() < 3)
+        return;
+    // The header of the list is hidden, so the widths are set here: the two
+    // columns of text and buttons take what their contents need, the column of
+    // the action names takes the rest of the viewport.
+    const QFontMetrics metrics(_hotkeysTree->font());
+    Hotkeys *hotkeys = Hotkeys::instance();
+    int comboWidth = metrics.width(tr("Not assigned"));
+    const QList<HotkeyAction> actions = hotkeys->actions();
+    for (int i = 0; i < actions.count(); ++i)
+        comboWidth = qMax(comboWidth, metrics.width(actions.at(i).key));
+    // 8 px of the item padding of the style sheet and a gap before the buttons.
+    comboWidth += metrics.width(QString::fromUtf8("  ")) + 12;
+    int buttonsWidth = 0;
+    for (int g = 0; g < _hotkeysTree->topLevelItemCount(); ++g)
+    {
+        QTreeWidgetItem *group = _hotkeysTree->topLevelItem(g);
+        for (int i = 0; i < group->childCount(); ++i)
+            buttonsWidth = qMax(buttonsWidth, group->child(i)->sizeHint(2).width());
+    }
+    if (buttonsWidth > 0)
+        buttonsWidth += 6;   // a small gap to the right edge of the list
+    // Only real changes are applied: setting the same width again could bring
+    // the scroll bar in and out and start the recount over and over.
+    if (_hotkeysTree->columnWidth(1) != comboWidth)
+        _hotkeysTree->setColumnWidth(1, comboWidth);
+    if (_hotkeysTree->columnWidth(2) != buttonsWidth)
+        _hotkeysTree->setColumnWidth(2, buttonsWidth);
+    // The tree draws its expander before the first column of a group row.
+    const int used = comboWidth + buttonsWidth + _hotkeysTree->indentation()
+                     + metrics.width(QString::fromUtf8("  "));
+    const int labelWidth = qMax(metrics.width(QString::fromUtf8("  ")) + 40,
+                                _hotkeysTree->viewport()->width() - used);
+    if (_hotkeysTree->columnWidth(0) != labelWidth)
+        _hotkeysTree->setColumnWidth(0, labelWidth);
+}
+
+//----------------------------------------------
+
+void SettingsPage::showHotkeyPrompt()
+{
+    if (!_hotkeysTree || !_hotkeysTree->isVisible())
+        return;
+    if (_hotkeyCaptureId.isEmpty())
+        return;
+    QTreeWidgetItem *target = 0;
+    for (int g = 0; g < _hotkeysTree->topLevelItemCount() && !target; ++g)
+    {
+        QTreeWidgetItem *group = _hotkeysTree->topLevelItem(g);
+        for (int i = 0; i < group->childCount(); ++i)
+        {
+            if (group->child(i)->data(0, Qt::UserRole).toString() == _hotkeyCaptureId)
+            {
+                target = group->child(i);
+                break;
+            }
+        }
+    }
+    if (!target)
+        return;
+    target->setText(1, tr("Press the combination…"));
+    target->setToolTip(1, tr("Esc cancels the input, Delete clears the combination."));
+    _hotkeysTree->setCurrentItem(target);
+    _hotkeysTree->scrollToItem(target);
+    _hotkeysTree->setFocus();
+}
+
+//----------------------------------------------
+
+void SettingsPage::startHotkeyCapture(const QString &id, bool keepChain)
+{
+    if (id.isEmpty() || !_hotkeysTree || !_hotkeysTree->isVisible())
+        return;
+    if (!keepChain)
+        _hotkeyChain.clear();
+    _hotkeyCaptureId = id;
+    // All keys of the program go to the capture while it lasts, otherwise a
+    // combination would open a menu or start an action instead of being read.
+    qApp->installEventFilter(this);
+    takeHotkeyShortcuts();
+    showHotkeyPrompt();
+}
+
+//----------------------------------------------
+
+void SettingsPage::takeHotkeyShortcuts()
+{
+    if (!_hotkeySavedShortcuts.isEmpty())
+        return;
+    QWidget *host = window();
+    if (!host)
+        return;
+    // The actions of the window lose their combinations for the time of the
+    // input: a key press then cannot start anything of the program (Ctrl+O,
+    // Ctrl+Q, F1 ...) even if an event slips past the filter above.
+    const QList<QAction *> actions = host->findChildren<QAction *>();
+    for (int i = 0; i < actions.count(); ++i)
+    {
+        QAction *action = actions.at(i);
+        if (!action || action->shortcut().isEmpty())
+            continue;
+        _hotkeySavedShortcuts.append(qMakePair(action, action->shortcut()));
+        action->setShortcut(QKeySequence());
+    }
+}
+
+//----------------------------------------------
+
+void SettingsPage::restoreHotkeyShortcuts()
+{
+    for (int i = 0; i < _hotkeySavedShortcuts.count(); ++i)
+    {
+        QAction *action = _hotkeySavedShortcuts.at(i).first;
+        if (action)
+            action->setShortcut(_hotkeySavedShortcuts.at(i).second);
+    }
+    _hotkeySavedShortcuts.clear();
+}
+
+//----------------------------------------------
+
+void SettingsPage::stopHotkeyCapture()
+{
+    const bool wasActive = !_hotkeyCaptureId.isEmpty();
+    _hotkeyCaptureId.clear();
+    _hotkeyChain.clear();
+    qApp->removeEventFilter(this);
+    restoreHotkeyShortcuts();
+    if (wasActive)
+    {
+        // The combinations that are in force now go back to the actions.
+        emit hotkeysChanged();
+        reloadHotkeys();
+    }
+}
+
+//----------------------------------------------
+
+bool SettingsPage::eventFilter(QObject *watched, QEvent *event)
+{
+    // The widths of the columns are set by hand (the header is hidden), so they
+    // are counted again when the list or its viewport changes its size.
+    if (_hotkeysTree && (watched == _hotkeysTree->viewport() || watched == _hotkeysTree)
+            && event->type() == QEvent::Resize)
+    {
+        updateHotkeyColumns();
+        return false;
+    }
+    if (_hotkeyCaptureId.isEmpty())
+        return QScrollArea::eventFilter(watched, event);
+    // A modal window of its own (the question about a busy combination) keeps
+    // its keyboard: the capture does not steal it from the dialog.
+    if (QApplication::activeModalWidget() != 0)
+        return QScrollArea::eventFilter(watched, event);
+    if (event->type() != QEvent::KeyPress && event->type() != QEvent::KeyRelease
+            && event->type() != QEvent::ShortcutOverride)
+        return QScrollArea::eventFilter(watched, event);
+    // The combination is being entered, not run: the shortcut of the program is
+    // refused and the key itself is eaten, so no action of the window (Ctrl+O,
+    // Ctrl+Q, F1 ...) starts while the input lasts.
+    if (event->type() == QEvent::ShortcutOverride)
+    {
+        event->accept();
+        return true;
+    }
+    if (event->type() == QEvent::KeyPress)
+    {
+        QKeyEvent *key = static_cast<QKeyEvent *>(event);
+        const int code = key->key();
+        const Qt::KeyboardModifiers mods = key->modifiers();
+        if (code == Qt::Key_Escape)
+        {
+            stopHotkeyCapture();
+            return true;
+        }
+        // A modifier by itself is not a combination yet.
+        if (code == Qt::Key_Shift || code == Qt::Key_Control || code == Qt::Key_Alt
+                || code == Qt::Key_AltGr || code == Qt::Key_Meta
+                || code == Qt::Key_CapsLock || code == Qt::Key_NumLock
+                || code == Qt::Key_ScrollLock)
+            return true;
+        if (code == Qt::Key_Backspace || code == Qt::Key_Delete)
+        {
+            // The action is left without keys; that also ends a chain of conflicts.
+            applyHotkeyKey(QString());
+            return true;
+        }
+        // Keys of the text fields and of the terminal are not offered.
+        const bool textKey = code == Qt::Key_Return || code == Qt::Key_Enter
+                || code == Qt::Key_Tab || code == Qt::Key_Backtab
+                || code == Qt::Key_Backspace || code == Qt::Key_Delete
+                || code == Qt::Key_Left || code == Qt::Key_Right
+                || code == Qt::Key_Up || code == Qt::Key_Down
+                || code == Qt::Key_Home || code == Qt::Key_End
+                || code == Qt::Key_PageUp || code == Qt::Key_PageDown;
+        const bool functionKey = code >= Qt::Key_F1 && code <= Qt::Key_F35;
+        const bool withModifier = (mods & (Qt::ControlModifier | Qt::AltModifier
+                                           | Qt::MetaModifier)) != 0;
+        if (textKey || (!functionKey && !withModifier))
+        {
+            QToolTip::showText(QCursor::pos(),
+                               tr("A combination needs Ctrl, Alt or a function key, and it "
+                                  "must not be one that the text fields and the terminal use."),
+                               _hotkeysTree);
+            return true;
+        }
+        const QKeySequence sequence(int(mods & ~Qt::KeypadModifier) | code);
+        const QString text = sequence.toString(QKeySequence::PortableText);
+        static const char *reserved[] = {
+            "Ctrl+C", "Ctrl+V", "Ctrl+X", "Ctrl+A", "Ctrl+Z",
+            "Ctrl+Shift+C", "Ctrl+Shift+V"
+        };
+        for (size_t i = 0; i < sizeof(reserved) / sizeof(reserved[0]); ++i)
+        {
+            if (text == QString::fromLatin1(reserved[i]))
+            {
+                QToolTip::showText(QCursor::pos(),
+                                   tr("The combination %1 is used by the text fields.")
+                                       .arg(text),
+                                   _hotkeysTree);
+                return true;
+            }
+        }
+        applyHotkeyKey(text);
+    }
+    return true;
+}
+
+//----------------------------------------------
+
+void SettingsPage::applyHotkeyKey(const QString &sequence)
+{
+    const QString current = _hotkeyCaptureId;
+    if (current.isEmpty())
+        return;
+    Hotkeys *hotkeys = Hotkeys::instance();
+    const QString holder = hotkeys->holderOf(sequence, current);
+    // The action already asked about in this chain is not asked again: the
+    // combination simply goes to the action being edited and the chain ends.
+    if (!holder.isEmpty() && !_hotkeyChain.contains(holder))
+    {
+        QMessageBox box(this);
+        box.setIcon(QMessageBox::Question);
+        box.setWindowTitle(tr("Hot keys"));
+        box.setText(tr("The combination %1 is already assigned to “%2”. Change it too?")
+                        .arg(sequence, hotkeys->labelOf(holder)));
+        box.setInformativeText(
+            tr("Yes — “%1” gets the combination and the input goes on with “%2”.")
+                .arg(hotkeys->labelOf(current), hotkeys->labelOf(holder)));
+        box.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
+        box.setDefaultButton(QMessageBox::Yes);
+        if (box.exec() != QMessageBox::Yes)
+            return;   // nothing changes and the input of this action goes on
+    }
+    _hotkeyChain.append(current);
+    if (sequence.isEmpty())
+        hotkeys->clearKey(current);
+    else
+        hotkeys->assign(current, sequence);   // the other action loses it
+    emit hotkeysChanged();
+    // A free combination, a cleared one or an action that was already in the
+    // chain ends the pass; otherwise the input moves on to the other action.
+    if (holder.isEmpty() || _hotkeyChain.contains(holder))
+    {
+        _hotkeyCaptureId.clear();
+        _hotkeyChain.clear();
+        qApp->removeEventFilter(this);
+        restoreHotkeyShortcuts();
+        // The actions get the combinations that are in force after the change.
+        emit hotkeysChanged();
+        reloadHotkeys();
+        return;
+    }
+    _hotkeyCaptureId = holder;
+    reloadHotkeys();
+}
+
+//----------------------------------------------
+
+void SettingsPage::changeEvent(QEvent *event)
+{
+    QScrollArea::changeEvent(event);
+    // The buttons of the hot key rows, the header of the list and the height of
+    // the rows are sized from the interface font (8..24 pt in the settings) and
+    // from the style sheet of the main window, so the list is built again when
+    // either of them changes.
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
+        reloadHotkeys();
+}
+
+//----------------------------------------------
+
+void SettingsPage::hideEvent(QHideEvent *event)
+{
+    // While a combination is being captured the page owns every key of the
+    // program, so the capture ends as soon as the page is left.
+    stopHotkeyCapture();
+    QScrollArea::hideEvent(event);
+}
+
+//----------------------------------------------
+
+void SettingsPage::sltHotkeyChange()
+{
+    QPushButton *button = qobject_cast<QPushButton *>(sender());
+    if (!button)
+        return;
+    const QString id = button->property("hotkeyId").toString();
+    if (id.isEmpty())
+        return;
+    startHotkeyCapture(id, false);
+}
+
+//----------------------------------------------
+
+void SettingsPage::sltHotkeyReset()
+{
+    QPushButton *button = qobject_cast<QPushButton *>(sender());
+    if (!button)
+        return;
+    const QString id = button->property("hotkeyId").toString();
+    if (id.isEmpty())
+        return;
+    // A reset ends the pass over the conflicts and drops the input.
+    stopHotkeyCapture();
+    Hotkeys::instance()->resetKey(id);
+    emit hotkeysChanged();
+    reloadHotkeys();
+}
+
+//----------------------------------------------
+
+void SettingsPage::sltHotkeyResetAll()
+{
+    stopHotkeyCapture();
+    Hotkeys::instance()->resetAll();
+    emit hotkeysChanged();
+    reloadHotkeys();
 }
 
 //----------------------------------------------

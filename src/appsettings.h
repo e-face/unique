@@ -235,6 +235,23 @@ public:
     bool hasProjectSettings() const;
     static QString projectStoreDir(QString projectRoot);
 
+    /**
+     * @brief Key combinations that differ from the program defaults.
+     *
+     * These are general program settings: they live in config/settings.ini in
+     * the group hotkeys and are in force with or without an open project. The
+     * map holds the action id (src/hotkeys.h) and the combination in portable
+     * text; an empty combination means the action has none. An action without
+     * a line here keeps the default combination of the program.
+     */
+    QMap<QString, QString> hotkeyOverrides() const;
+    /** Store one change; empty — the action has no keys at all. */
+    void setHotkeyOverride(const QString &action, const QString &sequence);
+    /** Drop the change of one action: it is back to the default. */
+    void removeHotkeyOverride(const QString &action);
+    /** Drop every change: all actions are back to the program defaults. */
+    void clearHotkeyOverrides();
+
     SettingsKind activeKind() const;
     const WorkspaceSettings &workspace(SettingsKind kind) const;
 

@@ -1,0 +1,23 @@
+<h1>工具</h1>
+<p>工具是模型可以按名称调用的能力。每次对话开头都会列出可用函数，并附上字典 <span class="code">functions_id=…</span>；预设和工作器的行里只写编号。</p>
+
+<h2>基础函数</h2>
+<table>
+<tr><th>函数</th><th>作用</th></tr>
+<tr><td><span class="code">read_file</span>、<span class="code">write_file</span>、<span class="code">replace_in_file</span></td><td>读写项目文件。</td></tr>
+<tr><td><span class="code">run_command</span></td><td>在命令行运行程序，例如构建或测试。</td></tr>
+<tr><td><span class="code">list_directory</span>、<span class="code">search_files</span></td><td>列出目录内容，在文件中搜索。</td></tr>
+<tr><td><span class="code">plan_work</span></td><td>写下工作计划，它会显示在工作日志和聊天中。</td></tr>
+<tr><td><span class="code">delegate_task</span></td><td>把部分工作交给子执行器。</td></tr>
+<tr><td><span class="code">create_tool</span>、<span class="code">run_tool</span></td><td>由 <span class="code">type=tool</span> 的预设创建工具并调用它。</td></tr>
+<tr><td><span class="code">ask_user</span></td><td>信息不足时向人提问。</td></tr>
+<tr><td><span class="code">complete_task</span></td><td>向父工作器汇报或回答用户。</td></tr>
+</table>
+
+<h2>自定义工具与 MCP</h2>
+<p>工具由 <span class="code">type=tool</span> 的预设创建。这样的预设有自己的模型配置、参数和模态：图像、语音、视频、音频。</p>
+<p>外部工具通过 <a href="unique://help/mcp">MCP 服务器</a> 接入，可在 <a href="unique://dialog/settings/mcp">设置：MCP 服务器</a> 中配置。</p>
+
+<h2>权限与限制</h2>
+<p>在 <a href="unique://dialog/settings/security">设置：操作控制</a> 中可以开启危险操作的人工确认。函数调用和工作器数量限制可按项目和全局设置。</p>
+<p class="note">如果某个函数没有写进工作器的列表，模型就不会调用它：请先把函数加入预设。</p>

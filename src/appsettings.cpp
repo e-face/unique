@@ -356,6 +356,60 @@ QString AppSettings::projectIniPath() const
 
 //----------------------------------------------
 
+QMap<QString, QString> AppSettings::hotkeyOverrides() const
+{
+    QMap<QString, QString> out;
+    const QString path = settingsFilePath();
+    if (path.isEmpty() || !QFileInfo(path).exists())
+        return out;
+    QSettings settings(path, QSettings::IniFormat);
+    settings.beginGroup(QString::fromUtf8("hotkeys"));
+    const QStringList keys = settings.childKeys();
+    for (int i = 0; i < keys.count(); ++i)
+        out.insert(keys.at(i), settings.value(keys.at(i)).toString());
+    settings.endGroup();
+    return out;
+}
+
+//----------------------------------------------
+
+void AppSettings::setHotkeyOverride(const QString &action, const QString &sequence)
+{
+    if (action.isEmpty())
+        return;
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    settings.setValue(QString::fromUtf8("hotkeys/") + action, sequence);
+    settings.sync();
+}
+
+//----------------------------------------------
+
+void AppSettings::removeHotkeyOverride(const QString &action)
+{
+    if (action.isEmpty())
+        return;
+    const QString path = settingsFilePath();
+    if (path.isEmpty() || !QFileInfo(path).exists())
+        return;
+    QSettings settings(path, QSettings::IniFormat);
+    settings.remove(QString::fromUtf8("hotkeys/") + action);
+    settings.sync();
+}
+
+//----------------------------------------------
+
+void AppSettings::clearHotkeyOverrides()
+{
+    const QString path = settingsFilePath();
+    if (path.isEmpty() || !QFileInfo(path).exists())
+        return;
+    QSettings settings(path, QSettings::IniFormat);
+    settings.remove(QString::fromUtf8("hotkeys"));
+    settings.sync();
+}
+
+//----------------------------------------------
+
 QString AppSettings::projectRoot() const
 {
     return _projectRoot;
@@ -3578,7 +3632,7 @@ WorkerPreset AppSettings::rootWorkerPreset(SettingsKind kind) const
 
 //----------------------------------------------
 
-static QString presetFunctionList(const WorkerPreset &preset)
+static QStringList presetFunctionNames(const WorkerPreset &preset)
 {
     QStringList ids;
     if (preset.toolIdsSet)
@@ -3598,11 +3652,27 @@ static QString presetFunctionList(const WorkerPreset &preset)
         // A preset without an explicit tool list keeps every built-in tool.
         ids = ToolCatalog::instance()->builtinIds();
     }
-    if (ids.isEmpty())
+    return ids;
+}
+
+/** The functions of one preset as numbers of the shared dictionary. */
+static QString presetFunctionList(const WorkerPreset &preset,
+                                  const QHash<QString, int> &numbers)
+{
+    const QStringList all = presetFunctionNames(preset);
+    if (all.isEmpty())
         return QString::fromUtf8("(none)");
-    if (ids.size() > 40)
-        return ids.mid(0, 40).join(QString::fromUtf8(",")) + QString::fromUtf8(",...");
-    return ids.join(QString::fromUtf8(","));
+    const bool capped = all.size() > 40;
+    QStringList ids = all;
+    if (capped)
+        ids = all.mid(0, 40);
+    QStringList nums;
+    foreach (const QString &name, ids)
+        nums.append(QString::number(numbers.value(name, 0)));
+    QString text = nums.join(QString::fromUtf8(","));
+    if (capped)
+        text += QString::fromUtf8(",...");
+    return text;
 }
 
 //----------------------------------------------
@@ -3655,6 +3725,27 @@ QString AppSettings::workerPresetsSummary(SettingsKind kind) const
             "MODEL FIT: cheapest/fastest adequate model for routine edits and simple checks; "
             "stronger models for architecture, hard bugs, ambiguous design, group deep-dives. "
             "Prefer a fitting preset over the default type profile."));
+    // Every function of the list gets one number; the preset lines below use the numbers.
+    QHash<QString, int> functionNumbers;
+    QStringList functionDictionary;
+    foreach (const WorkerPreset &preset, bundle.workerPresets)
+    {
+        const QStringList all = presetFunctionNames(preset);
+        QStringList ids = all;
+        if (all.size() > 40)
+            ids = all.mid(0, 40);
+        foreach (const QString &name, ids)
+        {
+            if (functionNumbers.contains(name))
+                continue;
+            functionNumbers.insert(name, functionDictionary.size() + 1);
+            functionDictionary.append(
+                QString::fromUtf8("%1:%2").arg(functionDictionary.size() + 1).arg(name));
+        }
+    }
+    if (!functionDictionary.isEmpty())
+        lines << QString::fromUtf8("functions_id=%1")
+                     .arg(functionDictionary.join(QString::fromUtf8(",")));
     bool anyMedia = false;
     foreach (const WorkerPreset &preset, bundle.workerPresets)
     {
@@ -3694,7 +3785,7 @@ QString AppSettings::workerPresetsSummary(SettingsKind kind) const
                           params.isEmpty()
                               ? QString()
                               : QString::fromUtf8(" params: %1").arg(params),
-                          presetFunctionList(preset));
+                          presetFunctionList(preset, functionNumbers));
     }
     if (anyMedia)
     {

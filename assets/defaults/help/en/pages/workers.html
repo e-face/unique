@@ -1,0 +1,22 @@
+<h1>Workers and their types</h1>
+<p>A worker is its own workplace with a model and its own context. The kind of a worker comes from its preset: a set of functions and a model profile.</p>
+<img src="images/worker_tree.png">
+<table>
+<tr><th>Type</th><th>What it is for</th></tr>
+<tr><td><span class="code">executor</span></td><td>A worker with tools: it edits files, runs commands, writes code. It may have children through <span class="code">delegate_task</span>.</td></tr>
+<tr><td><span class="code">tool</span></td><td>A tool worker. It is not called with <span class="code">delegate_task</span>: its <span class="code">preset_id</span> goes to <span class="code">create_tool</span> and <span class="code">run_tool</span>. Often it is a model of another modality: images, speech, video, audio.</td></tr>
+<tr><td><span class="code">group</span></td><td>Members of a discussion: they see each other's messages and agree on one conclusion.</td></tr>
+</table>
+
+<h2>Root, children, grandchildren</h2>
+<p>The root worker talks to you. It may hand part of the task to child workers, and they to their own children. The depth and the number of workers at once are limited by the project settings.</p>
+<p>A child reports to its parent with <span class="code">complete_task</span>; the parent reads the report and decides what to do next. Work can be cancelled at any time: a stopped worker does not hold the others.</p>
+
+<h2>What to look at</h2>
+<ul>
+<li>Selection of the role. Press <span class="kbd">?</span> on a panel to open this section.</li>
+<li>The list of presets and their functions is in <a href="unique://dialog/settings/workers">Settings: Workers</a>.</li>
+<li>The map of the team is the <a href="unique://dialog/workers">workers window</a>.</li>
+<li>Progress and errors are in the <a href="unique://page/journal">journal</a> and in the <a href="unique://dialog/debug">debug window</a>.</li>
+</ul>
+<p class="warn">Do not give one worker too broad a task: such work is better split and handed to children.</p>

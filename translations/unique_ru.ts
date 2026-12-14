@@ -430,6 +430,14 @@ Continue working or finish the task?</source>
       <source>Voice input</source>
       <translation>Голосовой ввод</translation>
     </message>
+    <message>
+      <source>Request with attachments</source>
+      <translation>Запрос с вложениями</translation>
+    </message>
+    <message>
+      <source>%1 files</source>
+      <translation>файлов: %1</translation>
+    </message>
   </context>
   <context>
     <name>ConversationWidget</name>
@@ -2145,6 +2153,10 @@ References: %1</source>
       <location filename="../src/mainwindow.cpp" line="7547" />
       <source>There is no repository in the project directory. Create a Git repository in this folder?</source>
       <translation>В каталоге проекта нет репозитория. Создать репозиторий Git в этой папке?</translation>
+    </message>
+    <message>
+      <source>Project tree</source>
+      <translation>Дерево проекта</translation>
     </message>
     <message>
       <source>Worker</source>
@@ -4085,6 +4097,62 @@ The last profile cannot be deleted.</source>
       <translation>Имя профиля</translation>
     </message>
     <message>
+      <source>Hot keys</source>
+      <translation>Горячие клавиши</translation>
+    </message>
+    <message>
+      <source>Reset all</source>
+      <translation>Сбросить все</translation>
+    </message>
+    <message>
+      <source>Not assigned</source>
+      <translation>Не назначено</translation>
+    </message>
+    <message>
+      <source>Change…</source>
+      <translation>Изменить…</translation>
+    </message>
+    <message>
+      <source>Press the combination after the button is clicked.</source>
+      <translation>Нажмите сочетание после нажатия кнопки.</translation>
+    </message>
+    <message>
+      <source>Reset</source>
+      <translation>Сбросить</translation>
+    </message>
+    <message>
+      <source>Default: %1</source>
+      <translation>По умолчанию: %1</translation>
+    </message>
+    <message>
+      <source>Press the combination…</source>
+      <translation>Нажмите сочетание…</translation>
+    </message>
+    <message>
+      <source>Esc cancels the input, Delete clears the combination.</source>
+      <translation>Esc отменяет ввод, Delete снимает сочетание.</translation>
+    </message>
+    <message>
+      <source>Back to the default combination of the program.</source>
+      <translation>Вернуть сочетание по умолчанию для программы.</translation>
+    </message>
+    <message>
+      <source>A combination needs Ctrl, Alt or a function key, and it must not be one that the text fields and the terminal use.</source>
+      <translation>В сочетании нужен Ctrl, Alt или функциональная клавиша, и оно не должно совпадать с теми, что используют поля ввода и терминал.</translation>
+    </message>
+    <message>
+      <source>The combination %1 is used by the text fields.</source>
+      <translation>Сочетание %1 используют поля ввода.</translation>
+    </message>
+    <message>
+      <source>The combination %1 is already assigned to “%2”. Change it too?</source>
+      <translation>Сочетание %1 уже назначено действию «%2». Изменить и его?</translation>
+    </message>
+    <message>
+      <source>Yes — “%1” gets the combination and the input goes on with “%2”.</source>
+      <translation>Да — сочетание получает «%1», а ввод продолжается для «%2».</translation>
+    </message>
+    <message>
       <source>Worker</source>
       <translation>Воркер</translation>
     </message>
@@ -5552,4 +5620,245 @@ Continue working or finish the task?</source>
         <translation>Задача воркера пуста.</translation>
     </message>
 </context>
+  <context>
+    <name>HelpWindow</name>
+    <message>
+        <source>Help</source>
+        <translation>Справка</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <translation>Содержание</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Поиск</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Назад</translation>
+    </message>
+    <message>
+        <source>Forward</source>
+        <translation>Вперёд</translation>
+    </message>
+    <message>
+        <source>Page not found</source>
+        <translation>Страница не найдена</translation>
+    </message>
+    <message>
+        <source>Nothing found</source>
+        <translation>Ничего не найдено</translation>
+    </message>
+    <message>
+        <source>User guide</source>
+        <translation>Руководство пользователя</translation>
+    </message>
+    <message>
+        <source>No such target: %1</source>
+        <translation>Неизвестная цель перехода: %1</translation>
+    </message>
+    <message>
+        <source>The settings section is not known: %1</source>
+        <translation>Неизвестный раздел настроек: %1</translation>
+    </message>
+    <message>
+        <source>No project is open: open a project first.</source>
+        <translation>Проект не открыт: сначала откройте проект.</translation>
+    </message>
+    <message>
+        <source>The project tree panel could not be shown: check the window layout.</source>
+        <translation>Панель дерева проекта не удалось показать: проверьте расположение панелей окна.</translation>
+    </message>
+    <message>
+        <source>The target window could not be brought to the front: %1</source>
+        <translation>Не удалось вывести нужное окно на передний план: %1</translation>
+    </message>
+    <message>
+        <source>Unknown menu: %1</source>
+        <translation>Неизвестное меню: %1</translation>
+    </message>
+    <message>
+        <source>Unknown menu item: %1</source>
+        <translation>Неизвестный пункт меню: %1</translation>
+    </message>
+    <message>
+        <source>No help pages were found.</source>
+        <translation>Страницы справки не найдены.</translation>
+    </message>
+    <message>
+        <source>The help is read from the directory next to the program. Check that these paths exist:</source>
+        <translation>Справка читается из каталога рядом с программой. Проверьте, что эти пути существуют:</translation>
+    </message>
+    <message>
+        <source>Expected directory: %1</source>
+        <translation>Ожидался каталог: %1</translation>
+    </message>
+    <message>
+        <source>Expected index file: %1</source>
+        <translation>Ожидался файл индекса: %1</translation>
+    </message>
+  </context>
+  <context>
+    <name>DockTitleBar</name>
+    <message>
+        <source>Open help for this panel</source>
+        <translation>Открыть справку по этой панели</translation>
+    </message>
+  </context>
+  <context>
+    <name>Hotkeys</name>
+    <message>
+      <source>New directory</source>
+      <translation>Новая директория</translation>
+    </message>
+    <message>
+      <source>Existing directory</source>
+      <translation>Существующая директория</translation>
+    </message>
+    <message>
+      <source>Open…</source>
+      <translation>Открыть…</translation>
+    </message>
+    <message>
+      <source>Open last project</source>
+      <translation>Открыть последний проект</translation>
+    </message>
+    <message>
+      <source>Clear all</source>
+      <translation>Очистить всё</translation>
+    </message>
+    <message>
+      <source>Balance…</source>
+      <translation>Баланс…</translation>
+    </message>
+    <message>
+      <source>Settings</source>
+      <translation>Настройки</translation>
+    </message>
+    <message>
+      <source>Exit</source>
+      <translation>Выход</translation>
+    </message>
+    <message>
+      <source>Main chat</source>
+      <translation>Главный чат</translation>
+    </message>
+    <message>
+      <source>Team</source>
+      <translation>Команда</translation>
+    </message>
+    <message>
+      <source>Journal</source>
+      <translation>Журнал</translation>
+    </message>
+    <message>
+      <source>Terminal</source>
+      <translation>Терминал</translation>
+    </message>
+    <message>
+      <source>Previous confirmation</source>
+      <translation>Предыдущее подтверждение</translation>
+    </message>
+    <message>
+      <source>Next confirmation</source>
+      <translation>Следующее подтверждение</translation>
+    </message>
+    <message>
+      <source>Project tree</source>
+      <translation>Дерево проекта</translation>
+    </message>
+    <message>
+      <source>Compress context</source>
+      <translation>Сжать контекст</translation>
+    </message>
+    <message>
+      <source>Abort</source>
+      <translation>Прервать</translation>
+    </message>
+    <message>
+      <source>Report to parent</source>
+      <translation>Отчёт родителю</translation>
+    </message>
+    <message>
+      <source>Create diagram</source>
+      <translation>Создать схему</translation>
+    </message>
+    <message>
+      <source>My diagram</source>
+      <translation>Моя схема</translation>
+    </message>
+    <message>
+      <source>Project settings…</source>
+      <translation>Настройки проекта…</translation>
+    </message>
+    <message>
+      <source>Commit…</source>
+      <translation>Зафиксировать…</translation>
+    </message>
+    <message>
+      <source>Push</source>
+      <translation>Отправить</translation>
+    </message>
+    <message>
+      <source>Pull</source>
+      <translation>Получить</translation>
+    </message>
+    <message>
+      <source>Create branch…</source>
+      <translation>Создать ветку…</translation>
+    </message>
+    <message>
+      <source>Switch branch…</source>
+      <translation>Переключить ветку…</translation>
+    </message>
+    <message>
+      <source>Add</source>
+      <translation>Добавить</translation>
+    </message>
+    <message>
+      <source>User guide</source>
+      <translation>Руководство пользователя</translation>
+    </message>
+    <message>
+      <source>Statistics</source>
+      <translation>Статистика</translation>
+    </message>
+    <message>
+      <source>Check for updates</source>
+      <translation>Проверить обновления</translation>
+    </message>
+    <message>
+      <source>License…</source>
+      <translation>Лицензия…</translation>
+    </message>
+    <message>
+      <source>About…</source>
+      <translation>О программе…</translation>
+    </message>
+    <message>
+      <source>File</source>
+      <translation>Файл</translation>
+    </message>
+    <message>
+      <source>Window</source>
+      <translation>Окно</translation>
+    </message>
+    <message>
+      <source>Worker</source>
+      <translation>Воркер</translation>
+    </message>
+    <message>
+      <source>Project</source>
+      <translation>Проект</translation>
+    </message>
+    <message>
+      <source>Version control</source>
+      <translation>Контроль версий</translation>
+    </message>
+    <message>
+      <source>Help</source>
+      <translation>Справка</translation>
+    </message>
+  </context>
 </TS>

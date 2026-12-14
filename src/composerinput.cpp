@@ -12,6 +12,7 @@
 #include "speechinput.h"
 //----------------------------------------------
 #include <QApplication>
+#include <QAbstractItemView>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
@@ -26,10 +27,15 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
+#include <QListWidget>
+#include <QListWidgetItem>
 #include <QMimeData>
 #include <QMessageBox>
 #include <QMouseEvent>
+#include <QMoveEvent>
+#include <QPalette>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPlainTextEdit>
@@ -38,7 +44,10 @@
 #include <QScrollArea>
 #include <QSizePolicy>
 #include <QStyleOption>
+#include <QTextBlock>
 #include <QTextCursor>
+#include <QTextLayout>
+#include <QTextLine>
 #include <QToolButton>
 #include <QRegExp>
 #include <QUrl>
@@ -231,6 +240,9 @@ ComposerInput::ComposerInput(QWidget *parent)
     , _micIdleColor(QString::fromUtf8("#222222"))
     , _micLiveColor(QString::fromUtf8("#ffffff"))
     , _dropHighlight(false)
+    , _historyPanel(0)
+    , _historyIndex(-1)
+    , _historyRowHeight(0)
 {
     setObjectName(QString::fromUtf8("composerInput"));
     setAcceptDrops(true);
@@ -272,6 +284,8 @@ ComposerInput::ComposerInput(QWidget *parent)
     _editor->viewport()->setAcceptDrops(false);
     _editor->installEventFilter(this);
     _editor->viewport()->installEventFilter(this);
+    connect(_editor->document(), SIGNAL(contentsChanged()),
+            this, SLOT(sltComposerContentsChanged()));
 
     _contextMeter = new QProgressBar(this);
     _contextMeter->setObjectName(QString::fromUtf8("composerContext"));
@@ -518,6 +532,7 @@ void ComposerInput::retranslateUi()
         _vcsActions->setCurrentIndex(0);
         _vcsActions->blockSignals(false);
         _vcsActions->setToolTip(tr("Repository actions"));
+        styleVcsActions();
     }
     if (_autoApproveBox)
     {
@@ -714,6 +729,14 @@ void ComposerInput::refreshContextMeter()
 void ComposerInput::applyTheme(QString panel, QString input, QString text, QString border,
                                QString muted, QString accent)
 {
+    // The list of the history is a child of the window, not of this frame, so
+    // it carries its own copy of the colors and is painted from them.
+    _themePanel = panel;
+    _themeInput = input;
+    _themeText = text;
+    _themeBorder = border;
+    _themeMuted = muted;
+    _themeAccent = accent;
     // hover is derived below
     // hover is derived from the fill color below
     // A hover built from the muted text color turns almost white on a dark
@@ -789,6 +812,8 @@ void ComposerInput::applyTheme(QString panel, QString input, QString text, QStri
     refreshContextMeter();
     // Chips use the input-field fill so the attachment strip does not stand out.
     setProperty("chipFill", input);
+    styleHistoryPanel();
+    styleVcsActions();
     update();
 }
 
@@ -859,6 +884,8 @@ void ComposerInput::rebuildChips(const QStringList &relativePaths,
     }
     _attachLayout->addStretch();
     _attachmentPaths = relativePaths;
+    // The attachments changed: the list of the history is no longer in place.
+    hideHistoryList();
     updateAttachStripVisible();
 }
 
@@ -898,6 +925,8 @@ bool ComposerInput::handlePasteMime(const QMimeData *mime)
 {
     if (!mime || !isEnabled() || (_editor && _editor->isReadOnly()))
         return false;
+    // Anything pasted into the field closes the list of the history.
+    hideHistoryList();
 
     QStringList files;
     if (mime->hasUrls())
@@ -1095,8 +1124,429 @@ bool ComposerInput::eventFilter(QObject *watched, QEvent *event)
     {
         if (handleChildDrag(event))
             return true;
+        if (event && event->type() == QEvent::KeyPress && watched == _editor
+            && historyKeyPressed(static_cast<QKeyEvent *>(event)))
+            return true;
+        if (event && event->type() == QEvent::MouseButtonPress)
+            hideHistoryList();   // a click in the field drops the list
     }
     return QFrame::eventFilter(watched, event);
+}
+
+//----------------------------------------------
+
+void ComposerInput::mousePressEvent(QMouseEvent *event)
+{
+    hideHistoryList();
+    QFrame::mousePressEvent(event);
+}
+
+//----------------------------------------------
+
+void ComposerInput::hideEvent(QHideEvent *event)
+{
+    hideHistoryList();
+    QFrame::hideEvent(event);
+}
+
+//----------------------------------------------
+
+void ComposerInput::resizeEvent(QResizeEvent *event)
+{
+    QFrame::resizeEvent(event);
+    positionHistoryPanel();
+    if (isHistoryListVisible())
+        fillHistoryPanel();
+}
+
+//----------------------------------------------
+
+void ComposerInput::moveEvent(QMoveEvent *event)
+{
+    QFrame::moveEvent(event);
+    positionHistoryPanel();
+}
+
+//----------------------------------------------
+
+void ComposerInput::sltComposerContentsChanged()
+{
+    // Typing, pasting, dropping and voice input all end here.
+    hideHistoryList();
+}
+
+//----------------------------------------------
+// History of the sent requests: a panel above the field.
+
+void ComposerInput::ensureHistoryPanel()
+{
+    if (_historyPanel)
+        return;
+    QWidget *host = parentWidget();
+    if (!host)
+        host = this;
+    _historyPanel = new QListWidget(host);
+    _historyPanel->setObjectName(QString::fromUtf8("composerHistory"));
+    _historyPanel->setFrameShape(QFrame::NoFrame);
+    _historyPanel->setSelectionMode(QAbstractItemView::SingleSelection);
+    _historyPanel->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    _historyPanel->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    _historyPanel->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    // The keyboard belongs to the field: the panel only shows and moves its row.
+    _historyPanel->setFocusPolicy(Qt::NoFocus);
+    _historyPanel->hide();
+    connect(_historyPanel, &QListWidget::itemClicked, this,
+            [this](QListWidgetItem *item) {
+                if (item)
+                    applyHistoryEntry(_historyPanel->row(item));
+            });
+    styleHistoryPanel();
+}
+
+//----------------------------------------------
+
+/**
+ * Text colour on the selection background of the history list: the theme colour
+ * that contrasts with it. A light background takes the darker of the two theme
+ * colours, a dark one the lighter — the same rule the lists of the help window
+ * use, so the highlighted request stays readable in any theme.
+ */
+static QColor composerSelectionText(const QColor &background)
+{
+    AppSettings *s = AppSettings::instance();
+    const QColor text = s->textColor();
+    const QColor window = s->windowColor();
+    return background.lightness() >= 128
+               ? (text.lightness() <= window.lightness() ? text : window)
+               : (text.lightness() >= window.lightness() ? text : window);
+}
+
+//----------------------------------------------
+
+/**
+ * The list that drops down from the "Actions" combo of the field.
+ *
+ * The list is a child of the combo and has no rules of its own: the height of
+ * its rows is measured with the font of the combo, while the rows themselves
+ * are painted with the font the list got when it was created. After the
+ * interface font was changed those two fonts differ, and the rows become
+ * shorter than the text in them — the items touch and the text is clipped.
+ * Here both fonts are made equal, a row takes the height of the font of the
+ * menu plus 6 px above and below, and the chosen row takes the accent of the
+ * theme with a contrasting text — the same colours the other lists of the
+ * program have.
+ */
+void ComposerInput::styleVcsActions()
+{
+    if (!_vcsActions)
+        return;
+    QAbstractItemView *view = _vcsActions->view();
+    if (!view)
+        return;
+    if (view->font() != _vcsActions->font())
+        view->setFont(_vcsActions->font());
+    const QFontMetrics metrics(view->font());
+    // A row of the dropped list is only as high as the font itself, and the
+    // padding of "::item" in a style sheet does not change that (checked on
+    // Qt 5.9: the row stays fontMetrics().height()). So the height of a row is
+    // given to every item as its size hint: the height of the font plus 6 px
+    // above and below the text, and a glyph with a descender never reaches the
+    // row below it.
+    const int rowHeight = metrics.height() + 12;
+    for (int i = 0; i < _vcsActions->count(); ++i)
+        _vcsActions->setItemData(i, QSize(0, rowHeight), Qt::SizeHintRole);
+    const QString hover = AppSettings::instance()->isLightTheme()
+                              ? QColor(_themeMuted).lighter(170).name()
+                              : QColor(_themeInput).lighter(155).name();
+    const QColor selBg = _themeAccent.isEmpty()
+                             ? AppSettings::instance()->accentColor()
+                             : QColor(_themeAccent);
+    const QColor selText = composerSelectionText(selBg);
+    view->setStyleSheet(QString::fromUtf8(
+        "QAbstractItemView {"
+        "  background:%1; color:%3; border:1px solid %2; border-radius:8px;"
+        "  padding:4px; outline:none; }"
+        "QAbstractItemView::item { border-radius:6px; }"
+        "QAbstractItemView::item:selected { background:%4; color:%5; }"
+        "QAbstractItemView::item:hover { background:%6; }")
+        .arg(_themePanel, _themeBorder, _themeText, selBg.name(),
+             selText.name(), hover));
+    // The palette carries the same selection colours: even a path that ignores
+    // the style sheet cannot fall back to the system highlight.
+    QPalette viewPalette = view->palette();
+    viewPalette.setColor(QPalette::Highlight, selBg);
+    viewPalette.setColor(QPalette::HighlightedText, selText);
+    viewPalette.setColor(QPalette::Inactive, QPalette::Highlight, selBg);
+    viewPalette.setColor(QPalette::Inactive, QPalette::HighlightedText, selText);
+    view->setPalette(viewPalette);
+    if (view->viewport())
+        view->viewport()->setPalette(viewPalette);
+}
+
+//----------------------------------------------
+
+void ComposerInput::styleHistoryPanel()
+{
+    if (!_historyPanel)
+        return;
+    const QString hover = AppSettings::instance()->isLightTheme()
+                              ? QColor(_themeMuted).lighter(170).name()
+                              : QColor(_themeInput).lighter(155).name();
+    // The selected row is the accent of the theme with a contrasting text: the
+    // same colours go into the style sheet and into the palette, so the row is
+    // readable in a dark and in a light theme and does not depend on the
+    // selection colours inherited from the main window.
+    const QColor selBg = _themeAccent.isEmpty()
+                             ? AppSettings::instance()->accentColor()
+                             : QColor(_themeAccent);
+    const QColor selText = composerSelectionText(selBg);
+    _historyPanel->setStyleSheet(QString::fromUtf8(
+        "QListWidget#composerHistory {"
+        "  background:%1; color:%3; border:1px solid %2; border-radius:10px;"
+        "  padding:4px; outline:none; }"
+        "QListWidget#composerHistory::item { padding:5px 8px; border-radius:6px; }"
+        // The two-part selector keeps this rule above the inherited
+        // "QListWidget::item:selected" of the main window (selectionColor).
+        "QMainWindow QListWidget#composerHistory::item:selected {"
+        "  background:%4; color:%6; }"
+        "QListWidget#composerHistory::item:hover { background:%5; }")
+        .arg(_themePanel, _themeBorder, _themeText, selBg.name(), hover,
+             selText.name()));
+    // The palette carries the same selection colours: even a path that ignores
+    // the style sheet cannot fall back to the system highlight.
+    QPalette panelPalette = _historyPanel->palette();
+    panelPalette.setColor(QPalette::Highlight, selBg);
+    panelPalette.setColor(QPalette::HighlightedText, selText);
+    panelPalette.setColor(QPalette::Inactive, QPalette::Highlight, selBg);
+    panelPalette.setColor(QPalette::Inactive, QPalette::HighlightedText, selText);
+    _historyPanel->setPalette(panelPalette);
+    if (_historyPanel->viewport())
+        _historyPanel->viewport()->setPalette(panelPalette);
+}
+
+//----------------------------------------------
+
+void ComposerInput::positionHistoryPanel()
+{
+    if (!_historyPanel || !_historyPanel->isVisible())
+        return;
+    QWidget *host = _historyPanel->parentWidget();
+    if (!host)
+        return;
+    const QPoint corner = mapTo(host, QPoint(0, 0));
+    const int margin = 12;
+    const int panelWidth = qMax(160, width() - 2 * margin);
+    const int rowHeight = qMax(16, _historyRowHeight);
+    const int wanted = _historyPanel->count() * rowHeight + 12;
+    // The list opens above the field and may not run over the top of the window.
+    const int room = qMax(rowHeight + 12, corner.y() - 8);
+    const int panelHeight = qMin(wanted, room);
+    _historyPanel->setGeometry(corner.x() + margin, corner.y() - panelHeight - 4,
+                               panelWidth, panelHeight);
+}
+
+//----------------------------------------------
+
+void ComposerInput::fillHistoryPanel()
+{
+    if (!_historyPanel)
+        return;
+    const QFontMetrics metrics(_historyPanel->font());
+    const int textWidth = qMax(80, _historyPanel->width() - 30);
+    for (int i = 0; i < _historyPanel->count() && i < _historyItems.size(); ++i)
+    {
+        QListWidgetItem *item = _historyPanel->item(i);
+        if (!item)
+            continue;
+        const RequestHistoryItem &entry = _historyItems.at(i);
+        QString shown = entry.text.simplified();
+        if (shown.isEmpty())
+            shown = tr("Request with attachments");
+        else if (!entry.attachments.isEmpty())
+            shown += QString::fromUtf8("  ·  ") + tr("%1 files").arg(entry.attachments.size());
+        item->setText(metrics.elidedText(shown, Qt::ElideRight, textWidth));
+    }
+}
+
+//----------------------------------------------
+
+bool ComposerInput::isHistoryListVisible() const
+{
+    return _historyPanel && _historyPanel->isVisible();
+}
+
+//----------------------------------------------
+
+bool ComposerInput::isHistoryListShown() const
+{
+    return isHistoryListVisible();
+}
+
+//----------------------------------------------
+
+bool ComposerInput::showHistoryList()
+{
+    if (!_editor)
+        return false;
+    _historyItems = RequestHistory::items();
+    if (_historyItems.isEmpty())
+        return false;
+    ensureHistoryPanel();
+    if (!_historyPanel)
+        return false;
+    _historyRowHeight = _historyPanel->fontMetrics().height() + 12;
+    _historyPanel->clear();
+    for (int i = 0; i < _historyItems.size(); ++i)
+    {
+        QListWidgetItem *item = new QListWidgetItem(_historyPanel);
+        item->setSizeHint(QSize(0, _historyRowHeight));
+        item->setToolTip(_historyItems.at(i).text);
+    }
+    // The newest request is the last row and is selected at once.
+    _historyIndex = _historyItems.size() - 1;
+    _historyPanel->show();
+    positionHistoryPanel();
+    fillHistoryPanel();
+    _historyPanel->raise();
+    _historyPanel->setCurrentRow(_historyIndex);
+    return true;
+}
+
+//----------------------------------------------
+
+void ComposerInput::hideHistoryList()
+{
+    if (_historyPanel)
+        _historyPanel->hide();
+    _historyIndex = -1;
+}
+
+//----------------------------------------------
+
+void ComposerInput::moveHistorySelection(int delta)
+{
+    if (!_historyPanel)
+        return;
+    const int count = _historyItems.size();
+    if (count <= 0)
+        return;
+    const int next = qBound(0, _historyIndex + delta, count - 1);
+    if (next == _historyIndex)
+        return;
+    _historyIndex = next;
+    _historyPanel->setCurrentRow(_historyIndex);
+    if (QListWidgetItem *item = _historyPanel->item(_historyIndex))
+        _historyPanel->scrollToItem(item);
+}
+
+//----------------------------------------------
+
+void ComposerInput::applyHistoryEntry(int index)
+{
+    if (!_editor || index < 0 || index >= _historyItems.size())
+        return;
+    const RequestHistoryItem entry = _historyItems.at(index);
+    hideHistoryList();
+    _editor->setPlainText(entry.text);
+    QTextCursor cursor = _editor->textCursor();
+    cursor.movePosition(QTextCursor::End);
+    _editor->setTextCursor(cursor);
+    _editor->setFocus();
+    // The files of the request replace the attached ones; the window owns them.
+    emit historyAttachmentsChosen(entry.attachments);
+}
+
+//----------------------------------------------
+
+bool ComposerInput::isCursorOnFirstLine() const
+{
+    if (!_editor)
+        return false;
+    const QTextCursor cursor = _editor->textCursor();
+    // A selection is work with the text: the editor moves its own cursor then.
+    if (cursor.hasSelection())
+        return false;
+    const QTextBlock block = cursor.block();
+    // Any block but the first one is another line of the request.
+    if (!block.isValid() || block.blockNumber() != 0)
+        return false;
+    // A long first line is wrapped into several visual lines. The editor lays
+    // the block out into lines, so the line of the cursor inside the block says
+    // whether it stands on the first visual line or on a wrapped part below it.
+    const QTextLayout *layout = block.layout();
+    if (!layout)
+        return true;
+    const QTextLine line = layout->lineForTextPosition(cursor.positionInBlock());
+    return !line.isValid() || line.lineNumber() == 0;
+}
+
+//----------------------------------------------
+
+bool ComposerInput::historyKeyPressed(QKeyEvent *key)
+{
+    if (!key || !_editor)
+        return false;
+    const int code = key->key();
+    const bool modifierKey = (code == Qt::Key_Shift || code == Qt::Key_Control
+                              || code == Qt::Key_Alt || code == Qt::Key_AltGr
+                              || code == Qt::Key_Meta || code == Qt::Key_CapsLock
+                              || code == Qt::Key_NumLock || code == Qt::Key_ScrollLock);
+    // A combination with a modifier (Shift+Up, Ctrl+Up, Alt+Up ...) belongs to
+    // the editor: it neither opens the list nor moves its row.
+    const Qt::KeyboardModifiers mods =
+            key->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier
+                                | Qt::AltModifier | Qt::MetaModifier);
+    if (!isHistoryListVisible())
+    {
+        if (code != Qt::Key_Up || mods != 0 || _editor->isReadOnly()
+            || !_editor->isEnabled())
+            return false;
+        // Only the first line of the request opens the history; everywhere else
+        // the key moves the cursor of the editor as usual.
+        if (!isCursorOnFirstLine())
+            return false;
+        return showHistoryList();
+    }
+    // A modifier alone changes nothing in the field, the list stays.
+    if (modifierKey)
+        return false;
+    if (mods != 0)
+    {
+        // The user goes back to working with the text: the list goes away and
+        // the key does what it always does in the editor.
+        hideHistoryList();
+        return false;
+    }
+    if (code == Qt::Key_Up)
+    {
+        moveHistorySelection(-1);
+        return true;
+    }
+    if (code == Qt::Key_Down)
+    {
+        // Down below the oldest shown row closes the list.
+        if (_historyIndex >= _historyItems.size() - 1)
+        {
+            hideHistoryList();
+            return true;
+        }
+        moveHistorySelection(1);
+        return true;
+    }
+    if (code == Qt::Key_Return || code == Qt::Key_Enter)
+    {
+        applyHistoryEntry(_historyIndex);
+        return true;
+    }
+    if (code == Qt::Key_Escape)
+    {
+        hideHistoryList();
+        return true;
+    }
+    // Any other key means work with the field: the list goes away and the key
+    // is handled by the editor as usual.
+    hideHistoryList();
+    return false;
 }
 
 //----------------------------------------------

@@ -1,0 +1,23 @@
+<h1>Tools</h1>
+<p>A tool is something the model can call by name. The list of available functions is printed at the start of every conversation together with the <span class="code">functions_id=…</span> dictionary; the preset and worker lines then carry numbers only.</p>
+
+<h2>Base functions</h2>
+<table>
+<tr><th>Function</th><th>What it does</th></tr>
+<tr><td><span class="code">read_file</span>, <span class="code">write_file</span>, <span class="code">replace_in_file</span></td><td>Read and edit project files.</td></tr>
+<tr><td><span class="code">run_command</span></td><td>Run a program in the shell, for example a build or a test.</td></tr>
+<tr><td><span class="code">list_directory</span>, <span class="code">search_files</span></td><td>List a directory and search inside files.</td></tr>
+<tr><td><span class="code">plan_work</span></td><td>Write the plan of the work; it is shown in the journal and in the chat.</td></tr>
+<tr><td><span class="code">delegate_task</span></td><td>Hand part of the work to a child executor.</td></tr>
+<tr><td><span class="code">create_tool</span>, <span class="code">run_tool</span></td><td>Create a tool from a <span class="code">type=tool</span> preset and call it.</td></tr>
+<tr><td><span class="code">ask_user</span></td><td>Ask the person a question when a detail is missing.</td></tr>
+<tr><td><span class="code">complete_task</span></td><td>Report to the parent or answer the user.</td></tr>
+</table>
+
+<h2>Own tools and MCP</h2>
+<p>A tool is created from a preset with <span class="code">type=tool</span>. Such a preset has its own model profile, its own parameters and its own modality: images, speech, video, audio.</p>
+<p>External tools are connected through <a href="unique://help/mcp">MCP servers</a>, configured in <a href="unique://dialog/settings/mcp">Settings: MCP servers</a>.</p>
+
+<h2>Control and limits</h2>
+<p><a href="unique://dialog/settings/security">Settings: Action control</a> turns on manual confirmation of dangerous actions. Limits of function calls and workers are set per project and globally.</p>
+<p class="note">A function not listed for a worker is never called by the model: add it to the preset first.</p>

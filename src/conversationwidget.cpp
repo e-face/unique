@@ -852,6 +852,10 @@ ConversationWidget::ConversationWidget(QWidget *parent)
     _liveActionLine = new QLabel(_messagesHost);
     _liveActionLine->setObjectName(QString::fromUtf8("chatLiveAction"));
     _liveActionLine->setWordWrap(false);
+    // The line changes on every tool call and every tick. With the default policy
+    // its sizeHint (the whole text width) would widen the scroll host and, with it,
+    // every bubble of the feed: it must not take part in the host width at all.
+    _liveActionLine->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     _liveActionLine->setTextInteractionFlags(Qt::NoTextInteraction);
     _liveActionLine->setFixedHeight(kLiveActionHeight);
     _liveActionLine->setMinimumHeight(kLiveActionHeight);
@@ -2067,6 +2071,48 @@ void ConversationWidget::refreshActivity()
 
 //----------------------------------------------
 
+/**
+ * @brief A bubble is never wider than the feed viewport it lives in.
+ *
+ * The feed is a scroll area with widgetResizable: one child with a wide sizeHint
+ * widens the whole host, and every bubble together with it. The limit is taken
+ * from the viewport each time, so the width follows the widget and cannot jump
+ * when the live action line or a single message changes.
+ */
+void ConversationWidget::applyBubbleWidthLimit()
+{
+    if (!_scroll || !_scroll->viewport() || !_messagesLayout)
+        return;
+    // The layout keeps 12 px on each side; the vertical scrollbar is outside the
+    // viewport, so the viewport width is already the free width.
+    const int avail = _scroll->viewport()->width() - 24;
+    if (avail < 120)
+        return;
+    for (int i = 0; i < _messagesLayout->count(); ++i)
+    {
+        QLayoutItem *item = _messagesLayout->itemAt(i);
+        QWidget *widget = item ? item->widget() : 0;
+        if (!widget)
+            continue;
+        if (qobject_cast<ChatMessageFrame *>(widget))
+            widget->setMaximumWidth(avail);
+    }
+    if (_liveActionRow)
+        _liveActionRow->setMaximumWidth(avail);
+}
+
+//----------------------------------------------
+
+void ConversationWidget::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    applyBubbleWidthLimit();
+    if (!_shownActivity.isEmpty() && _liveActionLine && _activityTimer)
+        sltActivityTick();
+}
+
+//----------------------------------------------
+
 void ConversationWidget::sltActivityTick()
 {
     if (!_liveActionLine || _shownActivity.isEmpty())
@@ -2077,7 +2123,13 @@ void ConversationWidget::sltActivityTick()
         elapsed = tr("%1 min %2 s").arg(seconds / 60).arg(seconds % 60, 2, 10, QChar('0'));
     else
         elapsed = tr("%1 s").arg(seconds);
-    _liveActionLine->setText(QString::fromUtf8("%1 \xC2\xB7 %2").arg(_shownActivity, elapsed));
+    const QString full = QString::fromUtf8("%1 \xC2\xB7 %2").arg(_shownActivity, elapsed);
+    // The line is one fixed-height row: a long action is cut, never widened.
+    const int room = _liveActionLine->width() - 8;
+    _liveActionLine->setText(room > 60
+                                 ? _liveActionLine->fontMetrics().elidedText(
+                                       full, Qt::ElideRight, room)
+                                 : full);
     applyChatLiveActionStyle();
 }
 
@@ -2701,6 +2753,7 @@ QWidget *ConversationWidget::addBubble(QString title, QString html, QString prev
                                                    authorKey);
     connect(frame, SIGNAL(linkActivated(QUrl)), this, SIGNAL(messageLinkActivated(QUrl)));
     _messagesLayout->addWidget(frame, 0, Qt::AlignTop);
+    applyBubbleWidthLimit();
     ensureLiveActionAtEnd();
     trimOldBubbles();
     if (!_restoring && _pinBottom)

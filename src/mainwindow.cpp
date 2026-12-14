@@ -9,6 +9,8 @@
 #include "aboutdialog.h"
 #include "licensedialog.h"
 #include "debugwindow.h"
+#include "helpwindow.h"
+#include "hotkeys.h"
 #include "idgen.h"
 #include "balancedialog.h"
 #include "chatsession.h"
@@ -24,6 +26,7 @@
 #include "openaicompatibleclient.h"
 #include "projecttreedock.h"
 #include "projectworkspace.h"
+#include "requesthistory.h"
 #include "settingspage.h"
 #include "terminalwindow.h"
 #include "shellwindow.h"
@@ -38,6 +41,8 @@
 //----------------------------------------------
 #include <QAction>
 #include <QApplication>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QCheckBox>
 #include <QColor>
 #include <QCloseEvent>
@@ -669,12 +674,15 @@ MainWindow::MainWindow(QWidget *parent)
     , _balanceAction(0)
     , _quitAction(0)
     , _windowChatAction(0)
+    , _windowShellAction(0)
+    , _projectTreeAction(0)
     , _windowGraphAction(0)
     , _windowJournalAction(0)
     , _windowSettingsAction(0)
     , _workerCompactAction(0)
     , _workerInterruptAction(0)
     , _helpStatsAction(0)
+    , _helpGuideAction(0)
     , _helpUpdateAction(0)
     , _helpAboutAction(0)
     , _helpLicenseAction(0)
@@ -701,6 +709,7 @@ MainWindow::MainWindow(QWidget *parent)
     , _vcsAddAction(0)
     , _inspectCheck(0)
     , _debugWindow(0)
+    , _helpWindow(0)
     , _composerBar(0)
     , _graphThumb(0)
     , _thumbRefreshPending(false)
@@ -761,6 +770,7 @@ MainWindow::MainWindow(QWidget *parent)
     setupUi();
     setupCaption();
     setupMenus();
+    applyHotkeys();
     connect(AppLocale::instance(), SIGNAL(languageChanged(QString)),
             this, SLOT(sltLocaleChanged(QString)));
     connect(AppSettings::instance(), SIGNAL(modelLanguageChanged(QString)),
@@ -879,6 +889,10 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         QKeyEvent *keyEvent = static_cast<QKeyEvent *>(event);
         if (keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter)
         {
+            // The shown list of the sent requests takes the Enter itself: it
+            // substitutes the highlighted request instead of sending.
+            if (_composerBar && _composerBar->isHistoryListShown())
+                return QMainWindow::eventFilter(watched, event);
             if (!(keyEvent->modifiers() & Qt::ShiftModifier)
                 && _composerBar && _composerBar->isSendEnabled())
             {
@@ -3138,6 +3152,419 @@ void MainWindow::sltShowAbout()
 
 //----------------------------------------------
 
+void MainWindow::sltShowHelp()
+{
+    showHelpPage(QString());
+}
+
+//----------------------------------------------
+
+void MainWindow::showHelpPage(const QString &pageId)
+{
+    if (!_helpWindow)
+    {
+        _helpWindow = new HelpWindow(this);
+        connect(_helpWindow, SIGNAL(requestOpenPage(QString)),
+                this, SLOT(sltHelpOpenPage(QString)));
+        connect(_helpWindow, SIGNAL(requestOpenDialog(QString,QString)),
+                this, SLOT(sltHelpOpenDialog(QString,QString)));
+        connect(_helpWindow, SIGNAL(requestOpenMenu(QString,QString)),
+                this, SLOT(sltHelpOpenMenu(QString,QString)));
+    }
+    _helpWindow->applyTheme();
+    _helpWindow->showHelp(pageId);
+}
+
+//----------------------------------------------
+
+bool MainWindow::openHelpTarget(const QString &kind, const QString &target,
+                                const QString &arg, QString *reason)
+{
+    // Three kinds of links: a page switch (unique://page/<id>), a dialog link
+    // (unique://dialog/<id>[/<arg>]) and a menu (unique://menu/<menu>[/<item>]).
+    if (kind == QString::fromUtf8("menu"))
+        return openHelpMenu(target, arg, reason);
+    const QString what = target.trimmed().toLower();
+    const QString section = arg.trimmed().toLower();
+
+    if (what == QString::fromUtf8("journal"))
+    {
+        sltShowJournal();
+        return focusMainWindow(_journal);
+    }
+    if (what == QString::fromUtf8("project-tree"))
+    {
+        // The project tree is a dock of the main window and has no slot of its
+        // own: it is part of the layout and takes its content from the open
+        // project. So it can be shown only while a project is open.
+        if (!_projectDock)
+            return false;
+        if (!hasOpenProject())
+        {
+            if (reason)
+                *reason = QCoreApplication::translate(
+                              "HelpWindow", "No project is open: open a project first.");
+            return false;
+        }
+        showProjectTreeDock();
+        focusMainWindow(0);
+        const bool shown = _projectDock->isVisible()
+                           && (_projectDock->isFloating() || _projectDock->width() >= 80);
+        if (!shown && reason)
+            *reason = QCoreApplication::translate(
+                          "HelpWindow",
+                          "The project tree panel could not be shown: check the window layout.");
+        return shown;
+    }
+    if (what == QString::fromUtf8("workers") || what == QString::fromUtf8("team"))
+    {
+        sltShowGraph();
+        return focusMainWindow(_graph);
+    }
+    if (what == QString::fromUtf8("debug"))
+    {
+        // The debug window is a window of its own: raising the main window now
+        // would put it behind, so only the dialog's own visibility counts.
+        showDebugWindow();
+        return _debugWindow && _debugWindow->isVisible();
+    }
+    if (what == QString::fromUtf8("chat"))
+    {
+        if (!hasOpenProject())
+        {
+            if (reason)
+                *reason = QCoreApplication::translate(
+                              "HelpWindow", "No project is open: open a project first.");
+            return false;
+        }
+        sltShowChat();
+        QWidget *page = _tabs ? _tabs->currentWidget() : 0;
+        // A chat page is a session widget, not one of the fixed pages.
+        const bool chatShown = page && page != _graph && page != _settingsPage
+                               && page != _projectSettingsPage && page != _journal;
+        return chatShown && focusMainWindow(page);
+    }
+    if (what == QString::fromUtf8("settings"))
+    {
+        if (!_settingsPage)
+            return false;
+        // The project section lives on the project settings page; every other
+        // section is on the defaults page.
+        SettingsPage *page = _settingsPage;
+        if (section == QString::fromUtf8("project"))
+        {
+            if (!_projectSettingsPage || !hasOpenProject())
+            {
+                if (reason)
+                    *reason = QCoreApplication::translate(
+                                  "HelpWindow",
+                                  "No project is open: open a project first.");
+                return false;
+            }
+            _projectSettingsPage->setProjectPath(_workspace->root());
+            _projectSettingsPage->reloadAll();
+            page = _projectSettingsPage;
+        }
+        ensureTabVisible(page, page == _projectSettingsPage ? tr("Project settings")
+                                                            : tr("Settings"));
+        const bool shown = focusMainWindow(page);
+        if (!section.isEmpty() && !page->scrollToSection(section) && reason)
+        {
+            // The settings page is open, only the named section is unknown.
+            *reason = QCoreApplication::translate(
+                          "HelpWindow", "The settings section is not known: %1")
+                          .arg(arg);
+        }
+        return shown;
+    }
+    if (what == QString::fromUtf8("project-settings"))
+    {
+        if (!hasOpenProject())
+        {
+            if (reason)
+                *reason = QCoreApplication::translate(
+                              "HelpWindow", "No project is open: open a project first.");
+            return false;
+        }
+        sltShowProjectSettings();
+        return focusMainWindow(_projectSettingsPage);
+    }
+    if (what == QString::fromUtf8("balance"))
+    {
+        // A modal dialog brings itself to the front, so the main window stays
+        // where it is.
+        sltShowBalance();
+        return true;
+    }
+    if (reason)
+        *reason = QCoreApplication::translate("HelpWindow", "No such target: %1").arg(target);
+    return false;
+}
+
+//----------------------------------------------
+
+bool MainWindow::openHelpMenu(const QString &menuCode, const QString &itemCode,
+                              QString *reason)
+{
+    const QString code = menuCode.trimmed().toLower();
+    const QString item = itemCode.trimmed().toLower();
+    QMenu *menu = 0;
+    if (code == QString::fromUtf8("file"))
+        menu = _fileMenu;
+    else if (code == QString::fromUtf8("window"))
+        menu = _windowMenu;
+    else if (code == QString::fromUtf8("worker"))
+        menu = _workerMenu;
+    else if (code == QString::fromUtf8("project"))
+        menu = _projectMenu;
+    else if (code == QString::fromUtf8("vcs"))
+        menu = _vcsMenu;
+    else if (code == QString::fromUtf8("help"))
+        menu = _helpMenu;
+    if (!menu || !_menuBar)
+    {
+        if (reason)
+            *reason = QCoreApplication::translate("HelpWindow", "Unknown menu: %1")
+                          .arg(menuCode);
+        return false;
+    }
+
+    // The code may name an entry of the menu or a submenu of it (file/new,
+    // file/recent). The entry is only highlighted, never triggered.
+    QAction *entry = 0;
+    if (!item.isEmpty())
+    {
+        if (code == QString::fromUtf8("file"))
+        {
+            if (item == QString::fromUtf8("new"))
+                entry = _newProjectMenu ? _newProjectMenu->menuAction() : 0;
+            else if (item == QString::fromUtf8("recent"))
+                entry = _recentMenu ? _recentMenu->menuAction() : 0;
+            else if (item == QString::fromUtf8("open"))
+                entry = _openProjectAction;
+            else if (item == QString::fromUtf8("last"))
+                entry = _openLastAction;
+            else if (item == QString::fromUtf8("clear"))
+                entry = _fileClearAction;
+            else if (item == QString::fromUtf8("balance"))
+                entry = _balanceAction;
+            else if (item == QString::fromUtf8("settings"))
+                entry = _windowSettingsAction;
+            else if (item == QString::fromUtf8("exit"))
+                entry = _quitAction;
+        }
+        else if (code == QString::fromUtf8("window"))
+        {
+            if (item == QString::fromUtf8("chat"))
+                entry = _windowChatAction;
+            else if (item == QString::fromUtf8("team"))
+                entry = _windowGraphAction;
+            else if (item == QString::fromUtf8("journal"))
+                entry = _windowJournalAction;
+            else if (item == QString::fromUtf8("shell"))
+                entry = _windowShellAction;
+        }
+        else if (code == QString::fromUtf8("worker"))
+        {
+            if (item == QString::fromUtf8("compact"))
+                entry = _workerCompactAction;
+            else if (item == QString::fromUtf8("abort"))
+                entry = _workerInterruptAction;
+            else if (item == QString::fromUtf8("report"))
+                entry = _workerReportAction;
+        }
+        else if (code == QString::fromUtf8("project"))
+        {
+            if (item == QString::fromUtf8("schema"))
+                entry = _projectSchemaAction;
+            else if (item == QString::fromUtf8("my-schema"))
+                entry = _projectMySchemaAction;
+            else if (item == QString::fromUtf8("settings"))
+                entry = _projectSettingsAction;
+        }
+        else if (code == QString::fromUtf8("vcs"))
+        {
+            if (item == QString::fromUtf8("commit"))
+                entry = _vcsCommitAction;
+            else if (item == QString::fromUtf8("push"))
+                entry = _vcsPushAction;
+            else if (item == QString::fromUtf8("pull"))
+                entry = _vcsPullAction;
+            else if (item == QString::fromUtf8("branch"))
+                entry = _vcsNewBranchAction;
+            else if (item == QString::fromUtf8("switch"))
+                entry = _vcsSwitchBranchAction;
+            else if (item == QString::fromUtf8("add"))
+                entry = _vcsAddAction;
+        }
+        else if (code == QString::fromUtf8("help"))
+        {
+            if (item == QString::fromUtf8("guide"))
+                entry = _helpGuideAction;
+            else if (item == QString::fromUtf8("stats"))
+                entry = _helpStatsAction;
+            else if (item == QString::fromUtf8("update"))
+                entry = _helpUpdateAction;
+            else if (item == QString::fromUtf8("license"))
+                entry = _helpLicenseAction;
+            else if (item == QString::fromUtf8("about"))
+                entry = _helpAboutAction;
+        }
+        if (!entry)
+        {
+            if (reason)
+                *reason = QCoreApplication::translate("HelpWindow", "Unknown menu item: %1")
+                              .arg(itemCode);
+            return false;
+        }
+    }
+
+    // The window comes forward first, then the menu pops up under its own button
+    // of the menu bar: the geometry of the action gives the global position.
+    focusMainWindow(0);
+    const QRect geo = _menuBar->actionGeometry(menu->menuAction());
+    menu->popup(_menuBar->mapToGlobal(QPoint(geo.left(), geo.bottom() + 1)));
+    if (!entry)
+        return true;
+
+    if (entry->menu())
+    {
+        // A submenu opens next to its entry of the parent menu, once the parent
+        // menu has been laid out.
+        QMenu *parent = menu;
+        QAction *sub = entry;
+        QTimer::singleShot(0, this, [parent, sub]() {
+            if (!parent->isVisible() || !sub->menu())
+                return;
+            const QRect r = parent->actionGeometry(sub);
+            sub->menu()->popup(parent->mapToGlobal(QPoint(r.right() - 8, r.top())));
+        });
+    }
+    else
+        menu->setActiveAction(entry);
+    return true;
+}
+
+//----------------------------------------------
+
+bool MainWindow::focusMainWindow(QWidget *expected)
+{
+    // A page switch is only real when the tab is in front and the main window
+    // is not behind the help window or minimized: the help window is a window
+    // of its own, so the reader sees the change only after the raise.
+    if (expected && _tabs)
+    {
+        if (_tabs->indexOf(expected) < 0 || _tabs->currentWidget() != expected)
+            return false;
+    }
+    if (isMinimized())
+        showNormal();
+    if (!isVisible())
+        show();
+    raise();
+    activateWindow();
+    return true;
+}
+
+//----------------------------------------------
+
+void MainWindow::showProjectTreeDock()
+{
+    if (!_projectDock)
+        return;
+    // A floating dock can end up outside every screen after the layout was
+    // restored: bring it back into the left area of the main window.
+    if (_projectDock->isFloating())
+    {
+        const QRect frame = _projectDock->frameGeometry();
+        bool onScreen = false;
+        const QList<QScreen *> screens = QGuiApplication::screens();
+        foreach (QScreen *screen, screens)
+        {
+            if (screen && screen->availableGeometry().intersects(frame))
+            {
+                onScreen = true;
+                break;
+            }
+        }
+        if (!onScreen)
+        {
+            _projectDock->setFloating(false);
+            addDockWidget(Qt::LeftDockWidgetArea, _projectDock);
+            if (_graphThumbDock && _graphThumbDock->isVisible())
+                splitDockWidget(_projectDock, _graphThumbDock, Qt::Vertical);
+        }
+    }
+    _projectDock->show();
+    _projectDock->raise();
+    // As after opening a project: the tree must be bound to the open project.
+    if (hasOpenProject())
+        _projectDock->setProjectRoot(_workspace->root());
+    // A closed dock is restored with almost no width: give it the same default
+    // width the layout uses.
+    if (!_projectDock->isFloating() && _projectDock->width() < 80)
+    {
+        QList<QDockWidget *> docks;
+        docks << _projectDock;
+        QList<int> sizes;
+        sizes << 260;
+        resizeDocks(docks, sizes, Qt::Horizontal);
+    }
+}
+
+//----------------------------------------------
+
+void MainWindow::sltHelpOpenPage(const QString &target)
+{
+    QString reason;
+    if (openHelpTarget(QString::fromUtf8("page"), target, QString(), &reason))
+    {
+        if (_helpWindow)
+            _helpWindow->hide();
+        return;
+    }
+    // An unknown or unreachable target must not break anything: the help page
+    // stays open and the reader gets a plain message.
+    if (reason.isEmpty())
+        reason = QCoreApplication::translate(
+                     "HelpWindow", "The target window could not be brought to the front: %1")
+                     .arg(target);
+    QMessageBox::information(this, QCoreApplication::translate("HelpWindow", "Help"),
+                             reason);
+}
+
+//----------------------------------------------
+
+void MainWindow::sltHelpOpenDialog(const QString &dialog, const QString &arg)
+{
+    QString reason;
+    if (openHelpTarget(QString::fromUtf8("dialog"), dialog, arg, &reason))
+    {
+        if (!reason.isEmpty())
+            QMessageBox::information(this, QCoreApplication::translate("HelpWindow", "Help"),
+                                     reason);
+        return;
+    }
+    QMessageBox::information(this, QCoreApplication::translate("HelpWindow", "Help"),
+                             reason);
+}
+
+//----------------------------------------------
+
+void MainWindow::sltHelpOpenMenu(const QString &menu, const QString &item)
+{
+    QString reason;
+    // The help window stays open: the menu pops up over it.
+    if (openHelpTarget(QString::fromUtf8("menu"), menu, item, &reason))
+        return;
+    if (reason.isEmpty())
+        reason = QCoreApplication::translate("HelpWindow", "Unknown menu: %1").arg(menu);
+    QMessageBox::information(this, QCoreApplication::translate("HelpWindow", "Help"),
+                             reason);
+}
+
+//----------------------------------------------
+
 void MainWindow::sltCheckUpdates()
 {
     if (_updateChecker)
@@ -3292,6 +3719,8 @@ void MainWindow::sltAppearanceApplied()
         _graph->applyTheme();
     if (_journal)
         _journal->applyTheme();
+    if (_helpWindow)
+        _helpWindow->applyTheme();
     if (_debugWindow)
         _debugWindow->applyTheme();
     _graphDirty = true;
@@ -3373,6 +3802,10 @@ void MainWindow::sltComposerSend()
     if (!_composer || !_composerBar || !_composerBar->isSendEnabled())
         return;
     _composerBar->commitSpeech();
+    // The history keeps the request as the user made it: the text of the field
+    // and the files attached to it, before anything of it is taken apart.
+    const QString historyText = _composer->toPlainText().trimmed();
+    const QStringList historyAttachments = _composerAttachments;
     QString text = _composer->toPlainText();
     const LlmProfile profile = profileForComposerTarget();
     const ModelCapabilities caps =
@@ -3400,6 +3833,9 @@ void MainWindow::sltComposerSend()
         if (onlySchema)
             return;
     }
+
+    // The request goes out: it becomes the newest entry of the project history.
+    RequestHistory::add(historyText, historyAttachments);
 
     if (workerTaskKindIsMediaExecutor(profile.modality))
     {
@@ -3801,6 +4237,30 @@ void MainWindow::sltComposerRemoveAttachment(int index)
     if (index < 0 || index >= _composerAttachments.size())
         return;
     _composerAttachments.removeAt(index);
+    updateComposerAttachmentsUi();
+}
+
+//----------------------------------------------
+
+void MainWindow::sltComposerHistoryAttachments(QStringList relativePaths)
+{
+    // The files of the chosen request replace the attached ones, exactly as they
+    // were when it was sent; a file that has left the project is dropped.
+    QStringList kept;
+    if (_workspace && _workspace->isSet())
+    {
+        foreach (const QString &path, relativePaths)
+        {
+            QString abs;
+            QString error;
+            if (!_workspace->resolvePath(path, true, false, &abs, &error)
+                || abs.isEmpty() || !QFileInfo(abs).exists())
+                continue;
+            if (!kept.contains(path))
+                kept.append(path);
+        }
+    }
+    _composerAttachments = kept;
     updateComposerAttachmentsUi();
 }
 
@@ -4393,6 +4853,8 @@ void MainWindow::setupUi()
                 this, SLOT(sltInspectToggled(bool)));
     connect(_settingsPage, SIGNAL(appearanceApplied()),
             this, SLOT(sltAppearanceApplied()));
+    connect(_settingsPage, SIGNAL(hotkeysChanged()),
+            this, SLOT(sltHotkeysChanged()));
     connect(_settingsPage, SIGNAL(removeWorkersForProfile(QString)),
             this, SLOT(sltRemoveWorkersForProfile(QString)));
     // One channel: AppSettings already debounces profilesChanged.
@@ -4470,6 +4932,8 @@ void MainWindow::setupUi()
             this, SLOT(sltComposerRemoveAttachment(int)));
     connect(_composerBar, SIGNAL(attachmentOpenRequested(QString)),
             this, SLOT(sltComposerOpenAttachment(QString)));
+    connect(_composerBar, SIGNAL(historyAttachmentsChosen(QStringList)),
+            this, SLOT(sltComposerHistoryAttachments(QStringList)));
     connect(_composerBar, SIGNAL(filesDropped(QStringList)),
             this, SLOT(sltComposerFilesDropped(QStringList)));
     connect(_composerBar, SIGNAL(pasteHint(QString,bool)),
@@ -4483,6 +4947,14 @@ void MainWindow::setupUi()
     root->addWidget(_composerBar);
 
     _projectDock = new ProjectTreeDock(this);
+    if (DockTitleBar *projectTitle = qobject_cast<DockTitleBar *>(
+            _projectDock->titleBarWidget()))
+    {
+        projectTitle->setHelpEnabled(true);
+        connect(projectTitle, &DockTitleBar::helpRequested, this, [this]() {
+            showHelpPage(QString::fromUtf8("project-tree"));
+        });
+    }
     addDockWidget(Qt::LeftDockWidgetArea, _projectDock);
 
     _graphThumbDock = new QDockWidget(tr("Team"), this);
@@ -4492,6 +4964,10 @@ void MainWindow::setupUi()
                                  | QDockWidget::DockWidgetFloatable);
     DockTitleBar *graphTitle = new DockTitleBar(tr("Team"), _graphThumbDock);
     graphTitle->setObjectName(QString::fromUtf8("graphThumbTitleBar"));
+    graphTitle->setHelpEnabled(true);
+    connect(graphTitle, &DockTitleBar::helpRequested, this, [this]() {
+        showHelpPage(QString::fromUtf8("workers"));
+    });
     _graphThumbDock->setTitleBarWidget(graphTitle);
     QWidget *graphHost = new QWidget(_graphThumbDock);
     graphHost->setObjectName(QString::fromUtf8("graphThumbDockContent"));
@@ -5145,6 +5621,12 @@ void MainWindow::setupMenus()
     _windowShellAction = _windowMenu->addAction(tr("Terminal"));
     connect(_windowShellAction, SIGNAL(triggered()), this, SLOT(sltOpenShell()));
 
+    // The project tree panel used to be reachable by the mouse only: it gets a
+    // menu item of its own so that a key combination can be assigned to it.
+    _windowMenu->addSeparator();
+    _projectTreeAction = _windowMenu->addAction(tr("Project tree"));
+    connect(_projectTreeAction, SIGNAL(triggered()), this, SLOT(sltToggleProjectTree()));
+
     _workerMenu = _menuBar->addMenu(tr("Worker"));
     _workerCompactAction = _workerMenu->addAction(tr("Compress context"));
     _workerCompactAction->setToolTip(
@@ -5194,6 +5676,12 @@ void MainWindow::setupMenus()
     connect(_vcsAddAction, SIGNAL(triggered()), this, SLOT(sltVcsAdd()));
 
     _helpMenu = _menuBar->addMenu(tr("Help"));
+    _helpGuideAction = _helpMenu->addAction(
+        QCoreApplication::translate("HelpWindow", "User guide"));
+    _helpGuideAction->setShortcut(QKeySequence(Qt::Key_F1));
+    _helpGuideAction->setShortcutContext(Qt::ApplicationShortcut);
+    connect(_helpGuideAction, SIGNAL(triggered()), this, SLOT(sltShowHelp()));
+    _helpMenu->addSeparator();
     _helpStatsAction = _helpMenu->addAction(tr("Statistics"));
     connect(_helpStatsAction, SIGNAL(triggered()), this, SLOT(sltShowStatistics()));
     _helpMenu->addSeparator();
@@ -5204,6 +5692,128 @@ void MainWindow::setupMenus()
     _helpAboutAction = _helpMenu->addAction(tr("About…"));
     connect(_helpAboutAction, SIGNAL(triggered()), this, SLOT(sltShowAbout()));
     refreshVersionControl();
+}
+
+//----------------------------------------------
+
+void MainWindow::applyHotkeys()
+{
+    Hotkeys *hotkeys = Hotkeys::instance();
+    // The combinations are general program settings: the registry is read again
+    // on every application (at the start, on opening a project, after a change).
+    hotkeys->reload();
+    const QList<HotkeyAction> entries = hotkeys->actions();
+    for (int i = 0; i < entries.count(); ++i)
+    {
+        const HotkeyAction &entry = entries.at(i);
+        const QList<QAction *> targets = hotkeyTargets(entry.id);
+        const QKeySequence sequence(entry.key, QKeySequence::PortableText);
+        for (int t = 0; t < targets.count(); ++t)
+        {
+            QAction *action = targets.at(t);
+            if (!action)
+                continue;
+            // The combination from the settings replaces the default of the
+            // action completely; an empty one leaves the action without keys.
+            action->setShortcut(entry.key.isEmpty() ? QKeySequence() : sequence);
+        }
+    }
+    // The user guide answers from any window of the program.
+    if (_helpGuideAction)
+        _helpGuideAction->setShortcutContext(Qt::ApplicationShortcut);
+}
+
+//----------------------------------------------
+
+QList<QAction *> MainWindow::hotkeyTargets(const QString &id) const
+{
+    QList<QAction *> list;
+    if (id == QLatin1String("file.newProjectDirectory"))
+        list << _newProjectDirectoryAction;
+    else if (id == QLatin1String("file.newProjectExisting"))
+        list << _newProjectExistingAction;
+    else if (id == QLatin1String("file.openProject"))
+        list << _openProjectAction;
+    else if (id == QLatin1String("file.openLastProject"))
+        list << _openLastAction;
+    else if (id == QLatin1String("file.clearAll"))
+        list << _fileClearAction;
+    else if (id == QLatin1String("file.balance"))
+        list << _balanceAction;
+    else if (id == QLatin1String("file.settings"))
+        list << _windowSettingsAction;
+    else if (id == QLatin1String("file.quit"))
+        list << _quitAction;
+    else if (id == QLatin1String("window.chat"))
+        list << _windowChatAction;
+    else if (id == QLatin1String("window.graph"))
+        list << _windowGraphAction;
+    else if (id == QLatin1String("window.journal"))
+        list << _windowJournalAction;
+    else if (id == QLatin1String("window.shell"))
+        list << _windowShellAction;
+    else if (id == QLatin1String("window.prevConfirm"))
+        list << _prevConfirmAction;
+    else if (id == QLatin1String("window.nextConfirm"))
+        list << _nextConfirmAction;
+    else if (id == QLatin1String("window.projectTree"))
+        list << _projectTreeAction;
+    else if (id == QLatin1String("worker.compact"))
+        list << _workerCompactAction;
+    else if (id == QLatin1String("worker.interrupt"))
+        list << _workerInterruptAction;
+    else if (id == QLatin1String("worker.report"))
+        list << _workerReportAction;
+    else if (id == QLatin1String("project.schema"))
+        list << _projectSchemaAction;
+    else if (id == QLatin1String("project.mySchema"))
+        list << _projectMySchemaAction;
+    else if (id == QLatin1String("project.settings"))
+        list << _projectSettingsAction;
+    else if (id == QLatin1String("vcs.commit"))
+        list << _vcsCommitAction;
+    else if (id == QLatin1String("vcs.push"))
+        list << _vcsPushAction;
+    else if (id == QLatin1String("vcs.pull"))
+        list << _vcsPullAction;
+    else if (id == QLatin1String("vcs.newBranch"))
+        list << _vcsNewBranchAction;
+    else if (id == QLatin1String("vcs.switchBranch"))
+        list << _vcsSwitchBranchAction;
+    else if (id == QLatin1String("vcs.add"))
+        list << _vcsAddAction;
+    else if (id == QLatin1String("help.guide"))
+        list << _helpGuideAction;
+    else if (id == QLatin1String("help.stats"))
+        list << _helpStatsAction;
+    else if (id == QLatin1String("help.update"))
+        list << _helpUpdateAction;
+    else if (id == QLatin1String("help.license"))
+        list << _helpLicenseAction;
+    else if (id == QLatin1String("help.about"))
+        list << _helpAboutAction;
+    return list;
+}
+
+//----------------------------------------------
+
+void MainWindow::sltHotkeysChanged()
+{
+    applyHotkeys();
+}
+
+//----------------------------------------------
+
+void MainWindow::sltToggleProjectTree()
+{
+    if (!_projectDock)
+        return;
+    if (_projectDock->isVisible() && !_projectDock->isFloating())
+    {
+        _projectDock->hide();
+        return;
+    }
+    showProjectTreeDock();
 }
 
 //----------------------------------------------
@@ -5240,6 +5850,8 @@ void MainWindow::retranslateUi()
         _windowJournalAction->setText(tr("Journal"));
     if (_windowShellAction)
         _windowShellAction->setText(tr("Terminal"));
+    if (_projectTreeAction)
+        _projectTreeAction->setText(tr("Project tree"));
     if (_workerMenu)
         _workerMenu->setTitle(tr("Worker"));
     if (_workerCompactAction)
@@ -5291,6 +5903,8 @@ void MainWindow::retranslateUi()
         _helpStatsAction->setText(tr("Statistics"));
     if (_helpUpdateAction)
         _helpUpdateAction->setText(tr("Check for updates"));
+    if (_helpGuideAction)
+        _helpGuideAction->setText(QCoreApplication::translate("HelpWindow", "User guide"));
     if (_helpLicenseAction)
         _helpLicenseAction->setText(tr("License…"));
     if (_helpAboutAction)
@@ -6567,6 +7181,9 @@ void MainWindow::applyProjectDirectory(bool loadFileChanges, bool bindTree)
         loader->start();
     }
     AppSettings::instance()->setProjectRoot(root);
+    // The combinations are general settings, but they are applied again here so
+    // that a window whose state changed with the project keeps its keys.
+    applyHotkeys();
     FileChangeStore::instance()->setRoot(root, loadFileChanges);
     if (root.isEmpty())
         _projectStoreEnabled = false;
@@ -7036,6 +7653,8 @@ void MainWindow::applyAppStyle()
         _graph->applyTheme();
     if (_journal)
         _journal->applyTheme();
+    if (_helpWindow)
+        _helpWindow->applyTheme();
     styleStatusPills();
     updateGraphThumb();
 

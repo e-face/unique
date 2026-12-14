@@ -1,0 +1,68 @@
+#!/bin/bash
+set -e
+ROOT=/mnt/d/PROJECTS/github/unique
+DIST="$ROOT/dist"
+VERSION=0.5.4
+TOP=/home/user/rpmbuild
+PKG=/home/user/pkg
+
+rm -rf "$TOP"
+mkdir -p "$TOP/BUILD" "$TOP/RPMS" "$TOP/SOURCES" "$TOP/SPECS" "$TOP/SRPMS"
+
+ICON_LINE=""
+if [ -f "$PKG/usr/share/icons/hicolor/256x256/apps/unique.png" ]; then
+    ICON_LINE="/usr/share/icons/hicolor/256x256/apps/unique.png"
+fi
+
+cat > "$TOP/SPECS/unique.spec" <<SPEC
+Name: unique
+Version: $VERSION
+Release: 1
+Summary: Workspace for AI agents
+License: MIT
+BuildArch: x86_64
+AutoReqProv: no
+Requires: libGL.so.1()(64bit), libQt5Core.so.5()(64bit), libQt5Gui.so.5()(64bit), libQt5Network.so.5()(64bit), libQt5Widgets.so.5()(64bit), libc.so.6()(64bit), libgcc_s.so.1()(64bit), libm.so.6()(64bit), libstdc++.so.6()(64bit)
+%description
+Unique runs a team of AI workers on a project directory.
+Qt libraries come from the distribution. Settings are created on first launch
+and are not part of this package.
+%install
+mkdir -p %{buildroot}
+cp -a $PKG/opt %{buildroot}/
+cp -a $PKG/usr %{buildroot}/
+%files
+/opt/unique
+/usr/bin/unique
+/usr/share/applications/unique.desktop
+$ICON_LINE
+%dir /usr/share/doc/unique
+/usr/share/doc/unique/*
+%post
+TARGET_USER="\${SUDO_USER:-}"
+if [ -z "\$TARGET_USER" ] || [ "\$TARGET_USER" = root ]; then
+    TARGET_USER=\$(logname 2>/dev/null || true)
+fi
+if [ -n "\$TARGET_USER" ] && [ "\$TARGET_USER" != root ] && id "\$TARGET_USER" >/dev/null 2>&1; then
+    chown -R "\$TARGET_USER:\$TARGET_USER" /opt/unique/config || true
+fi
+exit 0
+SPEC
+
+rm -f "$PKG/opt/unique/config/settings.ini"
+rm -f "$PKG/opt/unique/config/mcp.ini"
+rm -rf "$PKG/opt/unique/config/ai"
+find "$PKG" -name "*.prev" -delete
+chmod -R u+rwX "$PKG"
+cp "$ROOT/installer/update/redhat.ini" "$PKG/opt/unique/config/update.ini"
+
+rpmbuild --define "_topdir $TOP" -bb "$TOP/SPECS/unique.spec"
+
+OUT="$DIST/unique-$VERSION-1.x86_64.rpm"
+rm -f "$OUT"
+cp "$TOP/RPMS/x86_64/unique-$VERSION-1.x86_64.rpm" "$OUT"
+ls -l "$OUT"
+echo "=== info ==="
+rpm -qip "$OUT" | head -n 20
+echo "=== requires ==="
+rpm -qpR "$OUT" | grep -E 'Qt5|libc|GL' | head -n 12

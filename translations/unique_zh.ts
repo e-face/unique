@@ -430,6 +430,14 @@ Continue working or finish the task?</source>
       <source>Voice input</source>
       <translation>语音输入</translation>
     </message>
+    <message>
+      <source>Request with attachments</source>
+      <translation>带附件的请求</translation>
+    </message>
+    <message>
+      <source>%1 files</source>
+      <translation>文件：%1</translation>
+    </message>
   </context>
   <context>
     <name>ConversationWidget</name>
@@ -2150,6 +2158,10 @@ References: %1</source>
       <location filename="../src/mainwindow.cpp" line="7547" />
       <source>There is no repository in the project directory. Create a Git repository in this folder?</source>
       <translation>项目目录中没有仓库。要在此文件夹中创建 Git 仓库吗？</translation>
+    </message>
+    <message>
+      <source>Project tree</source>
+      <translation>项目树</translation>
     </message>
     <message>
       <source>Project settings</source>
@@ -4104,6 +4116,62 @@ The last profile cannot be deleted.</source>
       <source>Profile name</source>
       <translation>配置名称</translation>
     </message>
+    <message>
+      <source>Hot keys</source>
+      <translation>热键</translation>
+    </message>
+    <message>
+      <source>Reset all</source>
+      <translation>全部重置</translation>
+    </message>
+    <message>
+      <source>Not assigned</source>
+      <translation>未分配</translation>
+    </message>
+    <message>
+      <source>Change…</source>
+      <translation>修改…</translation>
+    </message>
+    <message>
+      <source>Press the combination after the button is clicked.</source>
+      <translation>点击按钮后请按组合键。</translation>
+    </message>
+    <message>
+      <source>Reset</source>
+      <translation>重置</translation>
+    </message>
+    <message>
+      <source>Default: %1</source>
+      <translation>默认：%1</translation>
+    </message>
+    <message>
+      <source>Press the combination…</source>
+      <translation>请按组合键…</translation>
+    </message>
+    <message>
+      <source>Esc cancels the input, Delete clears the combination.</source>
+      <translation>Esc 取消输入，Delete 清除组合键。</translation>
+    </message>
+    <message>
+      <source>Back to the default combination of the program.</source>
+      <translation>恢复程序的默认组合键。</translation>
+    </message>
+    <message>
+      <source>A combination needs Ctrl, Alt or a function key, and it must not be one that the text fields and the terminal use.</source>
+      <translation>组合键需要包含 Ctrl、Alt 或功能键，且不能是文本框和终端使用的组合。</translation>
+    </message>
+    <message>
+      <source>The combination %1 is used by the text fields.</source>
+      <translation>组合键 %1 已被文本框使用。</translation>
+    </message>
+    <message>
+      <source>The combination %1 is already assigned to “%2”. Change it too?</source>
+      <translation>组合键 %1 已分配给“%2”。也要修改它吗？</translation>
+    </message>
+    <message>
+      <source>Yes — “%1” gets the combination and the input goes on with “%2”.</source>
+      <translation>是——“%1”获得该组合键，随后继续为“%2”输入。</translation>
+    </message>
   </context>
   <context>
     <name>SpeechInput</name>
@@ -5702,4 +5770,245 @@ Continue working or finish the task?</source>
         <translation>工作器任务为空。</translation>
     </message>
 </context>
+  <context>
+    <name>HelpWindow</name>
+    <message>
+        <source>Help</source>
+        <translation>帮助</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <translation>目录</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>搜索</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>后退</translation>
+    </message>
+    <message>
+        <source>Forward</source>
+        <translation>前进</translation>
+    </message>
+    <message>
+        <source>Page not found</source>
+        <translation>未找到页面</translation>
+    </message>
+    <message>
+        <source>Nothing found</source>
+        <translation>未找到结果</translation>
+    </message>
+    <message>
+        <source>User guide</source>
+        <translation>用户指南</translation>
+    </message>
+    <message>
+        <source>No such target: %1</source>
+        <translation>未知的跳转目标：%1</translation>
+    </message>
+    <message>
+        <source>The settings section is not known: %1</source>
+        <translation>未知的设置分区：%1</translation>
+    </message>
+    <message>
+        <source>No project is open: open a project first.</source>
+        <translation>尚未打开项目：请先打开项目。</translation>
+    </message>
+    <message>
+        <source>The project tree panel could not be shown: check the window layout.</source>
+        <translation>无法显示项目文件树面板：请检查窗口的面板布局。</translation>
+    </message>
+    <message>
+        <source>The target window could not be brought to the front: %1</source>
+        <translation>无法将目标窗口置于前台：%1</translation>
+    </message>
+    <message>
+        <source>Unknown menu: %1</source>
+        <translation>未知的菜单：%1</translation>
+    </message>
+    <message>
+        <source>Unknown menu item: %1</source>
+        <translation>未知的菜单项：%1</translation>
+    </message>
+    <message>
+        <source>No help pages were found.</source>
+        <translation>未找到帮助页面。</translation>
+    </message>
+    <message>
+        <source>The help is read from the directory next to the program. Check that these paths exist:</source>
+        <translation>帮助从程序旁边的目录读取。请检查以下路径是否存在：</translation>
+    </message>
+    <message>
+        <source>Expected directory: %1</source>
+        <translation>期望的目录：%1</translation>
+    </message>
+    <message>
+        <source>Expected index file: %1</source>
+        <translation>期望的索引文件：%1</translation>
+    </message>
+  </context>
+  <context>
+    <name>DockTitleBar</name>
+    <message>
+        <source>Open help for this panel</source>
+        <translation>打开此面板的帮助</translation>
+    </message>
+  </context>
+  <context>
+    <name>Hotkeys</name>
+    <message>
+      <source>New directory</source>
+      <translation>新目录</translation>
+    </message>
+    <message>
+      <source>Existing directory</source>
+      <translation>已存在的目录</translation>
+    </message>
+    <message>
+      <source>Open…</source>
+      <translation>打开…</translation>
+    </message>
+    <message>
+      <source>Open last project</source>
+      <translation>打开上一个项目</translation>
+    </message>
+    <message>
+      <source>Clear all</source>
+      <translation>全部清除</translation>
+    </message>
+    <message>
+      <source>Balance…</source>
+      <translation>余额…</translation>
+    </message>
+    <message>
+      <source>Settings</source>
+      <translation>设置</translation>
+    </message>
+    <message>
+      <source>Exit</source>
+      <translation>退出</translation>
+    </message>
+    <message>
+      <source>Main chat</source>
+      <translation>主聊天</translation>
+    </message>
+    <message>
+      <source>Team</source>
+      <translation>团队</translation>
+    </message>
+    <message>
+      <source>Journal</source>
+      <translation>日志</translation>
+    </message>
+    <message>
+      <source>Terminal</source>
+      <translation>终端</translation>
+    </message>
+    <message>
+      <source>Previous confirmation</source>
+      <translation>上一个确认</translation>
+    </message>
+    <message>
+      <source>Next confirmation</source>
+      <translation>下一个确认</translation>
+    </message>
+    <message>
+      <source>Project tree</source>
+      <translation>项目树</translation>
+    </message>
+    <message>
+      <source>Compress context</source>
+      <translation>压缩上下文</translation>
+    </message>
+    <message>
+      <source>Abort</source>
+      <translation>中止</translation>
+    </message>
+    <message>
+      <source>Report to parent</source>
+      <translation>向父级报告</translation>
+    </message>
+    <message>
+      <source>Create diagram</source>
+      <translation>创建图</translation>
+    </message>
+    <message>
+      <source>My diagram</source>
+      <translation>我的图</translation>
+    </message>
+    <message>
+      <source>Project settings…</source>
+      <translation>项目设置…</translation>
+    </message>
+    <message>
+      <source>Commit…</source>
+      <translation>提交…</translation>
+    </message>
+    <message>
+      <source>Push</source>
+      <translation>推送</translation>
+    </message>
+    <message>
+      <source>Pull</source>
+      <translation>拉取</translation>
+    </message>
+    <message>
+      <source>Create branch…</source>
+      <translation>新建分支…</translation>
+    </message>
+    <message>
+      <source>Switch branch…</source>
+      <translation>切换分支…</translation>
+    </message>
+    <message>
+      <source>Add</source>
+      <translation>添加</translation>
+    </message>
+    <message>
+      <source>User guide</source>
+      <translation>用户指南</translation>
+    </message>
+    <message>
+      <source>Statistics</source>
+      <translation>统计</translation>
+    </message>
+    <message>
+      <source>Check for updates</source>
+      <translation>检查更新</translation>
+    </message>
+    <message>
+      <source>License…</source>
+      <translation>许可证…</translation>
+    </message>
+    <message>
+      <source>About…</source>
+      <translation>关于…</translation>
+    </message>
+    <message>
+      <source>File</source>
+      <translation>文件</translation>
+    </message>
+    <message>
+      <source>Window</source>
+      <translation>窗口</translation>
+    </message>
+    <message>
+      <source>Worker</source>
+      <translation>工作者</translation>
+    </message>
+    <message>
+      <source>Project</source>
+      <translation>项目</translation>
+    </message>
+    <message>
+      <source>Version control</source>
+      <translation>版本控制</translation>
+    </message>
+    <message>
+      <source>Help</source>
+      <translation>帮助</translation>
+    </message>
+  </context>
 </TS>

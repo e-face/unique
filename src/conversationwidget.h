@@ -191,6 +191,7 @@ public slots:
 
 protected:
     virtual bool eventFilter(QObject *watched, QEvent *event);
+    virtual void resizeEvent(QResizeEvent *event);
 
 private slots:
     void sltSend();
@@ -232,6 +233,8 @@ protected:
     QVBoxLayout *messagesLayout() const { return _messagesLayout; }
     void ensureLiveActionAtEnd();
     void applyChatLiveActionStyle();
+    /** Keep every bubble within the current width of the feed viewport. */
+    void applyBubbleWidthLimit();
 
 private:
     void recordDisplay(QString kind, QString title, QString text,

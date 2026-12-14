@@ -1,0 +1,22 @@
+<h1>工作器及其类型</h1>
+<p>工作器是一个独立的工作位置，拥有自己的模型和上下文。工作器的种类由预设决定：一组函数和一个模型配置。</p>
+<img src="images/worker_tree.png">
+<table>
+<tr><th>类型</th><th>用途</th></tr>
+<tr><td><span class="code">executor</span></td><td>带工具的工作器：修改文件、运行命令、编写代码。可以通过 <span class="code">delegate_task</span> 拥有子工作器。</td></tr>
+<tr><td><span class="code">tool</span></td><td>工具型工作器。它不是用 <span class="code">delegate_task</span> 调用，而是把它的 <span class="code">preset_id</span> 传给 <span class="code">create_tool</span> 和 <span class="code">run_tool</span>。它通常是另一种模态的模型：图像、语音、视频、音频。</td></tr>
+<tr><td><span class="code">group</span></td><td>讨论成员：彼此看得见消息，并商定出共同结论。</td></tr>
+</table>
+
+<h2>根、子、孙</h2>
+<p>根工作器与你对话。它可以把任务的一部分交给子工作器，子工作器再交给自己的子工作器。深度和同时运行的工作器数量由项目设置限制。</p>
+<p>子工作器通过 <span class="code">complete_task</span> 向父工作器汇报；父工作器阅读报告并决定下一步。工作可以随时取消：停止的工作器不会拖住其他工作器。</p>
+
+<h2>注意事项</h2>
+<ul>
+<li>选择角色。按面板上的 <span class="kbd">?</span> 打开本节。</li>
+<li>预设列表及其能力见 <a href="unique://dialog/settings/workers">设置：工作器</a>。</li>
+<li>团队关系图是 <a href="unique://dialog/workers">工作器窗口</a>。</li>
+<li>进度和错误见 <a href="unique://page/journal">工作日志</a> 和 <a href="unique://dialog/debug">调试窗口</a>。</li>
+</ul>
+<p class="warn">不要把过于宽泛的任务交给单个工作器：这类任务应当拆开，交给子工作器。</p>

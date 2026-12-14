@@ -6,8 +6,10 @@
 #include "workertypes.h"
 //----------------------------------------------
 #include <QColor>
+#include <QKeySequence>
 #include <QScrollArea>
 
+class QAction;
 class QCheckBox;
 class QComboBox;
 class QGroupBox;
@@ -20,6 +22,8 @@ class QFormLayout;
 class QPushButton;
 class QSpinBox;
 class QTimer;
+class QTreeWidget;
+class QTreeWidgetItem;
 class WorkerManager;
 
 //----------------------------------------------
@@ -50,6 +54,8 @@ public:
     void commitCurrentProfile();
     void reloadAll();
     void reloadWorkerLimits();
+    /** Scroll the page to one of its sections by a short id (models, workers, …). */
+    bool scrollToSection(const QString &section);
 
 public slots:
     void retranslateUi();
@@ -57,6 +63,8 @@ public slots:
 signals:
     void appearanceApplied();
     void profilesChanged();
+    /** A key combination of the project was changed, reset or cleared. */
+    void hotkeysChanged();
     /** Delete live workers of the current project that used the profile. */
     void removeWorkersForProfile(const QString &profileId);
 
@@ -104,6 +112,17 @@ private slots:
     void sltMcpRefresh();
     void sltMcpChanged();
     void sltThemeChanged();
+    void sltHotkeyChange();
+    void sltHotkeyReset();
+    void sltHotkeyResetAll();
+
+protected:
+    /** Keys pressed while a combination is being captured. */
+    virtual bool eventFilter(QObject *watched, QEvent *event);
+    /** Leaving the page drops a capture that is still waiting for keys. */
+    virtual void hideEvent(QHideEvent *event);
+    /** The height of the hot key rows follows the interface font and the style. */
+    virtual void changeEvent(QEvent *event);
 
 private:
     void updateColorButton(QPushButton *button, const QColor &color);
@@ -116,6 +135,15 @@ private:
     QWidget *buildProjectBox();
     QWidget *buildSecurityBox();
     QWidget *buildAppearanceBox();
+    QWidget *buildHotkeysBox();
+    void reloadHotkeys();
+    void updateHotkeyColumns();
+    void startHotkeyCapture(const QString &id, bool keepChain);
+    void stopHotkeyCapture();
+    void takeHotkeyShortcuts();
+    void restoreHotkeyShortcuts();
+    void applyHotkeyKey(const QString &sequence);
+    void showHotkeyPrompt();
     void loadWorkerLimits();
     void updateProfileCapHint();
     void requestContextCatalogs();
@@ -221,6 +249,15 @@ private:
     QPushButton *_mcpEditButton;
     QPushButton *_mcpRemoveButton;
     QPushButton *_mcpRefreshButton;
+    QGroupBox   *_hotkeysBox;
+    QTreeWidget *_hotkeysTree;
+    QPushButton *_hotkeysResetAllButton;
+    /** Id of the action whose combination is being captured; empty — none. */
+    QString      _hotkeyCaptureId;
+    /** Actions already asked about while one chain of conflicts is resolved. */
+    QStringList  _hotkeyChain;
+    /** Combinations of the window actions, taken away while keys are captured. */
+    QList<QPair<QAction *, QKeySequence> > _hotkeySavedShortcuts;
 };
 
 #endif // SETTINGSPAGE_H

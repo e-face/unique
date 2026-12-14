@@ -46,6 +46,7 @@ HEADERS += \
     src/cdpsession.h \
     src/chatsession.h \
     src/composerinput.h \
+    src/requesthistory.h \
     src/contextoptimizer.h \
     src/conversationwidget.h \
     src/debugagenttools.h \
@@ -55,6 +56,9 @@ HEADERS += \
     src/deepseekclient.h \
     src/groqclient.h \
     src/journalwidget.h \
+    src/helpstore.h \
+    src/helpwindow.h \
+    src/hotkeys.h \
     src/knowledgestore.h \
     src/logoactivity.h \
     src/llmclient.h \
@@ -122,6 +126,7 @@ SOURCES += \
     src/cdpsession.cpp \
     src/chatsession.cpp \
     src/composerinput.cpp \
+    src/requesthistory.cpp \
     src/contextoptimizer.cpp \
     src/conversationwidget.cpp \
     src/debugagenttools.cpp \
@@ -131,6 +136,9 @@ SOURCES += \
     src/deepseekclient.cpp \
     src/groqclient.cpp \
     src/journalwidget.cpp \
+    src/helpstore.cpp \
+    src/helpwindow.cpp \
+    src/hotkeys.cpp \
     src/knowledgestore.cpp \
     src/logoactivity.cpp \
     src/llmclient.cpp \
