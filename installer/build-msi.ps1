@@ -251,6 +251,41 @@ function Copy-StagePayload([string] $stage, [string] $archId)
             Copy-Item -LiteralPath $from -Destination (Join-Path $stage $dirName) -Recurse -Force
         }
     }
+    # bin64\ carries the 64-bit exe and the Qt runtime only: the speech model and
+    # the Vosk library are not deployed by windeployqt. The 32-bit runtime takes
+    # them from bin\, the 64-bit one takes the model from bin\models (the data
+    # does not depend on the architecture) and the library from the local
+    # 3rdparty\vosk\win64 download. Without this the 64-bit package silently
+    # loses speech recognition (the MSI drops from ~150 MB to ~21 MB).
+    if ($archId -eq 'x64')
+    {
+        $models = Join-Path $repo 'bin\models'
+        if (Test-Path -LiteralPath $models)
+        {
+            Copy-Item -LiteralPath $models -Destination (Join-Path $stage 'models') -Recurse -Force
+        }
+        else
+        {
+            Write-Output 'warning: bin\models not found — the 64-bit package has no speech model'
+        }
+        $vosk64 = Join-Path $repo '3rdparty\vosk\win64'
+        if (Test-Path -LiteralPath $vosk64)
+        {
+            New-Item -ItemType Directory -Force -Path (Join-Path $stage 'vosk') | Out-Null
+            foreach ($name in @('libvosk.dll', 'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll'))
+            {
+                $file = Join-Path $vosk64 $name
+                if (Test-Path -LiteralPath $file)
+                {
+                    Copy-Item -LiteralPath $file -Destination (Join-Path $stage 'vosk') -Force
+                }
+            }
+        }
+        else
+        {
+            Write-Output 'warning: 3rdparty\vosk\win64 not found — the 64-bit package has no speech library'
+        }
+    }
     foreach ($name in $keep)
     {
         Copy-Item -LiteralPath (Join-Path $keepDir $name) -Destination (Join-Path $stage $name) -Recurse -Force

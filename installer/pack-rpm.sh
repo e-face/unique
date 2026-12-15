@@ -2,9 +2,19 @@
 set -e
 ROOT=/mnt/d/PROJECTS/github/unique
 DIST="$ROOT/dist"
-VERSION=0.5.4
+VERSION=$(sed -n 's/.*UNIQUE_APP_VERSION "\(.*\)".*/\1/p' "$ROOT/src/appversion.h" | head -1)
+if [ -z "$VERSION" ]; then
+    echo "Cannot read the version from src/appversion.h" >&2
+    exit 1
+fi
+BINARY=${1:-$ROOT/bin-ubuntu/Unique}
 TOP=/home/user/rpmbuild
 PKG=/home/user/pkg
+
+if [ ! -d "$PKG/opt/unique" ]; then
+    echo "Stage $PKG is missing: run installer/pack-deb.sh first" >&2
+    exit 1
+fi
 
 rm -rf "$TOP"
 mkdir -p "$TOP/BUILD" "$TOP/RPMS" "$TOP/SOURCES" "$TOP/SPECS" "$TOP/SRPMS"
@@ -56,7 +66,7 @@ find "$PKG" -name "*.prev" -delete
 chmod -R u+rwX "$PKG"
 cp "$ROOT/installer/update/redhat.ini" "$PKG/opt/unique/config/update.ini"
 
-rpmbuild --define "_topdir $TOP" -bb "$TOP/SPECS/unique.spec"
+rpmbuild --define "_topdir $TOP" --define "_build_id_links none" -bb "$TOP/SPECS/unique.spec"
 
 OUT="$DIST/unique-$VERSION-1.x86_64.rpm"
 rm -f "$OUT"

@@ -83,11 +83,23 @@ finally
 
 $exe = Join-Path $out 'Unique.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw "No 64-bit binary: $exe" }
-if ((Get-Item -LiteralPath $exe).LastWriteTime -lt $start)
+$exeInfo = Get-Item -LiteralPath $exe
+if ($exeInfo.LastWriteTime -lt $start)
 {
-    throw "The 64-bit binary was not refreshed: $exe (check the DESTDIR override in unique.pro)"
+    # nmake can legitimately have nothing to relink (every .obj is already newer
+    # than its source). Then the binary must not be older than its own inputs:
+    # that is what makes it fresh or stale, not the start time of this script.
+    $inputs = @(Get-ChildItem -Path (Join-Path $repo 'src') -Recurse -File |
+        Where-Object { $_.Extension -eq '.cpp' -or $_.Extension -eq '.h' -or $_.Extension -eq '.ui' -or $_.Extension -eq '.qrc' })
+    $inputs += @(Get-ChildItem -Path $repo -File -Filter '*.qrc')
+    $newest = @($inputs | Sort-Object LastWriteTime -Descending | Select-Object -First 1)
+    if ($newest.Count -gt 0 -and $newest[0].LastWriteTime -gt $exeInfo.LastWriteTime)
+    {
+        throw ("The 64-bit binary is stale: {0:yyyy-MM-dd HH:mm:ss}, older than {1} ({2:yyyy-MM-dd HH:mm:ss}) - check the DESTDIR override in unique.pro" -f $exeInfo.LastWriteTime, $newest[0].Name, $newest[0].LastWriteTime)
+    }
+    Write-Output ("binary is up to date, nothing to relink: " + $exeInfo.LastWriteTime)
 }
-Write-Output ("binary: " + (Get-Item -LiteralPath $exe).LastWriteTime + " " + (Get-Item -LiteralPath $exe).Length)
+Write-Output ("binary: " + $exeInfo.LastWriteTime + " " + $exeInfo.Length)
 
 $sharedBinAfter = Get-SharedBinState
 $touched = @()

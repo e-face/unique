@@ -14,6 +14,9 @@ DESTDIR     = $$PWD/bin
 # them (MinGW .o files cannot be linked into an ELF binary), so unix builds put
 # their objects next to their own Makefile.
 unix:!macx {
+    # A Linux build must never drop its ELF binary into bin/: that directory is
+    # the 32-bit Windows runtime, and installer/pack-deb.sh packs bin-ubuntu/Unique.
+    DESTDIR     = $$PWD/bin-ubuntu
     OBJECTS_DIR = $$OUT_PWD/obj
     MOC_DIR     = $$OUT_PWD/moc
     RCC_DIR     = $$OUT_PWD/rcc

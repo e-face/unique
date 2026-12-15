@@ -131,9 +131,9 @@ static bool hasToken(const QString &text, const QString &token)
     return false;
 }
 
-static bool namesSpecialized(const QString &task, const QStringList &specialized)
+static bool namesWorkerFunction(const QString &task, const QStringList &functions)
 {
-    foreach (const QString &name, specialized)
+    foreach (const QString &name, functions)
     {
         if (hasToken(task, name))
             return true;
@@ -166,101 +166,71 @@ static bool ordersOwnImplementation(const QString &task)
     return false;
 }
 
-static bool isGenericFunction(const QString &name)
+// A worker has exactly the functions its preset lists in the project settings
+// (WorkerPreset::toolIds). Only the service pseudo-tools, which never reach the
+// worker, are dropped here - the same way presetFunctionNames() and
+// liveToolFunctions() do it. The checked list and the shown list are one set.
+static QStringList workerFunctionsFrom(const QStringList &names)
 {
-    if (name.startsWith(QString::fromUtf8("group_")))
-        return true;
-    // Inter-worker and group membership tools are part of every worker set: a
-    // preset that lists only them is not specialized, otherwise any ordinary
-    // preset would look specialized in exactly these two functions.
-    if (name == QString::fromUtf8("add_group_member")
-        || name == QString::fromUtf8("list_group_members"))
-        return true;
-    const QString generic[] = {
-        QString::fromUtf8("read_file"),
-        QString::fromUtf8("list_directory"),
-        QString::fromUtf8("search_files"),
-        QString::fromUtf8("find_in_files"),
-        QString::fromUtf8("create_file"),
-        QString::fromUtf8("write_file"),
-        QString::fromUtf8("replace_in_file"),
-        QString::fromUtf8("delete_file"),
-        QString::fromUtf8("rename_file"),
-        QString::fromUtf8("read_pdf"),
-        QString::fromUtf8("pdf_page_image"),
-        QString::fromUtf8("run_command"),
-        QString::fromUtf8("request_permission"),
-        QString::fromUtf8("web_search"),
-        QString::fromUtf8("read_page"),
-        QString::fromUtf8("complete_task"),
-        QString::fromUtf8("ask_user"),
-        QString::fromUtf8("read_settings"),
-        QString::fromUtf8("edit_settings"),
-        QString::fromUtf8("plan_work"),
-        QString::fromUtf8("delegate_task"),
-        QString::fromUtf8("create_tool"),
-        QString::fromUtf8("run_tool"),
-        QString::fromUtf8("list_child_workers"),
-        QString::fromUtf8("get_child_result"),
-        QString::fromUtf8("dismiss_child_worker"),
-        QString::fromUtf8("propose_decision"),
-        QString::fromUtf8("attach_image")
-    };
-    for (int i = 0; i < 28; ++i)
-    {
-        if (name == generic[i])
-            return true;
-    }
-    return false;
-}
-
-static QStringList specializedFrom(const QStringList &names)
-{
-    QStringList special;
+    QStringList out;
     foreach (const QString &name, names)
     {
         const QString clean = name.trimmed();
-        if (clean.isEmpty() || isGenericFunction(clean))
+        if (clean.isEmpty()
+            || clean == QString::fromUtf8("list_tools")
+            || clean == QString::fromUtf8("list_worker_presets"))
             continue;
-        if (!special.contains(clean))
-            special.append(clean);
+        if (!out.contains(clean))
+            out.append(clean);
     }
-    return special;
+    return out;
 }
 
-static QStringList specializedOfWorker(const Worker *worker)
+static QStringList workerFunctionsOfWorker(const Worker *worker)
 {
     if (!worker)
         return QStringList();
-    // A worker's specialized functions come from its preset template and are
-    // fixed at creation. The live tool list changes with the worker state (a
-    // completed worker keeps only inter-worker functions) and must not be used
-    // here. A default preset without an explicit tool list is not specialized.
+    // The function list comes from the worker's preset template and is fixed at
+    // creation. The live tool list changes with the worker state (a completed
+    // worker keeps only inter-worker functions) and must not be used here. A
+    // default preset without an explicit list keeps every built-in function, so
+    // there is nothing to check the task against.
     const WorkerPreset preset = AppSettings::instance()->workerPresetById(worker->presetId());
     if (!preset.toolIdsSet)
         return QStringList();
-    return specializedFrom(preset.toolIds);
+    return workerFunctionsFrom(preset.toolIds);
 }
 
-static QStringList specializedOfPreset(const WorkerPreset &preset)
+static QStringList workerFunctionsOfPreset(const WorkerPreset &preset)
 {
     if (!preset.toolIdsSet)
         return QStringList();
-    return specializedFrom(preset.toolIds);
+    return workerFunctionsFrom(preset.toolIds);
 }
 
-static QString blockProgramTask(const QString &task, const QStringList &specialized)
+// One list only: the functions the worker really has (marked in its preset in
+// the project settings). The limit keeps the line readable.
+static QString functionListText(const QStringList &names, int limit)
 {
-    if (specialized.isEmpty())
+    QStringList shown = names;
+    const bool cut = shown.size() > limit;
+    if (cut)
+        shown = shown.mid(0, limit);
+    QString text = shown.join(QString::fromUtf8(", "));
+    if (cut)
+        text += QString::fromUtf8(", ...");
+    return text;
+}
+
+static QString blockProgramTask(const QString &task, const QStringList &functions)
+{
+    if (functions.isEmpty())
         return QString();
-    QStringList shown = specialized;
-    if (shown.size() > 24)
-        shown = shown.mid(0, 24);
-    const QString list = shown.join(QString::fromUtf8(", "));
-    if (!namesSpecialized(task, specialized))
+    const QString list = functionListText(functions, 40);
+    if (!namesWorkerFunction(task, functions))
     {
         return QString::fromUtf8(
-                   "This task does not name a specialized function of this worker. "
+                   "This task does not name a function of this worker. "
                    "Functions: %1. "
                    "Rewrite the task so it calls those functions. "
                    "Do not tell the worker to implement the operation itself, in any language.")
@@ -270,7 +240,7 @@ static QString blockProgramTask(const QString &task, const QStringList &speciali
     {
         return QString::fromUtf8(
                    "This task tells the worker to implement the operation itself. "
-                   "Call its specialized functions instead: %1. "
+                   "Functions: %1. "
                    "Do not add an implementation in any language.")
             .arg(list);
     }
@@ -1538,7 +1508,7 @@ QString DelegateTaskTool::invoke(QString argumentsJson, bool *ok)
         _owner->noteWorkAction();
         _owner->markSubtaskDelegated(subtaskName);
         _owner->markSubtaskDelegated(title);
-        const QString programBlock = blockProgramTask(task, specializedOfWorker(child));
+        const QString programBlock = blockProgramTask(task, workerFunctionsOfWorker(child));
         if (!programBlock.isEmpty())
         {
             if (ok)
@@ -1709,8 +1679,10 @@ QString DelegateTaskTool::invoke(QString argumentsJson, bool *ok)
 
     if (!presetId.isEmpty())
     {
+        const WorkerPreset taskPreset =
+            AppSettings::instance()->workerPresetById(presetId);
         const QString programBlock = blockProgramTask(
-            task, specializedOfPreset(AppSettings::instance()->workerPresetById(presetId)));
+            task, workerFunctionsOfPreset(taskPreset));
         if (!programBlock.isEmpty())
         {
             if (ok)
@@ -2421,7 +2393,7 @@ QString CreateToolTool::invoke(QString argumentsJson, bool *ok)
             return QString::fromUtf8("Preset %1 points to unknown profileId=%2.")
                 .arg(presetId, llmProfileId);
         }
-        const QString programBlock = blockProgramTask(purpose, specializedOfPreset(preset));
+        const QString programBlock = blockProgramTask(purpose, workerFunctionsOfPreset(preset));
         if (!programBlock.isEmpty())
         {
             if (ok)
@@ -2677,7 +2649,7 @@ QString RunToolTool::invoke(QString argumentsJson, bool *ok)
     Worker *tool = _manager->toolByIdOrName(toolId);
     if (tool)
     {
-        const QString programBlock = blockProgramTask(request, specializedOfWorker(tool));
+        const QString programBlock = blockProgramTask(request, workerFunctionsOfWorker(tool));
         if (!programBlock.isEmpty())
         {
             if (ok)

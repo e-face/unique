@@ -874,7 +874,12 @@ ConversationWidget::ConversationWidget(QWidget *parent)
     _activityMark = new LogoActivity(_liveActionRow);
     _activityMark->hide();
     liveRow->addWidget(_activityMark, 0, Qt::AlignLeft | Qt::AlignVCenter);
-    liveRow->addWidget(_liveActionLine, 0, Qt::AlignLeft | Qt::AlignVCenter);
+    // The label has an ignored horizontal size hint, so a horizontal alignment
+    // (AlignLeft) would give it the width of that hint - zero - and the action
+    // text would never be drawn. It must take the free width of the row with a
+    // stretch, and the row keeps it inside the viewport (see
+    // applyBubbleWidthLimit); the long text is elided in sltActivityTick.
+    liveRow->addWidget(_liveActionLine, 1, Qt::AlignVCenter);
     liveRow->addStretch(1);
     _messagesLayout->addWidget(_liveActionRow, 0, Qt::AlignTop);
 
