@@ -1,0 +1,48 @@
+# CAD plugin: English source<TAB>Chinese translation (UTF-8).
+# Loaded by the plugin: plugins/strings/zh/cad.txt next to the library.
+
+Inspect the model	检查模型
+Measure	尺寸
+Transform	变换
+Convert	转换
+Assembly	装配
+Drawing	工程图
+Section	剖切
+
+Reads an STL or OBJ mesh, a JSON assembly, or a DXF drawing. path is a project path or an absolute path. For a mesh it reports parts, triangle count, bounding box, size along each axis, area, volume of a closed solid, and open edges. For DXF it reports segments, circles, arcs, polylines, layers, bounding box, and line length. STEP and IGES are not read: save the model as STL, OBJ, or DXF beforehand. units only labels the units, default mm.	读取 STL 或 OBJ 网格、JSON 装配或 DXF 图纸。path 为项目内路径或绝对路径。对于网格，报告零件、三角形数量、包围范围、各轴尺寸、面积、封闭实体的体积以及开放边。对于 DXF，报告线段、圆、圆弧、多段线、图层、包围范围和线长。不支持 STEP 和 IGES：模型需事先另存为 STL、OBJ 或 DXF。units 仅标注单位，默认为 mm。
+Computes the bounding box dx, dy, dz and the diagonal. Points a and b are given as [x, y, z] and give the distance between them; a file is not needed for such a distance alone. For a DXF drawing it also computes the total length of lines, arcs, and circles.	计算包围范围 dx、dy、dz 和对角线。点 a 和 b 以 [x, y, z] 给出，并给出两点间的距离；只需要这一段距离时不必提供文件。对于 DXF 图纸，还会计算线段、圆弧和圆的总长度。
+Moves, rotates, and scales a mesh and writes a new STL or OBJ. translate is the shift [x, y, z]. rotate_deg is degrees [x, y, z]: first about X, then about Y, then about Z. scale is a number or [x, y, z]. center=bbox rotates and scales about the bounding-box center, center=origin about zero. The shift is applied last. output is a new file, the source is not changed.	平移、旋转并缩放网格，写出新的 STL 或 OBJ。translate 为位移 [x, y, z]。rotate_deg 为角度 [x, y, z]：先绕 X，再绕 Y，最后绕 Z。scale 为数值或 [x, y, z]。center=bbox 围绕包围框中心旋转和缩放，center=origin 围绕零点。位移最后应用。output 为新文件，原文件不变。
+Converts a mesh between STL and OBJ. The extension of output picks the format. binary defaults to true and writes binary STL; false writes text STL. Several parts in OBJ are kept as groups. In STL the groups are merged into one body.	在 STL 与 OBJ 之间转换网格。output 的扩展名决定格式。binary 默认为 true，写出二进制 STL；false 写出文本 STL。OBJ 中的多个零件按组保存。在 STL 中各组会合并为一个实体。
+Assembles parts from STL and OBJ. parts is a list of objects with the fields file, name, translate, rotate_deg and scale; rotation and scale are about the part origin, then the shift. If output ends with .json, only the composition is written. If output is .stl or .obj, the parts are placed into the assembly and the mesh is written. path to an existing JSON or OBJ with groups shows the composition and the overall bounding box, and together with output also bakes the mesh. A part file is looked up next to the assembly, then in the project.	用 STL 和 OBJ 组装零件。parts 为对象列表，字段有 file、name、translate、rotate_deg 和 scale；旋转和缩放围绕零件的零点，然后位移。如果 output 以 .json 结尾，只写出组成清单。如果 output 是 .stl 或 .obj，则把零件放入装配并写出网格。path 指向已有的 JSON 或带组的 OBJ 时，显示组成和总包围范围，同时给出 output 还会生成网格。零件文件先在装配文件旁查找，然后才在项目中查找。
+Builds an orthographic drawing of a mesh: outline, sharp edges, and boundaries. views is a list of front, top, right, left, back, bottom; default front, top and right. projection=third or first. sheet is A4, A3, A2 or A1. orientation is landscape or portrait. scale=0 fits the views onto the sheet, otherwise it is sheet millimetres per model unit. crease_deg is the angle between normals from which an interior edge is drawn; default 30. hidden=true draws hidden edges dashed if there are at most 8000 triangles. output is an .svg or .dxf file.	生成网格的正交图纸：轮廓、锐边和边界。views 为 front、top、right、left、back、bottom 的列表；默认为 front、top 和 right。projection=third 或 first。sheet 为 A4、A3、A2 或 A1。orientation 为 landscape 或 portrait。scale=0 使视图适应图纸，否则表示图纸上每模型单位的毫米数。crease_deg 为法线夹角阈值，从该角度起绘制内部边；默认为 30。hidden=true 时用虚线绘制不可见边，前提是三角形不超过 8000 个。output 为 .svg 或 .dxf 文件。
+Cuts a mesh with a plane and writes the contour to SVG or DXF. point is a point on the plane [x, y, z], normal is the normal. The reply gives the contour length, the number of closed loops and open chains.	用平面剖切网格，并把轮廓写入 SVG 或 DXF。point 为平面上的点 [x, y, z]，normal 为法线。返回轮廓长度、闭合环数量和未闭合链数量。
+
+A point on the plane [x, y, z].	平面上的一点 [x, y, z]。
+A4, A3, A2, or A1.	A4、A3、A2 或 A1。
+Dashed hidden edges when the mesh has at most 8000 triangles.	当网格三角形不超过 8000 个时，用虚线绘制不可见边。
+Degrees [x, y, z], applied X then Y then Z.	角度 [x, y, z]，依次绕 X、Y、Z 应用。
+Draw an interior edge at or above this angle. Default 30.	法线夹角达到或超过该角度时绘制内部边。默认 30。
+Existing assembly JSON or OBJ with groups.	已有的 JSON 装配或带组的 OBJ。
+First point [x, y, z].	第一点 [x, y, z]。
+front, top, right, left, back, bottom.	front、top、right、left、back、bottom（前、上、右、左、后、底）。
+landscape or portrait.	landscape 或 portrait（横向或纵向）。
+Millimetres per model unit. 0 fits the sheet.	图纸上每模型单位的毫米数。0 表示适应图纸。
+Model, assembly, or DXF to measure.	要测量的模型、装配或 DXF。
+New .json, .stl, or .obj file.	新的 .json、.stl 或 .obj 文件。
+New .stl or .obj file.	新的 .stl 或 .obj 文件。
+New .svg or .dxf file.	新的 .svg 或 .dxf 文件。
+One number or [x, y, z].	一个数值或 [x, y, z]。
+origin or bbox.	origin 或 bbox。
+Parts {file, name, translate, rotate_deg, scale}.	零件 {file, name, translate, rotate_deg, scale}。
+Plane normal [x, y, z]. Default [0, 0, 1].	平面法线 [x, y, z]。默认 [0, 0, 1]。
+Second point [x, y, z].	第二点 [x, y, z]。
+Shift [x, y, z] applied last.	位移 [x, y, z]，最后应用。
+Source STL, OBJ, or assembly JSON.	源 STL、OBJ 或装配 JSON。
+STL, OBJ, assembly JSON, or DXF path.	STL、OBJ、装配 JSON 或 DXF 的路径。
+STL, OBJ, or assembly to cut.	要剖切的 STL、OBJ 或装配。
+STL, OBJ, or assembly to draw.	要绘制图纸的 STL、OBJ 或装配。
+third or first. Default third.	third 或 first（第三角或第一角）。默认 third。
+Unit label stored in a JSON assembly.	保存在 JSON 装配中的单位标注。
+Unit label, default mm.	单位标注，默认 mm。
+Write binary STL when output is .stl.	当 output 为 .stl 时写出二进制 STL。
+Write binary STL when output is .stl. Default true.	当 output 为 .stl 时写出二进制 STL。默认 true。

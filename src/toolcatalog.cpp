@@ -5,6 +5,7 @@
 #include "mcphub.h"
 #include "toolplugin.h"
 #include "applocale.h"
+#include "toollimits.h"
 //----------------------------------------------
 #include <QCoreApplication>
 #include <QDir>
@@ -20,92 +21,134 @@
 namespace
 {
 
-const int kPluginOutputBytes = 256 * 1024;
+// A plugin tool reply is returned to the model whole, without a size limit, so
+// the buffer is large enough for a complete outline of a big source file.
+const int kPluginOutputBytes = 8 * 1024 * 1024;
 
-// The CAD plugins ship Russian tool titles. The English name is the source
-// string, the .qm holds the translations, so the tool list follows the
-// interface language instead of always showing Russian.
-struct PluginTitlePair
+/**
+ * @brief Refresh the numbers of a catalogue line from config/tool_limits.ini.
+ *
+ * The catalogue keeps its translated wording, so only the default numbers are
+ * rewritten here: an edit of tool_limits.ini changes what the model reads in
+ * the short tool list too. A phrase that does not match (another language, a
+ * reworded translation) is left untouched.
+ */
+static QString catalogueLimits(QString text)
 {
-    const char *ru;
-    const char *en;
-};
+    text.replace(QString::fromUtf8("depth 1 to 3"),
+                 QString::fromUtf8("depth %1 to %2")
+                     .arg(TOOL_LIMIT("list_directory", "depthMin"))
+                     .arg(TOOL_LIMIT("list_directory", "depthMax")));
+    text.replace(QString::fromUtf8("at most 200 entries"),
+                 QString::fromUtf8("at most %1 entries")
+                     .arg(TOOL_LIMIT("list_directory", "maxEntriesMax")));
+    text.replace(QString::fromUtf8("up to eight patterns"),
+                 QString::fromUtf8("up to %1 patterns")
+                     .arg(TOOL_LIMIT("search_files", "patternsMax")));
+    text.replace(QString::fromUtf8("Returns up to 200 hits"),
+                 QString::fromUtf8("Returns up to %1 hits")
+                     .arg(TOOL_LIMIT("search_files", "maxHitsMax")));
+    text.replace(QString::fromUtf8("no more than 32"),
+                 QString::fromUtf8("no more than %1")
+                     .arg(TOOL_LIMIT("find_in_files", "pathsMax")));
+    text.replace(QString::fromUtf8("Up to 200 hits"),
+                 QString::fromUtf8("Up to %1 hits")
+                     .arg(TOOL_LIMIT("find_in_files", "maxHitsMax")));
+    text.replace(QString::fromUtf8("at 36 to 300 dots per inch"),
+                 QString::fromUtf8("at %1 to %2 dots per inch")
+                     .arg(TOOL_LIMIT("pdf_page_image", "dpiMin"))
+                     .arg(TOOL_LIMIT("pdf_page_image", "dpiMax")));
+    text.replace(QString::fromUtf8("at most 12 at a time"),
+                 QString::fromUtf8("at most %1 at a time")
+                     .arg(TOOL_LIMIT("pdf_page_image", "pagesMax")));
+    text.replace(QString::fromUtf8("(1 to 200, default 40)"),
+                 QString::fromUtf8("(%1 to %2, default %3)")
+                     .arg(TOOL_LIMIT("terminal_read", "rowsMin"))
+                     .arg(TOOL_LIMIT("terminal_read", "rowsMax"))
+                     .arg(TOOL_LIMIT("terminal_read", "rowsDefault")));
+    text.replace(QString::fromUtf8("At most 5 instances"),
+                 QString::fromUtf8("At most %1 instances")
+                     .arg(TOOL_LIMIT("mcp", "maxInstances")));
+    text.replace(QString::fromUtf8("Results from 1 to 30."),
+                 QString::fromUtf8("Results from %1 to %2.")
+                     .arg(TOOL_LIMIT("web_search", "limitMin"))
+                     .arg(TOOL_LIMIT("web_search", "limitMax")));
+    text.replace(QString::fromUtf8("up to 30 addresses"),
+                 QString::fromUtf8("up to %1 addresses")
+                     .arg(TOOL_LIMIT("read_page", "urlsMax")));
+    text.replace(QString::fromUtf8("cut at 20000 characters"),
+                 QString::fromUtf8("cut at %1 characters")
+                     .arg(TOOL_LIMIT("browser", "textMaxChars")));
+    return text;
+}
 
-const PluginTitlePair kPluginTitles[] = {
-    { "Обмер модели",         "Inspect the model" },
-    { "Размеры",              "Measure" },
-    { "Преобразование",       "Transform" },
-    { "Конвертация",          "Convert" },
-    { "Сборка",               "Assembly" },
-    { "Чертёж",               "Drawing" },
-    { "Сечение",              "Section" },
-    { "Профиль",              "Profile" },
-    { "Контур",               "Profile" },
-    { "Круг",                 "Circle" },
-    { "Прямоугольник",        "Rectangle" },
-    { "Разбор тела",          "Decompose" },
-    { "Куб",                  "Box" },
-    { "Сфера",                "Sphere" },
-    { "Цилиндр",              "Cylinder" },
-    { "Тетраэдр",             "Tetrahedron" },
-    { "Выдавливание",         "Extrude" },
-    { "Вращение",             "Revolve" },
-    { "Булева операция",      "Boolean operation" },
-    { "Выпуклая оболочка",    "Convex hull" },
-    { "Положение тела",       "Place body" },
-    { "Отражение",            "Mirror" },
-    { "Слой",                 "Layer" },
-    { "Проекция",             "Project" },
-    { "Смещение",             "Offset" },
-    { "Смещение контура",     "Offset contour" },
-    { "Сглаживание",          "Smooth" },
-    { "Обрезка",              "Trim" },
-    { "Обрезка плоскостью",   "Trim with a plane" },
-    { "Уточнение",            "Refine" },
-    { "Уточнение сетки",      "Refine the mesh" },
-    { "Расширение",           "Expand" },
-    { "Твёрдое тело",         "Solid" },
-    { "Шестерня",             "Gear" },
-    { "Круговой массив",      "Circular pattern" },
-    { "Протяжка",             "Sweep" },
-};
-
-QString localizedPluginTitle(const QString &raw)
+/**
+ * @brief Fills the limit markers of a plugin description or schema.
+ *
+ * A plugin does not link Unique and cannot read tool_limits.ini, so it writes
+ * {{section.key}} into its texts; the numbers are filled in here. An edit of
+ * the ini therefore changes what the model reads without a rebuild.
+ */
+static QString applyLimitMarkers(QString text)
 {
-    const QString trimmed = raw.trimmed();
-    if (trimmed.isEmpty())
-        return trimmed;
-    const int count = int(sizeof(kPluginTitles) / sizeof(kPluginTitles[0]));
-    for (int i = 0; i < count; ++i)
-    {
-        if (trimmed != QString::fromUtf8(kPluginTitles[i].ru))
-            continue;
-        const QString english = QString::fromUtf8(kPluginTitles[i].en);
-        if (AppLocale::instance()->language() == QString::fromUtf8("en"))
-            return english;
-        const QString translated =
-            QCoreApplication::translate("ToolCatalog", kPluginTitles[i].en);
-        return translated.isEmpty() ? english : translated;
-    }
-    return trimmed;
+    text.replace(QString::fromUtf8("{{file_schema.filesMax}}"),
+                 QString::number(TOOL_LIMIT("file_schema", "filesMax")));
+    return text;
 }
 
 struct PluginTool
 {
     QString            id;
+    QString            title;
     QString            description;
     QJsonObject        schema;
     UniqueToolInvokeFn invoke;
 };
 
+typedef int (*PluginAbiFn)();
+typedef const char *(*PluginTextFn)();
+typedef int (*PluginCountFn)();
+typedef int (*PluginToolFn)(int, UniqueToolSpec *);
+
 struct LoadedLibrary
 {
-    QLibrary          *library;
-    QList<PluginTool>  tools;
+    QLibrary               *library;
+    QList<PluginTool>       tools;
+    QString                 title;
+    PluginTextFn            titleFn;
+    PluginCountFn           countFn;
+    PluginToolFn            toolFn;
+    UniqueToolSetLanguageFn setLanguage;
+    QString                 language;
 };
 
 QList<LoadedLibrary> gLibraries;
 QMutex gLoadMutex;
+
+/**
+ * @brief Current text of a plugin tool.
+ *
+ * A plugin localizes its own strings, and the language can change while the
+ * program runs, so a tool that is already installed in a worker asks here
+ * instead of keeping the text it was created with.
+ */
+QString pluginToolText(const QString &id, const QString &fallback,
+                       QJsonObject *schemaOut)
+{
+    for (int i = 0; i < gLibraries.size(); ++i)
+    {
+        const QList<PluginTool> &tools = gLibraries[i].tools;
+        for (int k = 0; k < tools.size(); ++k)
+        {
+            if (tools[k].id != id)
+                continue;
+            if (schemaOut)
+                *schemaOut = tools[k].schema;
+            return tools[k].description;
+        }
+    }
+    return fallback;
+}
 
 //----------------------------------------------
 
@@ -128,14 +171,21 @@ public:
         return _id;
     }
 
+    virtual bool hostTranslatesText() const
+    {
+        return false;
+    }
+
     virtual QString description() const
     {
-        return _description;
+        return pluginToolText(_id, _description, 0);
     }
 
     virtual QJsonObject parametersSchema() const
     {
-        return _schema;
+        QJsonObject schema;
+        pluginToolText(_id, QString(), &schema);
+        return schema.isEmpty() ? _schema : schema;
     }
 
     virtual QString invoke(QString argumentsJson, bool *ok)
@@ -163,6 +213,10 @@ public:
                 if (!root.isEmpty())
                     obj.insert(QString::fromUtf8("project_root"), root);
             }
+            // A plugin does not link Unique, so the numeric limits travel with
+            // the call (see src/toolplugin.h).
+            obj.insert(QString::fromUtf8("max_paths"),
+                       TOOL_LIMIT("file_schema", "filesMax"));
             args = QJsonDocument(obj).toJson(QJsonDocument::Compact);
         }
         const int rc = _invoke(args.constData(), output.data(), output.size(), &callOk);
@@ -302,8 +356,8 @@ const BuiltinRow kBuiltins[] = {
       false },
     { "delegate_task", "Delegate task",
       "Creates a child worker for a part that is cheaper as its own chat: a large "
-      "independent piece, a lack of context, another modality (image, speech, audio, video) "
-      "or an independent check when the user asked for it. A short lookup stays here. "
+      "independent piece, a lack of context, another modality (image, speech, audio, video). "
+      "A short lookup stays here. "
       "An already finished child can be called again.",
       false },
     { "list_child_workers", "Child workers",
@@ -335,8 +389,7 @@ const BuiltinRow kBuiltins[] = {
       false },
     { "complete_task", "Complete task",
       "A child worker tells the parent that its part is done. The root worker does not have this call: "
-      "it answers the user with a chat message. For an independent check the report includes the command, "
-      "the output and the flag that the project was not changed.",
+      "it answers the user with a chat message.",
       false },
     { "finish_task", "Finish task with report",
       "The task counts as finished only with this call, and the report is required: the full "
@@ -528,24 +581,35 @@ bool loadOneLibrary(const QString &path, QList<ToolOffer> *offers)
     library->setLoadHints(QLibrary::PreventUnloadHint);
     if (!library->load())
     {
+        qWarning("Unique: plugin %s not loaded: %s",
+                 qPrintable(path), qPrintable(library->errorString()));
         delete library;
         return false;
     }
-    typedef int (*AbiFn)();
-    typedef const char *(*TextFn)();
-    typedef int (*CountFn)();
-    typedef int (*ToolFn)(int, UniqueToolSpec *);
-    AbiFn abi = (AbiFn)library->resolve("unique_plugin_abi");
-    TextFn libraryId = (TextFn)library->resolve("unique_plugin_id");
-    TextFn libraryTitle = (TextFn)library->resolve("unique_plugin_title");
-    CountFn countFn = (CountFn)library->resolve("unique_plugin_tool_count");
-    ToolFn toolFn = (ToolFn)library->resolve("unique_plugin_tool");
+    PluginAbiFn abi = (PluginAbiFn)library->resolve("unique_plugin_abi");
+    PluginTextFn libraryId = (PluginTextFn)library->resolve("unique_plugin_id");
+    PluginTextFn libraryTitle = (PluginTextFn)library->resolve("unique_plugin_title");
+    PluginCountFn countFn = (PluginCountFn)library->resolve("unique_plugin_tool_count");
+    PluginToolFn toolFn = (PluginToolFn)library->resolve("unique_plugin_tool");
+    // Optional: a library that localizes its own strings exports it. A library
+    // without it keeps its English strings and works as before.
+    UniqueToolSetLanguageFn setLanguage =
+        (UniqueToolSetLanguageFn)library->resolve("unique_plugin_set_language");
     if (!abi || abi() != UNIQUE_TOOL_PLUGIN_ABI || !libraryId || !countFn || !toolFn)
     {
+        qWarning("Unique: plugin %s skipped: abi=%d expected=%d id=%d count=%d tool=%d",
+                 qPrintable(path), abi ? abi() : -1, UNIQUE_TOOL_PLUGIN_ABI,
+                 libraryId ? 1 : 0, countFn ? 1 : 0, toolFn ? 1 : 0);
         library->unload();
         delete library;
         return false;
     }
+    // Localization belongs to the plugin: pass the current interface language
+    // once, then read its already localized title and tools.
+    const QString language = AppLocale::instance()->language();
+    if (setLanguage)
+        setLanguage(language.toUtf8().constData());
+
     const QString idText = QString::fromUtf8(libraryId()).trimmed();
     QString titleText;
     if (libraryTitle && libraryTitle())
@@ -561,6 +625,12 @@ bool loadOneLibrary(const QString &path, QList<ToolOffer> *offers)
 
     LoadedLibrary loaded;
     loaded.library = library;
+    loaded.title = titleText;
+    loaded.titleFn = libraryTitle;
+    loaded.countFn = countFn;
+    loaded.toolFn = toolFn;
+    loaded.setLanguage = setLanguage;
+    loaded.language = language;
     const int count = countFn();
     for (int i = 0; i < count; ++i)
     {
@@ -571,10 +641,18 @@ bool loadOneLibrary(const QString &path, QList<ToolOffer> *offers)
         spec.schemaJson = 0;
         spec.invoke = 0;
         if (!toolFn(i, &spec) || !spec.id || !spec.invoke)
+        {
+            qWarning("Unique: plugin %s tool index %d skipped: no id or no entry point",
+                     qPrintable(path), i);
             continue;
+        }
         const QString toolId = QString::fromUtf8(spec.id).trimmed();
         if (!validToolId(toolId))
+        {
+            qWarning("Unique: plugin %s tool '%s' skipped: invalid id",
+                     qPrintable(path), qPrintable(toolId));
             continue;
+        }
         bool clash = false;
         foreach (const ToolOffer &have, *offers)
         {
@@ -585,15 +663,19 @@ bool loadOneLibrary(const QString &path, QList<ToolOffer> *offers)
             }
         }
         if (clash)
+        {
+            qWarning("Unique: plugin %s tool %s skipped: this id is already offered",
+                     qPrintable(path), qPrintable(toolId));
             continue;
+        }
         ToolOffer offer;
         offer.id = toolId;
-        offer.title = localizedPluginTitle(spec.title ? QString::fromUtf8(spec.title) : toolId);
+        offer.title = spec.title ? QString::fromUtf8(spec.title).trimmed() : toolId;
         if (offer.title.isEmpty())
             offer.title = toolId;
-        offer.description = spec.description
-                            ? QString::fromUtf8(spec.description).trimmed()
-                            : QString();
+        offer.description = applyLimitMarkers(spec.description
+                             ? QString::fromUtf8(spec.description).trimmed()
+                             : QString());
         offer.libraryId = idText;
         offer.libraryTitle = titleText;
         offer.builtin = false;
@@ -602,11 +684,13 @@ bool loadOneLibrary(const QString &path, QList<ToolOffer> *offers)
 
         PluginTool tool;
         tool.id = toolId;
-        tool.description = spec.description
+        tool.title = offer.title;
+        tool.description = applyLimitMarkers(spec.description
                            ? QString::fromUtf8(spec.description).trimmed()
-                           : offer.title;
+                           : offer.title);
         const QByteArray schemaBytes = spec.schemaJson
-                                       ? QByteArray(spec.schemaJson)
+                                       ? applyLimitMarkers(
+                                             QString::fromUtf8(spec.schemaJson)).toUtf8()
                                        : QByteArray("{}");
         const QJsonDocument doc = QJsonDocument::fromJson(schemaBytes);
         tool.schema = doc.isObject() ? doc.object() : QJsonObject();
@@ -615,6 +699,8 @@ bool loadOneLibrary(const QString &path, QList<ToolOffer> *offers)
     }
     if (loaded.tools.isEmpty())
     {
+        qWarning("Unique: plugin %s (id=%s) skipped: it offers no usable tool",
+                 qPrintable(path), qPrintable(idText));
         library->unload();
         delete library;
         return false;
@@ -655,9 +741,9 @@ void ToolCatalog::ensureLoaded()
         ToolOffer offer;
         offer.id = QString::fromUtf8(kBuiltins[i].id);
         offer.title = QCoreApplication::translate("ToolCatalog", kBuiltins[i].title);
-        offer.description = AppLocale::instance()->toolText(
+        offer.description = catalogueLimits(AppLocale::instance()->toolText(
             offer.id, QString::fromUtf8("description"), QString(),
-            QCoreApplication::translate("ToolCatalog", kBuiltins[i].description));
+            QCoreApplication::translate("ToolCatalog", kBuiltins[i].description)));
         offer.builtin = true;
         offer.decisionsOnly = kBuiltins[i].decisionsOnly;
         _offers.append(offer);
@@ -671,9 +757,9 @@ void ToolCatalog::ensureLoaded()
         ToolOffer offer;
         offer.id = QString::fromUtf8(kWebBuiltins[i].id);
         offer.title = QCoreApplication::translate("ToolCatalog", kWebBuiltins[i].title);
-        offer.description = AppLocale::instance()->toolText(
+        offer.description = catalogueLimits(AppLocale::instance()->toolText(
             offer.id, QString::fromUtf8("description"), QString(),
-            QCoreApplication::translate("ToolCatalog", kWebBuiltins[i].description));
+            QCoreApplication::translate("ToolCatalog", kWebBuiltins[i].description)));
         offer.libraryId = QString::fromUtf8(kWebLibraryId);
         offer.libraryTitle = QCoreApplication::translate("ToolCatalog", kWebLibraryTitle);
         offer.builtin = true;
@@ -692,6 +778,14 @@ void ToolCatalog::ensureLoaded()
         QDir::Files);
     foreach (const QString &name, names)
         loadOneLibrary(QFileInfo(dir.filePath(name)).absoluteFilePath(), &_offers);
+
+    // The plugins localize their own strings, so a language switch must reach
+    // every loaded library at once.
+    QObject::connect(AppLocale::instance(), &AppLocale::languageChanged,
+                     QCoreApplication::instance(),
+                     [](const QString &) {
+                         ToolCatalog::instance()->refreshPluginTexts();
+                     });
 }
 
 //----------------------------------------------
@@ -704,6 +798,8 @@ QList<ToolOffer> ToolCatalog::offers()
     const QString lang = AppLocale::instance()->language();
     if (_loadedLang != lang)
     {
+        // Plugin libraries translate themselves and answer the new language.
+        refreshPluginTexts();
         const int builtinCount = int(sizeof(kBuiltins) / sizeof(kBuiltins[0]));
         for (int i = 0; i < _offers.size(); ++i)
         {
@@ -715,9 +811,9 @@ QList<ToolOffer> ToolCatalog::offers()
                 if (offer.id != QString::fromUtf8(kBuiltins[k].id))
                     continue;
                 offer.title = QCoreApplication::translate("ToolCatalog", kBuiltins[k].title);
-                offer.description = AppLocale::instance()->toolText(
+                offer.description = catalogueLimits(AppLocale::instance()->toolText(
                     offer.id, QString::fromUtf8("description"), QString(),
-                    QCoreApplication::translate("ToolCatalog", kBuiltins[k].description));
+                    QCoreApplication::translate("ToolCatalog", kBuiltins[k].description)));
                 break;
             }
             const int webCount = int(sizeof(kWebBuiltins) / sizeof(kWebBuiltins[0]));
@@ -726,9 +822,9 @@ QList<ToolOffer> ToolCatalog::offers()
                 if (offer.id != QString::fromUtf8(kWebBuiltins[k].id))
                     continue;
                 offer.title = QCoreApplication::translate("ToolCatalog", kWebBuiltins[k].title);
-                offer.description = AppLocale::instance()->toolText(
+                offer.description = catalogueLimits(AppLocale::instance()->toolText(
                     offer.id, QString::fromUtf8("description"), QString(),
-                    QCoreApplication::translate("ToolCatalog", kWebBuiltins[k].description));
+                    QCoreApplication::translate("ToolCatalog", kWebBuiltins[k].description)));
                 break;
             }
         }
@@ -796,5 +892,75 @@ void ToolCatalog::addPlugins(Agent *agent, const QStringList &enabledIds)
             continue;
         agent->addTool(new PluginAgentTool(found.id, found.description,
                                            found.schema, found.invoke, agent));
+    }
+}
+
+//----------------------------------------------
+
+void ToolCatalog::refreshPluginTexts()
+{
+    const QString lang = AppLocale::instance()->language();
+    const QByteArray code = lang.toUtf8();
+    for (int i = 0; i < gLibraries.size(); ++i)
+    {
+        LoadedLibrary &library = gLibraries[i];
+        // A library without the optional entry point keeps its English strings.
+        if (!library.setLanguage)
+            continue;
+        library.setLanguage(code.constData());
+        library.language = lang;
+
+        QString title = (library.titleFn && library.titleFn())
+                        ? QString::fromUtf8(library.titleFn()).trimmed()
+                        : QString();
+        if (title.isEmpty())
+            title = library.title;
+        library.title = title;
+
+        const int count = library.countFn ? library.countFn() : 0;
+        for (int t = 0; t < count; ++t)
+        {
+            UniqueToolSpec spec;
+            spec.id = 0;
+            spec.title = 0;
+            spec.description = 0;
+            spec.schemaJson = 0;
+            spec.invoke = 0;
+            if (!library.toolFn || !library.toolFn(t, &spec) || !spec.id)
+                continue;
+            const QString toolId = QString::fromUtf8(spec.id).trimmed();
+            const QString toolTitle = spec.title
+                                      ? QString::fromUtf8(spec.title).trimmed()
+                                      : toolId;
+            const QString text = applyLimitMarkers(
+                        spec.description
+                        ? QString::fromUtf8(spec.description).trimmed()
+                        : toolTitle);
+            const QByteArray schemaBytes = spec.schemaJson
+                                           ? applyLimitMarkers(
+                                                 QString::fromUtf8(spec.schemaJson)).toUtf8()
+                                           : QByteArray("{}");
+            const QJsonDocument doc = QJsonDocument::fromJson(schemaBytes);
+            const QJsonObject schema = doc.isObject() ? doc.object() : QJsonObject();
+
+            for (int k = 0; k < library.tools.size(); ++k)
+            {
+                if (library.tools[k].id != toolId)
+                    continue;
+                library.tools[k].title = toolTitle;
+                library.tools[k].description = text;
+                library.tools[k].schema = schema;
+                break;
+            }
+            for (int o = 0; o < _offers.size(); ++o)
+            {
+                if (_offers[o].builtin || _offers[o].id != toolId)
+                    continue;
+                _offers[o].title = toolTitle;
+                _offers[o].description = text;
+                _offers[o].libraryTitle = library.title;
+                break;
+            }
+        }
     }
 }

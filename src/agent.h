@@ -144,6 +144,8 @@ public:
     bool                _askUserOnUnplannedStop;
     int                 _unplannedStopAttempts;
     void holdForExternal();
+    /** Pairs with holdForExternal: the wait is over, the loop may go on. */
+    void releaseExternal();
     void sealIncompleteToolCalls(QString reason);
     /**
      * @brief Waiting for the user: continue with more calls, or stop.

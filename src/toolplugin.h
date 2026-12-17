@@ -20,6 +20,8 @@ typedef int (*UniqueToolInvokeFn)(const char *argumentsJson,
                                   int outputCapacity,
                                   int *ok);
 
+typedef void (*UniqueToolSetLanguageFn)(const char *language);
+
 struct UniqueToolSpec
 {
     const char         *id;
@@ -43,6 +45,43 @@ struct UniqueToolSpec
  * When the arguments are a JSON object, the host sets "project_root" to the
  * open project directory and overwrites a value sent by the model. Relative
  * file paths should resolve against that directory.
+ *
+ * The host also adds the numeric limits of a plugin tool, because a plugin
+ * does not link Unique and cannot read config/tool_limits.ini itself:
+ *   "max_paths" - how many files one call may carry  ([file_schema] filesMax)
+ * The host overwrites it as well. A plugin must treat a missing value as its
+ * own default. A tool reply is never shortened by the host: the plugin
+ * returns the whole result.
+ *
+ * A description and a schema are plain UTF-8 text taken once when the library
+ * is loaded. To keep a number in that text equal to the limit, a plugin writes
+ * the marker {{section.key}} (for example {{file_schema.filesMax}}) and the
+ * host replaces it with the current value (src/toolcatalog.cpp,
+ * applyLimitMarkers).
+ *
+ * Localization belongs to the plugin. Unique does not translate a plugin
+ * string: the library title, the tool titles, the descriptions and the schema
+ * JSON are shown in the tool list and sent to the model exactly as the plugin
+ * returns them (only the {{section.key}} markers are filled in).
+ *
+ * void unique_plugin_set_language(const char *language);   // optional
+ *
+ * The plugin localizes its own strings and loads its own catalogue from
+ * <plugin directory>/strings/<language>/<library id>.txt, that is
+ * <program>/plugins/strings/ru/treesitter.txt. The catalogue is ordinary UTF-8
+ * text, one "English source<TAB>translation" per line, the same for every
+ * plugin (plugins/common/plugintranslate.h). When there is no file for the
+ * requested language (or the code is empty, or the library has no such file)
+ * the plugin keeps its English source strings. The code is UTF-8: "ru", "zh",
+ * "en".
+ *
+ * Unique calls the function once right after the library is loaded and again
+ * every time the interface language changes, for every loaded library. After
+ * the call Unique reads unique_plugin_title, unique_plugin_tool_count and
+ * unique_plugin_tool again, so the pointers must show the new strings at once
+ * and stay valid until the next call. A library that does not export this
+ * function keeps its English strings and works as before: the ABI version
+ * stays 1 and the function is optional.
  */
 
 #endif // TOOLPLUGIN_H

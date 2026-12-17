@@ -130,9 +130,10 @@ public:
     Worker *createRoot(ChatSession *session);
     Worker *createWorker(WorkerType type, QString id, ChatSession *session,
                          Worker *parent = 0, QString task = QString(),
-                         QString llmProfileId = QString());
+                         QString llmProfileId = QString(),
+                         QString presetId = QString());
     Worker *spawn(Worker *parent, WorkerType type, QString task, QString *error,
-                  QString llmProfileId = QString(), bool checkOnly = false,
+                  QString llmProfileId = QString(),
                   QString presetId = QString());
     /**
      * @brief Add a peer to the chief's group (creates the group if needed).
@@ -232,6 +233,7 @@ public:
                        QString llmProfileId = QString(), QString presetId = QString());
     Worker *toolByIdOrName(QString key) const;
     QString toolsSummary() const;
+
     /** Text for the model when a tool was stopped mid-run. Empty if none. */
     QString interruptedToolsNote() const;
     int toolQueueLength(Worker *tool) const;

@@ -4,6 +4,7 @@
 #include "filechangestore.h"
 #include "knowledgestore.h"
 #include "projectworkspace.h"
+#include "toollimits.h"
 #include "worker.h"
 #include "workermanager.h"
 //----------------------------------------------
@@ -199,8 +200,9 @@ static QJsonObject filesBatchSchema(bool contentRequired)
     files.insert(QString::fromUtf8("type"), QString::fromUtf8("array"));
     files.insert(QString::fromUtf8("items"), fileItem);
     files.insert(QString::fromUtf8("description"),
-                 QString::fromUtf8("Several files (max 16). Prefer this over many separate "
-                                   "calls when creating/writing independent files."));
+                 QString::fromUtf8("Several files (max %1). Prefer this over many separate "
+                                   "calls when creating/writing independent files.")
+                     .arg(TOOL_LIMIT("write_file", "filesMax")));
 
     QJsonObject properties;
     properties.insert(QString::fromUtf8("path"), path);
@@ -254,11 +256,11 @@ static bool collectFileEntries(const QJsonObject &args, bool contentRequired,
         }
         out->append(qMakePair(p, args.value(QString::fromUtf8("content")).toString()));
     }
-    if (out->size() > 16)
+    if (out->size() > TOOL_LIMIT("write_file", "filesMax"))
     {
         if (error)
-            *error = QString::fromUtf8("Too many files (%1); max 16 per call.")
-                         .arg(out->size());
+            *error = QString::fromUtf8("Too many files (%1); max %2 per call.")
+                         .arg(out->size()).arg(TOOL_LIMIT("write_file", "filesMax"));
         return false;
     }
     return true;
@@ -286,12 +288,12 @@ QJsonObject CreateFileAgentTool::parametersSchema() const
 QString CreateFileAgentTool::createOne(QString relPath, QString content, bool *ok)
 {
     QString error;
-    if (content.toUtf8().size() > ProjectWorkspace::maxWriteBytes)
+    if (content.toUtf8().size() > ProjectWorkspace::maxWriteBytes())
     {
         if (ok)
             *ok = false;
         return QString::fromUtf8("Content is too large (limit %1 bytes).")
-               .arg(ProjectWorkspace::maxWriteBytes);
+               .arg(ProjectWorkspace::maxWriteBytes());
     }
 
     QString absolute;
@@ -439,12 +441,12 @@ QJsonObject WriteFileAgentTool::parametersSchema() const
 QString WriteFileAgentTool::writeOne(QString relPath, QString content, bool *ok)
 {
     QString error;
-    if (content.toUtf8().size() > ProjectWorkspace::maxWriteBytes)
+    if (content.toUtf8().size() > ProjectWorkspace::maxWriteBytes())
     {
         if (ok)
             *ok = false;
         return QString::fromUtf8("Content is too large (limit %1 bytes).")
-               .arg(ProjectWorkspace::maxWriteBytes);
+               .arg(ProjectWorkspace::maxWriteBytes());
     }
 
     QString absolute;
@@ -692,12 +694,12 @@ QString ReplaceInFileAgentTool::invoke(QString argumentsJson, bool *ok)
 
     QString updated = previous;
     updated.replace(needle, replacement);
-    if (updated.toUtf8().size() > ProjectWorkspace::maxWriteBytes)
+    if (updated.toUtf8().size() > ProjectWorkspace::maxWriteBytes())
     {
         if (ok)
             *ok = false;
         return QString::fromUtf8("Content is too large (limit %1 bytes).")
-            .arg(ProjectWorkspace::maxWriteBytes);
+            .arg(ProjectWorkspace::maxWriteBytes());
     }
 
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -792,7 +794,7 @@ QString ReadFileAgentTool::name() const
 QString ReadFileAgentTool::description() const
 {
     return QString::fromUtf8(
-        "Read project text file(s) (~8 KB/file, ~12 KB/call). Prefer paths=[...] for several "
+        "Read project text file(s) (~%1 KB/file, ~%2 KB/call). Prefer paths=[...] for several "
         "independent files. Single path= still works. Use offset (1-based line) and limit to "
         "continue a long file — truncated replies include a ready continuation call. "
         "Each file body is tagged [[filectx id=fcN ...]]. FILE_DROP removes a body only "
@@ -800,7 +802,9 @@ QString ReadFileAgentTool::description() const
         "the configured size. Smaller bodies stay even if you list them. "
         "mode=outline gives declarations with line ranges instead of the text; symbol=NAME "
         "gives only the body of one function, method or class; since=HASH gives only what "
-        "changed since your previous call of that file.");
+        "changed since your previous call of that file.")
+        .arg(TOOL_LIMIT("read_file", "chunkChars") / 1024)
+        .arg(TOOL_LIMIT("read_file", "callChars") / 1024);
 }
 
 //----------------------------------------------
@@ -818,8 +822,9 @@ QJsonObject ReadFileAgentTool::parametersSchema() const
     pathItem.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
     paths.insert(QString::fromUtf8("items"), pathItem);
     paths.insert(QString::fromUtf8("description"),
-                 QString::fromUtf8("Several relative paths to read in one call (max 32). "
-                                   "Prefer this over many separate read_file calls."));
+                 QString::fromUtf8("Several relative paths to read in one call (max %1). "
+                                   "Prefer this over many separate read_file calls.")
+                     .arg(TOOL_LIMIT("read_file", "pathsMax")));
 
     QJsonObject offset;
     offset.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
@@ -889,7 +894,7 @@ QString ReadFileAgentTool::readOne(QString relPath, int offset, int limit, bool 
     }
 
     const qint64 size = file.size();
-    if (size > ProjectWorkspace::maxReadBytes)
+    if (size > ProjectWorkspace::maxReadBytes())
     {
         file.close();
         if (ok)
@@ -898,7 +903,7 @@ QString ReadFileAgentTool::readOne(QString relPath, int offset, int limit, bool 
             "File is too large to read as text (%1 bytes, limit %2). "
             "Use search_files or find_in_files for a substring or a regex.")
             .arg(size)
-            .arg(ProjectWorkspace::maxReadBytes);
+            .arg(ProjectWorkspace::maxReadBytes());
     }
     const QString text = ProjectWorkspace::decodeText(file.readAll());
     file.close();
@@ -919,7 +924,7 @@ QString ReadFileAgentTool::readOne(QString relPath, int offset, int limit, bool 
             .arg(total);
     }
 
-    const int chunkBudget = ProjectWorkspace::maxReadChunkChars;
+    const int chunkBudget = ProjectWorkspace::maxReadChunkChars();
     QString body;
     int end = start;
     while (end < total)
@@ -1194,7 +1199,7 @@ QString navOutlineFiles(ProjectWorkspace *workspace, const QStringList &paths, b
 {
     QString report;
     int good = 0;
-    const int budget = ProjectWorkspace::maxReadCallChars;
+    const int budget = ProjectWorkspace::maxReadCallChars();
     for (int i = 0; i < paths.size(); ++i)
     {
         QString error;
@@ -1274,7 +1279,7 @@ QString navSymbolText(ProjectWorkspace *workspace, const QString &rel,
         const QString body = navNumbered(lines, i, close);
         total += body.size();
         blocks.append(body);
-        if (total >= ProjectWorkspace::maxReadChunkChars)
+        if (total >= ProjectWorkspace::maxReadChunkChars())
         {
             blocks.append(QString::fromUtf8("... %1 more lines cut by the size limit")
                               .arg(qMax(0, close - i + 1)));
@@ -1292,7 +1297,7 @@ QString navSymbolText(ProjectWorkspace *workspace, const QString &rel,
     if (ok)
         *ok = true;
     return navClipText(blocks.join(QString::fromUtf8("\n---\n")),
-                       ProjectWorkspace::maxReadChunkChars);
+                       ProjectWorkspace::maxReadChunkChars());
 }
 
 QHash<QString, QPair<qint64, QString> > &navSinceStore()
@@ -1412,8 +1417,8 @@ QString ReadFileAgentTool::invoke(QString argumentsJson, bool *ok)
     {
         if (ok)
             *ok = false;
-        return QString::fromUtf8("Too many paths (%1); max 32 per read_file call.")
-            .arg(relPaths.size());
+        return QString::fromUtf8("Too many paths (%1); max %2 per read_file call.")
+            .arg(relPaths.size()).arg(TOOL_LIMIT("read_file", "pathsMax"));
     }
 
     // Opening an item of the knowledge base means the item is in use:
@@ -1473,7 +1478,7 @@ QString ReadFileAgentTool::invoke(QString argumentsJson, bool *ok)
 
     QString report;
     int okCount = 0;
-    const int callBudget = ProjectWorkspace::maxReadCallChars;
+    const int callBudget = ProjectWorkspace::maxReadCallChars();
     for (int i = 0; i < relPaths.size(); ++i)
     {
         if (report.size() >= callBudget)
@@ -1761,8 +1766,12 @@ QString ListDirectoryAgentTool::description() const
 {
     return QString::fromUtf8(
         "Shows the project directory tree as text: two spaces per level, a slash after a "
-        "folder, a human readable size after a file. depth 1 to 3 (default 1), at most 200 "
-        "entries, and an optional glob such as *.cpp. No file contents are read.");
+        "folder, a human readable size after a file. depth %1 to %2 (default %1), at most %4 "
+        "entries, and an optional glob such as *.cpp. No file contents are read.")
+        .arg(TOOL_LIMIT("list_directory", "depthMin"))
+        .arg(TOOL_LIMIT("list_directory", "depthMax"))
+        .arg(TOOL_LIMIT("list_directory", "maxEntriesDefault"))
+        .arg(TOOL_LIMIT("list_directory", "maxEntriesMax"));
 }
 
 //----------------------------------------------
@@ -1778,12 +1787,16 @@ QJsonObject ListDirectoryAgentTool::parametersSchema() const
     QJsonObject depth;
     depth.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     depth.insert(QString::fromUtf8("description"),
-                 QString::fromUtf8("How many levels to descend, 1 to 3. Default 1."));
+                 QString::fromUtf8("How many levels to descend, %1 to %2. Default %1.")
+                     .arg(TOOL_LIMIT("list_directory", "depthMin"))
+                     .arg(TOOL_LIMIT("list_directory", "depthMax")));
 
     QJsonObject maxEntries;
     maxEntries.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     maxEntries.insert(QString::fromUtf8("description"),
-                      QString::fromUtf8("How many entries to show, default 60, maximum 200."));
+                      QString::fromUtf8("How many entries to show, default %1, maximum %2.")
+                          .arg(TOOL_LIMIT("list_directory", "maxEntriesDefault"))
+                          .arg(TOOL_LIMIT("list_directory", "maxEntriesMax")));
 
     QJsonObject glob;
     glob.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
@@ -1879,17 +1892,19 @@ void navTreeWalk(ProjectWorkspace *workspace, const QString &absolute, int level
 QString listDirectoryTree(ProjectWorkspace *workspace, const QString &absolute,
                           const QJsonObject &args, bool *ok)
 {
-    int depth = args.value(QString::fromUtf8("depth")).toInt(1);
-    if (depth < 1)
-        depth = 1;
-    if (depth > 3)
-        depth = 3;
+    int depth = args.value(QString::fromUtf8("depth"))
+                    .toInt(TOOL_LIMIT("list_directory", "depthMin"));
+    if (depth < TOOL_LIMIT("list_directory", "depthMin"))
+        depth = TOOL_LIMIT("list_directory", "depthMin");
+    if (depth > TOOL_LIMIT("list_directory", "depthMax"))
+        depth = TOOL_LIMIT("list_directory", "depthMax");
 
-    int maxEntries = args.value(QString::fromUtf8("max_entries")).toInt(60);
+    int maxEntries = args.value(QString::fromUtf8("max_entries"))
+                         .toInt(TOOL_LIMIT("list_directory", "maxEntriesDefault"));
     if (maxEntries < 1)
         maxEntries = 1;
-    if (maxEntries > 200)
-        maxEntries = 200;
+    if (maxEntries > TOOL_LIMIT("list_directory", "maxEntriesMax"))
+        maxEntries = TOOL_LIMIT("list_directory", "maxEntriesMax");
 
     const QString globText = args.value(QString::fromUtf8("glob")).toString();
     const QRegularExpression glob = navGlobMask(globText);
@@ -1948,7 +1963,7 @@ QString ListDirectoryAgentTool::invoke(QString argumentsJson, bool *ok)
     int skipped = 0;
     for (int i = 0; i < infos.size(); ++i)
     {
-        if (entries.size() >= ProjectWorkspace::maxListEntries)
+        if (entries.size() >= ProjectWorkspace::maxListEntries())
         {
             skipped = infos.size() - i;
             break;

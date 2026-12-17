@@ -44,6 +44,9 @@ ___project___/
 Thumbs.db
 # Local Vosk library and speech models (downloaded, not part of the source tree).
 3rdparty/vosk/
+# tree-sitter runtime and grammars for the file_schema plugin: cloned, not tracked.
+# How to fetch them is written in plugins/treesitter/README.md.
+3rdparty/tree-sitter/
 build64/
 bin64/
  

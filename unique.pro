@@ -40,6 +40,8 @@ HEADERS += \
     src/debugwindow.h \
     src/idgen.h \
     src/appsettings.h \
+    src/checkstyle.h \
+    src/toollimits.h \
     src/appversion.h \
     src/balancedialog.h \
     src/browserlauncher.h \
@@ -121,6 +123,8 @@ SOURCES += \
     src/idgen.cpp \
     src/applocale.cpp \
     src/appsettings.cpp \
+    src/checkstyle.cpp \
+    src/toollimits.cpp \
     src/balancedialog.cpp \
     src/browserlauncher.cpp \
     src/browserlocator.cpp \

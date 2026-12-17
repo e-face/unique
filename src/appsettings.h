@@ -489,6 +489,25 @@ public:
     QString workerPresetsSummary() const;
     QString workerPresetsSummary(SettingsKind kind) const;
 
+    QString workerPresetsSummary(SettingsKind kind, bool withDictionary) const;
+
+    /** Functions of one preset as tool ids: the only source of a function list. */
+    static QStringList presetFunctionNames(const WorkerPreset &preset);
+    /**
+     * Dictionary "1:name,2:name,..." over the functions of every preset and the
+     * functions really installed on workers (@p extraNames). One numbering for
+     * the whole prefix: presets first, then new names in the order they appear.
+     */
+    QString functionIdDictionary(const QStringList &extraNames,
+                                 QHash<QString, int> *numbers) const;
+    QString functionIdDictionary(SettingsKind kind, const QStringList &extraNames,
+                                 QHash<QString, int> *numbers) const;
+    QString functionIdDictionary(QHash<QString, int> *numbers) const;
+    QString functionIdDictionary(SettingsKind kind, QHash<QString, int> *numbers) const;
+    /** Numbers of these ids in the shared dictionary, comma separated, complete. */
+    static QString functionNumbersLine(const QStringList &names,
+                                       const QHash<QString, int> &numbers);
+
     /**
      * @brief Top-level worker preset (chat root when a project is created).
      */

@@ -1,1 +1,1 @@
-原因：other_modality、context、independent、specialization 或 check。
+原因：other_modality、context、independent 或 specialization。

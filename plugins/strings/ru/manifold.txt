@@ -1,0 +1,137 @@
+# Manifold CAD plugin: English source<TAB>Russian translation (UTF-8).
+# Loaded by the plugin: plugins/strings/ru/manifold.txt next to the library.
+
+Box	Куб
+Sphere	Сфера
+Cylinder	Цилиндр
+Tetrahedron	Тетраэдр
+Extrude	Выдавливание
+Revolve	Вращение
+Boolean operation	Булева операция
+Convex hull	Выпуклая оболочка
+Place body	Положение тела
+Mirror	Отражение
+Layer	Слой
+Project	Проекция
+Refine the mesh	Уточнение сетки
+Smooth	Сглаживание
+Body properties	Свойства тела
+Trim with a plane	Обрезка плоскостью
+Offset contour	Смещение контура
+Profile	Контур
+Decompose	Разбор тела
+Circle	Круг
+Rectangle	Прямоугольник
+Gear	Шестерня
+Circular pattern	Круговой массив
+Sweep	Протяжка
+
+Builds a rectangular box with the Manifold kernel and writes STL, OBJ, or tessellated STEP. size is a single number or [x, y, z], default 1. center=true puts the center at zero, otherwise the minimal corner sits at zero. output is a new file.	Строит прямоугольный параллелепипед ядром Manifold и записывает STL, OBJ или мозаичный STEP. size — одно число или [x, y, z], по умолчанию 1. center=true ставит центр в ноль, иначе минимальный угол лежит в нуле. output — новый файл.
+Builds a sphere. radius is the radius. segments is the number of segments around a diameter, 0 picks a default. output is a new STL, OBJ, or tessellated STEP.	Строит сферу. radius — радиус. segments — число сегментов по диаметру, 0 выбирает само. output — новый STL, OBJ или мозаичный STEP.
+Builds a cylinder or a cone along Z. height is the height. radius is the bottom radius. radius_high is the top radius, default equal to the bottom one, 0 gives a cone. segments is the number of segments around the circle, 0 picks a default. center=true centres the body along its height.	Строит цилиндр или конус вдоль Z. height — высота. radius — нижний радиус. radius_high — верхний радиус, по умолчанию равен нижнему, 0 даёт конус. segments — сегменты окружности, 0 выбирает само. center=true центрирует тело по высоте.
+Builds a Manifold tetrahedron and scales it. size is a number or [x, y, z], default 1.	Строит тетраэдр Manifold и масштабирует его. size — число или [x, y, z], по умолчанию 1.
+Extrudes a flat contour along Z. polygon is one contour [[x, y], ...], polygons are several contours, an inner contour becomes a hole. path may point to JSON with these fields. height is the height. divisions is extra cross-sections. twist_deg is the twist of the top in degrees. scale_top is the top scale, a number or [x, y]; [0, 0] gives a cone. Contours must not overlap.	Выдавливает плоский контур вдоль Z. polygon — один контур [[x, y], ...], polygons — несколько контуров, внутренний контур становится отверстием. path может указать JSON с этими полями. height — высота. divisions — дополнительные сечения. twist_deg — закрутка верха в градусах. scale_top — масштаб верха, число или [x, y]; [0, 0] даёт конус. Контуры не должны накладываться.
+Revolves a contour about the Y axis and makes that axis the Z axis of the resulting body. The contour lies in the XY plane, the radius is positive X. The part left of the Y axis is discarded. degrees is the angle, default 360. segments is the number of segments around the circle, 0 picks a default.	Вращает контур вокруг оси Y и делает эту ось осью Z готового тела. Контур лежит в плоскости XY, радиус — положительный X. Часть левее оси Y отбрасывается. degrees — угол, по умолчанию 360. segments — сегменты по окружности, 0 выбирает само.
+Unites, subtracts, or intersects several solids. op: union, difference, or intersection. inputs is a list of STL, OBJ, or tessellated STEP, up to 128 files. With difference the other bodies are subtracted from the first one. An empty intersection gives an empty body. If the reply has shells greater than 1, the parts do not intersect and stayed separate: shift them so that they enter each other and repeat. This is not a kernel failure. output is a new file.	Объединяет, вычитает или пересекает несколько твёрдых тел. op: union, difference или intersection. inputs — список STL, OBJ или мозаичного STEP, до 128 файлов. При difference из первого тела вычитаются остальные. Пустое пересечение даёт пустое тело. Если в ответе shells больше 1, детали не пересекаются и остались отдельными: сдвинь их так, чтобы они входили друг в друга, и повтори. Это не поломка ядра. output — новый файл.
+Builds the convex hull of the meshes in inputs or of the points in points as a list of [x, y, z]. When points is set, the hulls of the meshes are not used. output is a new STL, OBJ, or tessellated STEP.	Строит выпуклую оболочку сеток из inputs или точек points как списка [x, y, z]. Если заданы points, оболочки сеток не используются. output — новый STL, OBJ или мозаичный STEP.
+Moves, rotates, and scales a solid. translate is the shift [x, y, z], applied last. rotate_deg is degrees [x, y, z]: first X, then Y, then Z. scale is a number or [x, y, z]. center=bbox rotates and scales about the bounding-box center, center=origin about zero. The source file is not changed.	Переносит, поворачивает и масштабирует твёрдое тело. translate — сдвиг [x, y, z], применяется последним. rotate_deg — градусы [x, y, z]: сначала X, затем Y, затем Z. scale — число или [x, y, z]. center=bbox вращает и масштабирует вокруг центра габарита, center=origin — вокруг нуля. Исходный файл не меняется.
+Mirrors a body about a plane through zero. normal is the normal of that plane. A zero normal is not allowed.	Отражает тело относительно плоскости, проходящей через ноль. normal — нормаль этой плоскости. Нулевая нормаль недопустима.
+Intersects a body with a plane of constant Z and writes the contours. height is the height of the plane, default 0. output ending in .json stores polygons, .svg a drawing. The reply gives the area and the number of contours.	Пересекает тело плоскостью постоянной Z и записывает контуры. height — высота плоскости, по умолчанию 0. output с окончанием .json хранит полигоны, .svg — чертёж. В ответе площадь и число контуров.
+Projects a body onto the XY plane and writes the outer contour. output is .json or .svg.	Проецирует тело на плоскость XY и записывает внешний контур. output — .json или .svg.
+Subdivides the edges of a mesh. mode=count and value=n split every edge into n pieces. mode=length and value set an approximate piece length. If the body already carries smoothing, the new vertices lie on the smoothed surface.	Делит рёбра сетки. mode=count и value=n делят каждое ребро на n частей. mode=length и value задают примерную длину куска. Если у тела уже есть сглаживание, новые вершины лежат на сглаженной поверхности.
+Rounds the edges and then refines the mesh so that the rounding becomes visible. angle_deg is the angle between normals sharper than which an edge stays sharp, default 60. smoothness from 0 to 1 sets the rounding of sharp edges. refine is how many pieces each edge is split into, default 2.	Скругляет рёбра и затем уточняет сетку, чтобы скругление стало видно. angle_deg — угол между нормалями, острее которого ребро остаётся острым, по умолчанию 60. smoothness от 0 до 1 задаёт скругление острых рёбер. refine — на сколько частей делить ребро, по умолчанию 2.
+Reports the volume, area, surface kind, bounding box, triangle count, and body status. other is a second body: then gap is the gap between them, and 0 means intersection or contact. search is the largest gap that is still measured.	Сообщает объём, площадь, род поверхности, габарит, число треугольников и статус тела. other — второе тело: тогда gap — зазор между ними, а 0 означает пересечение или касание. search — наибольший зазор, который ещё измеряется.
+mode=trim keeps the part of the body on the side of the normal. mode=split writes both parts: output and output_b. normal is the plane normal, default [0, 0, 1]. offset is the distance of the plane from zero along the normal.	mode=trim оставляет часть тела со стороны нормали. mode=split пишет обе части: output и output_b. normal — нормаль плоскости, по умолчанию [0, 0, 1]. offset — расстояние плоскости от нуля вдоль нормали.
+Offsets a flat contour by delta. A negative delta shrinks the contour. join: miter, round, or square, default miter. miter_limit defaults to 2. polygon, polygons, or path is the source contour. If height is set, the result is extruded into a body, otherwise a .json or .svg is written.	Смещает плоский контур на delta. Отрицательное delta уменьшает контур. join: miter, round или square, по умолчанию miter. miter_limit по умолчанию 2. polygon, polygons или path — исходный контур. Если задан height, результат выдавливается в тело, иначе пишется .json или .svg.
+A boolean operation of flat contours. op: union, difference, or intersection. Give polygons and polygons_b, or a list of inputs of JSON profiles. epsilon simplifies the contour. height extrudes the result into a body, otherwise a contour is written.	Булева операция плоских контуров. op: union, difference или intersection. Можно дать polygons и polygons_b либо список inputs из JSON-профилей. epsilon упрощает контур. height выдавливает результат в тело, иначе пишется контур.
+Splits unconnected shells into separate files. output is a base path: the parts get the suffixes _0, _1 before the extension. The reply gives the number of parts.	Разделяет несвязанные оболочки на отдельные файлы. output — путь-основа: части получают суффиксы _0, _1 перед расширением. В ответе число частей.
+Builds a circle. radius is the radius, segments is the number of segments, 0 picks a default. If height is set, the circle is extruded into a cylinder and a mesh is written. Otherwise output is .json or .svg.	Строит круг. radius — радиус, segments — сегменты, 0 выбирает само. Если задан height, круг выдавливается в цилиндр и пишется сетка. Иначе output — .json или .svg.
+Builds a rectangle. size is a side or [width, height], center puts it at zero. If height is set, the rectangle is extruded into a prism. Otherwise a contour is written.	Строит прямоугольник. size — сторона или [ширина, высота], center ставит его в ноль. Если задан height, прямоугольник выдавливается в призму. Иначе пишется контур.
+Builds an external involute gear. module is the module. teeth is the tooth count, from 4 to 200. width is the width along +Z, the base sits at zero. pressure_deg is the pressure angle, default 20. addendum and dedendum are the addendum and dedendum coefficients as fractions of the module, default 1 and 1.25, they are not lengths. backlash is the arc backlash at the pitch circle. helix_deg is the twist of the tooth over the width. bevel_deg is the pitch-cone angle, 0 gives a spur gear. bore is the hole radius, 0 leaves no hole. output is a new STL, OBJ, or tessellated STEP. A .step file is a triangle mesh, these functions read it. cad_inspect reads STL, OBJ, and DXF.	Строит внешнюю эвольвентную шестерню. module — модуль. teeth — число зубьев, от 4 до 200. width — ширина вдоль +Z, основание в нуле. pressure_deg — угол зацепления, по умолчанию 20. addendum и dedendum — коэффициенты головки и ножки в долях модуля, по умолчанию 1 и 1.25, это не длины. backlash — зазор по дуге делительной окружности. helix_deg — закрутка зуба на ширине. bevel_deg — угол делительного конуса, 0 даёт цилиндрическую шестерню. bore — радиус отверстия, 0 без отверстия. output — новый STL, OBJ или мозаичный STEP. Файл .step — сетка треугольников, его читают эти функции. cad_inspect читает STL, OBJ и DXF.
+Copies a body around an axis on a circle. path is the source mesh. count is the number of copies, from 2. axis is x, y, or z, default z. angle_deg is the full angle, default 360, the copy at the full turn is not repeated. center is the center [x, y, z]. union fuses the copies into one body, default true. If the copies do not touch, shells is greater than 1: they stayed separate. output is STL, OBJ, or tessellated STEP.	Копирует тело по окружности вокруг оси. path — исходная сетка. count — число копий, от 2. axis — x, y или z, по умолчанию z. angle_deg — полный угол, по умолчанию 360, копия на полном обороте не повторяется. center — центр [x, y, z]. union — объединить копии в одно тело, по умолчанию true. Если копии не касаются, shells больше 1: они остались отдельными. output — STL, OBJ или мозаичный STEP.
+Sweeps a profile along a path and closes the ends. polygon is a contour [[x, y], ...] in the plane normal to the path start: x along the normal, y along the binormal. profile_radius is a circle instead of a contour. path is a polyline [[x, y, z], ...]. Instead of path you can set helix_radius, pitch (the rise per turn) and turns. A path and a helix cannot be set at the same time. segments is the number of circle segments or points per turn, default 24. output is STL, OBJ, or tessellated STEP.	Протягивает профиль вдоль пути и закрывает торцы. polygon — контур [[x, y], ...] в плоскости, перпендикулярной началу пути: x вдоль нормали, y вдоль бинормали. profile_radius — круг вместо контура. path — ломаная [[x, y, z], ...]. Вместо path можно задать helix_radius, pitch (подъём за оборот) и turns. Одновременно путь и спираль задавать нельзя. segments — сегменты круга или точки на оборот, по умолчанию 24. output — STL, OBJ или мозаичный STEP.
+
+.json or .svg, or .stl, .obj, .step, or .stp when height is set.	.json или .svg, либо .stl, .obj, .step или .stp, если задан height.
+.json or .svg, or a mesh when height is set.	.json или .svg, либо сетка, если задан height.
+0 picks a default.	0 выбирает значение по умолчанию.
+0 to 1, applied to sharp edges. Default 0.	От 0 до 1, применяется к острым рёбрам. По умолчанию 0.
+Addendum coefficient, fraction of module. Default 1. Not a length.	Коэффициент головки зуба в долях модуля. По умолчанию 1. Это не длина.
+Arc backlash at the pitch circle. Default 0.	Зазор по дуге делительной окружности. По умолчанию 0.
+Center the solid along Z.	Центрировать тело по Z.
+Center the solid on the origin.	Центрировать тело в начале координат.
+Circle profile. Do not set it together with polygon.	Круглый профиль. Не задавать вместе с polygon.
+Circle segments, or points per helix turn. Default 24.	Сегменты круга или точки на оборот спирали. По умолчанию 24.
+Contour in XY. Positive X is the radius.	Контур в плоскости XY. Радиус — положительный X.
+Contours. An inner contour becomes a hole.	Контуры. Внутренний контур становится отверстием.
+count splits every edge into value pieces. length keeps pieces about value long.	count делит каждое ребро на value частей. length делает куски примерно по value длиной.
+Dedendum coefficient, fraction of module. Default 1.25. Not a length.	Коэффициент ножки зуба в долях модуля. По умолчанию 1.25. Это не длина.
+Default 2.	По умолчанию 2.
+Degrees [x, y, z]: X, then Y, then Z.	Градусы [x, y, z]: сначала X, затем Y, затем Z.
+Distance of the plane from the origin along the normal.	Расстояние плоскости от начала координат вдоль нормали.
+Edge length, or [x, y, z]. Default 1.	Длина ребра или [x, y, z]. По умолчанию 1.
+Edges sharper than this stay sharp. Default 60.	Рёбра острее этого угла остаются острыми. По умолчанию 60.
+External tooth count, from 4 to 200.	Число внешних зубьев, от 4 до 200.
+Extra cross-sections. Default 0.	Дополнительные сечения. По умолчанию 0.
+Extra sections along the width. Default 8 when helix_deg is set.	Дополнительные сечения по ширине. По умолчанию 8, если задан helix_deg.
+Extrusion length along Z.	Длина выдавливания вдоль Z.
+Face width along +Z. The base sits at Z=0.	Ширина зуба вдоль +Z. Основание лежит при Z=0.
+File stem. Parts are written as stem_0, stem_1, and so on.	Основа имени файла. Части пишутся как stem_0, stem_1 и так далее.
+Fuse the copies into one solid. Default true.	Объединить копии в одно тело. По умолчанию true.
+Helix radius. Do not set it together with path.	Радиус спирали. Не задавать вместе с path.
+Hole radius. 0 leaves a solid hub.	Радиус отверстия. 0 оставляет сплошную ступицу.
+JSON profile paths.	Пути к JSON-профилям.
+JSON profile with polygon or polygons.	JSON-профиль с polygon или polygons.
+JSON profile.	JSON-профиль.
+Largest gap to measure. Default is the sum of the bounding-box diagonals.	Наибольший измеряемый зазор. По умолчанию — сумма диагоналей габаритных коробок.
+miter, round, or square. Default miter.	miter, round или square. По умолчанию miter.
+Module. Tooth size is module times the coefficients.	Модуль. Размер зуба равен модулю, умноженному на коэффициенты.
+Negative side for split. Default adds _b before the extension.	Отрицательная сторона при split. По умолчанию к имени перед расширением добавляется _b.
+New .json or .svg contour.	Новый контур .json или .svg.
+New .json or .svg silhouette on XY.	Новый силуэт .json или .svg на XY.
+New .stl, .obj, .step, or .stp file for the positive side.	Новый файл .stl, .obj, .step или .stp для положительной стороны.
+New .stl, .obj, .step, or .stp file.	Новый файл .stl, .obj, .step или .stp.
+New .stl, .obj, .step, or .stp file. STEP is a triangle solid.	Новый файл .stl, .obj, .step или .stp. STEP здесь — сетка треугольников.
+Normal of the mirror plane through the origin.	Нормаль плоскости отражения, проходящей через начало координат.
+Number of copies, from 2 to 360.	Число копий, от 2 до 360.
+Number of turns. Required with helix_radius.	Число оборотов. Требуется вместе с helix_radius.
+Offset distance. Negative insets.	Расстояние смещения. Отрицательное значение сужает контур.
+One contour [[x, y], ...].	Один контур [[x, y], ...].
+One number or [x, y, z].	Одно число или [x, y, z].
+origin or bbox. bbox rotates and scales about the bounding-box center.	origin или bbox. bbox вращает и масштабирует вокруг центра габарита.
+Pitch-cone angle. 0 is a spur gear.	Угол делительного конуса. 0 — цилиндрическая шестерня.
+Plane normal. Default [0, 0, 1].	Нормаль плоскости. По умолчанию [0, 0, 1].
+Points [x, y, z]. Used instead of inputs when present.	Точки [x, y, z]. Если заданы, используются вместо inputs.
+Points along one involute flank. Default 6.	Точки вдоль одной эвольвентной боковой стороны. По умолчанию 6.
+Polyline [[x, y, z], ...], at least 2 points. A repeated first point closes it.	Ломаная [[x, y, z], ...], не меньше 2 точек. Повторённая первая точка замыкает её.
+Pressure angle in degrees. Default 20.	Угол зацепления в градусах. По умолчанию 20.
+Profile [[x, y], ...] in the plane normal to the path start. x is the normal, y is the binormal.	Профиль [[x, y], ...] в плоскости, перпендикулярной началу пути. x — нормаль, y — бинормаль.
+Radius at the bottom.	Радиус внизу.
+Radius at the top. Default matches radius. 0 makes a cone.	Радиус вверху. По умолчанию равен нижнему радиусу. 0 даёт конус.
+Revolution angle. Default 360.	Угол вращения. По умолчанию 360.
+Rise per turn. Required with helix_radius.	Подъём за оборот. Требуется вместе с helix_radius.
+Rotation center [x, y, z]. Default 0.	Центр вращения [x, y, z]. По умолчанию 0.
+Scale of the unit tetrahedron, a number or [x, y, z].	Масштаб единичного тетраэдра: число или [x, y, z].
+Second contour list.	Второй список контуров.
+Second solid. When set, gap is the separation, or 0 when the solids overlap.	Второе тело. Если задано, gap — расстояние между телами или 0, если тела пересекаются.
+Segments around a diameter. 0 picks a default.	Сегменты по диаметру. 0 выбирает значение по умолчанию.
+Segments around the circle. 0 picks a default.	Сегменты по окружности. 0 выбирает значение по умолчанию.
+Segments for round joins. 0 picks a default.	Сегменты для круглых стыков. 0 выбирает значение по умолчанию.
+Shift [x, y, z] applied last.	Сдвиг [x, y, z], применяется последним.
+Side, or [width, height]. Default 1.	Сторона или [ширина, высота]. По умолчанию 1.
+Simplify tolerance. 0 keeps the exact contour.	Допуск упрощения. 0 сохраняет контур точно.
+STL, OBJ, or tessellated STEP paths.	Пути к STL, OBJ или мозаичному STEP.
+STL, OBJ, or tessellated STEP paths. Difference subtracts every file after the first.	Пути к STL, OBJ или мозаичному STEP. При difference из первого файла вычитаются все остальные.
+STL, OBJ, or tessellated STEP solid.	STL, OBJ или мозаичное STEP-тело.
+Subdivide each edge into this many pieces so the rounding is visible. Default 2.	Делить каждое ребро на столько частей, чтобы скругление было видно. По умолчанию 2.
+Top scale, a number or [x, y]. [0, 0] makes a cone.	Масштаб верха, число или [x, y]. [0, 0] даёт конус.
+Total angle. Default 360. The copy at the full turn is not repeated.	Полный угол. По умолчанию 360. Копия на полном обороте не повторяется.
+trim keeps the positive side. split writes both sides.	trim оставляет положительную сторону. split пишет обе стороны.
+Twist of the tooth over the face width, in degrees. Default 0.	Закрутка зуба по ширине, в градусах. По умолчанию 0.
+Twist of the top, degrees.	Закрутка верха, градусы.
+union, difference, or intersection.	union, difference или intersection.
+When set, extrude the circle.	Если задан, круг выдавливается.
+When set, extrude the offset contour.	Если задан, смещённый контур выдавливается.
+When set, extrude the rectangle.	Если задан, прямоугольник выдавливается.
+When set, extrude the result.	Если задан, результат выдавливается.
+x, y, or z. Default z.	x, y или z. По умолчанию z.
+Z of the cutting plane. Default 0.	Z секущей плоскости. По умолчанию 0.

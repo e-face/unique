@@ -1,1 +1,1 @@
-Причина: other_modality, context, independent, specialization или check.
+Причина: other_modality, context, independent или specialization.

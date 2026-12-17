@@ -232,6 +232,13 @@ private:
     /** True while the chief really works: the agent is busy or the worker is not idle. */
     bool rootWorkInProgress() const;
     ChatSession *sessionByWidget(ConversationWidget *widget) const;
+    /** Never drop an answer to a prompt silently: say what happened in the journal. */
+    void notePromptAnswerLost(const QString &text);
+    /**
+     * Session for an answer that came from a chat widget. The widget of the main
+     * chat is not always listed in _sessions, so the current session is the fallback.
+     */
+    ChatSession *sessionForPromptWidget(ConversationWidget *widget) const;
     ChatSession *sessionByAgent(QObject *agent) const;
     ChatSession *sessionByTabWidget(QWidget *widget) const;
     void loadOpenChats();

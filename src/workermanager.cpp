@@ -194,12 +194,7 @@ QString WorkerManager::limitsSummaryFor(Worker *worker) const
             "You report your finished part to your parent with complete_task. "
             "You do not answer the user. ");
     }
-    if (worker->isCheckOnly())
-    {
-        text += QString::fromUtf8(
-            "You only check. You cannot edit files and you cannot spawn children. ");
-    }
-    else if (worker->canSpawnChildren())
+    if (worker->canSpawnChildren())
     {
         if (!canSpawnLeafUnder(worker))
         {
@@ -420,11 +415,11 @@ Worker *WorkerManager::createRoot(ChatSession *session)
     QString profileId;
     if (!preset.id.isEmpty() && preset.type == WorkerTypeExecutor)
         profileId = preset.profileId.trimmed();
+    const QString rootPresetId = (!preset.id.isEmpty() && preset.type == WorkerTypeExecutor)
+                                 ? preset.id.trimmed() : QString();
     Worker *worker = createWorker(WorkerTypeExecutor,
                                   session ? session->id() : QString(), session,
-                                  0, QString(), profileId);
-    if (!preset.id.isEmpty() && preset.type == WorkerTypeExecutor)
-        worker->setPresetId(preset.id);
+                                  0, QString(), profileId, rootPresetId);
     emit treeChanged();
     return worker;
 }
@@ -432,7 +427,8 @@ Worker *WorkerManager::createRoot(ChatSession *session)
 //----------------------------------------------
 
 Worker *WorkerManager::createWorker(WorkerType type, QString id, ChatSession *session,
-                                    Worker *parent, QString task, QString llmProfileId)
+                                    Worker *parent, QString task, QString llmProfileId,
+                                    QString presetId)
 {
     // The id is made here, where the live workers are visible, so it cannot repeat.
     QStringList takenWorkerIds;
@@ -466,6 +462,11 @@ Worker *WorkerManager::createWorker(WorkerType type, QString id, ChatSession *se
         connect(worker, SIGNAL(stateChanged()), this, SLOT(sltToolStateChanged()));
         connect(worker, SIGNAL(finished()), this, SLOT(sltToolFinished()));
     }
+    // The preset must be known before the tools are installed: MainWindow installs
+    // them from workerCreated, and without the id the worker gets the tools of the
+    // first preset with the same role and profile instead of its own function list.
+    if (!presetId.trimmed().isEmpty())
+        worker->setPresetId(presetId.trimmed());
     emit workerCreated(worker);
     return worker;
 }
@@ -475,7 +476,7 @@ Worker *WorkerManager::createWorker(WorkerType type, QString id, ChatSession *se
 Worker *WorkerManager::createTool(Worker *creator, QString name, QString purpose, QString *error,
                                   QString llmProfileId, QString presetId)
 {
-    if (!creator || creator->isTool() || creator->isCheckOnly()
+    if (!creator || creator->isTool()
         || creator->type() != WorkerTypeExecutor)
     {
         if (error)
@@ -519,9 +520,8 @@ Worker *WorkerManager::createTool(Worker *creator, QString name, QString purpose
         }
     }
 
-    Worker *tool = createWorker(WorkerTypeTool, QString(), 0, 0, QString(), profileId);
-    if (!presetId.trimmed().isEmpty())
-        tool->setPresetId(presetId);
+    Worker *tool = createWorker(WorkerTypeTool, QString(), 0, 0, QString(), profileId,
+                                presetId);
     tool->setToolName(cleanName);
     tool->setToolPurpose(cleanPurpose);
     refreshPrompt(tool);
@@ -574,46 +574,6 @@ bool WorkerManager::toolBusy(Worker *tool) const
 
 static WorkerPreset presetBoundTo(const Worker *worker);
 
-static QString liveToolFunctions(Worker *tool)
-{
-    if (tool && tool->session() && tool->session()->agent())
-    {
-        const QStringList names = tool->session()->agent()->toolNames();
-        if (!names.isEmpty())
-        {
-            if (names.size() > 40)
-                return names.mid(0, 40).join(QString::fromUtf8(","))
-                       + QString::fromUtf8(",...");
-            return names.join(QString::fromUtf8(","));
-        }
-    }
-    const WorkerPreset preset = presetBoundTo(tool);
-    if (preset.toolIdsSet)
-    {
-        QStringList ids;
-        foreach (const QString &id, preset.toolIds)
-        {
-            const QString clean = id.trimmed();
-            if (clean.isEmpty()
-                || clean == QString::fromUtf8("list_tools")
-                || clean == QString::fromUtf8("list_worker_presets"))
-                continue;
-            ids.append(clean);
-        }
-        if (!ids.isEmpty())
-            return ids.join(QString::fromUtf8(","));
-        return AppLocale::instance()->model(QString::fromUtf8("preset_none"),
-                                            QString::fromUtf8("(none)"));
-    }
-    return AppLocale::instance()->model(
-        QString::fromUtf8("preset_default_tools"),
-        QString::fromUtf8(
-        "(default: files, shell, complete_task, read_settings, ask_user, "
-        "edit_settings; not plan_work, delegate_task, create_tool)"));
-}
-
-//----------------------------------------------
-
 QString WorkerManager::toolsSummary() const
 {
     const QList<Worker *> list = tools();
@@ -635,39 +595,24 @@ QString WorkerManager::toolsSummary() const
         QString purpose = tool->toolPurpose().simplified();
         if (purpose.size() > 300)
             purpose = purpose.left(297) + QString::fromUtf8("...");
+        // The preset parameters are described once in the preset list: a tool
+        // line only points at its preset and keeps what is its own.
         const WorkerTaskKind modality = modalityOf(tool);
         LlmProfile profile;
         if (!tool->llmProfileId().trimmed().isEmpty())
             profile = AppSettings::instance()->profileById(tool->llmProfileId());
         if (profile.id.isEmpty())
             profile = AppSettings::instance()->profileForWorkerType(WorkerTypeTool);
-        QString profileName = profile.name.trimmed();
-        if (profileName.isEmpty())
-            profileName = profile.id.isEmpty() ? QString::fromUtf8("?") : profile.id;
-        QString modelPurpose = profile.purpose.trimmed().simplified();
-        if (modelPurpose.isEmpty())
-            modelPurpose = QString::fromUtf8("-");
-        else if (modelPurpose.size() > 120)
-            modelPurpose = modelPurpose.left(117) + QString::fromUtf8("...");
         const ModelCapabilities caps =
             ModelCapabilityService::instance()->capabilitiesFor(profile);
-        const QString params = mediaParamsLine(modality, caps);
-        if (!params.isEmpty())
+        if (!mediaParamsLine(modality, caps).isEmpty())
             anyMedia = true;
-        QString detail = purpose;
-        if (!params.isEmpty())
-            detail = QString::fromUtf8("params: %1 | %2").arg(params, purpose);
-        detail = QString::fromUtf8("functions=%1 | %2").arg(liveToolFunctions(tool), detail);
+        const QString boundPreset = presetBoundTo(tool).id.trimmed();
         text += QString::fromUtf8(
-                    "\n- tool_id=%1 name=\"%2\" [%3] modality=%4 profile=\"%5\" model=%6 "
-                    "model_purpose=\"%7\" caps={%8}: %9")
+                    "\n- tool_id=%1 name=\"%2\" [%3] preset=%4 purpose=\"%5\"")
                     .arg(tool->id(), tool->toolName(), status,
-                         workerTaskKindToString(modality), profileName,
-                         profile.model.trimmed().isEmpty() ? QString::fromUtf8("?")
-                                                           : profile.model.trimmed(),
-                         modelPurpose,
-                         caps.summary(),
-                         detail);
+                         boundPreset.isEmpty() ? QString::fromUtf8("(none)") : boundPreset,
+                         purpose);
     }
     if (anyMedia)
     {
@@ -957,7 +902,7 @@ bool WorkerManager::canSpawn(WorkerType parentType, WorkerType childType) const
 //----------------------------------------------
 
 Worker *WorkerManager::spawn(Worker *parent, WorkerType type, QString task, QString *error,
-                             QString llmProfileId, bool checkOnly, QString presetId)
+                             QString llmProfileId, QString presetId)
 {
     if (!parent)
     {
@@ -1055,18 +1000,8 @@ Worker *WorkerManager::spawn(Worker *parent, WorkerType type, QString task, QStr
         return 0;
     }
     // CONTEXT HANDOFF goes into injectContext at startTask, not into the assignment text.
-    if (checkOnly)
-    {
-        const QString files = changedFilesForChildren(parent);
-        if (!files.isEmpty() && !trimmed.contains(QString::fromUtf8("Files changed")))
-            trimmed += QString::fromUtf8("\n\n") + files;
-    }
-
-    Worker *child = createWorker(WorkerTypeExecutor, QString(), 0, parent, trimmed, llmProfileId);
-    if (!presetId.trimmed().isEmpty())
-        child->setPresetId(presetId);
-    if (checkOnly)
-        child->setCheckOnly(true);
+    Worker *child = createWorker(WorkerTypeExecutor, QString(), 0, parent, trimmed,
+                                 llmProfileId, presetId);
     ++_spawnCount;
     {
         QSettings telemetry(AppSettings::settingsFilePath(), QSettings::IniFormat);
@@ -1151,7 +1086,7 @@ Worker *WorkerManager::addGroupMember(Worker *chief, QString presetId, QString *
             *error = QString::fromUtf8("Chief worker is missing.");
         return 0;
     }
-    if (chief->type() != WorkerTypeExecutor || chief->isCheckOnly())
+    if (chief->type() != WorkerTypeExecutor)
     {
         if (error)
             *error = QString::fromUtf8(
@@ -1230,8 +1165,7 @@ Worker *WorkerManager::addGroupMember(Worker *chief, QString presetId, QString *
         chief->setGroupRole(GroupRoleChief);
 
     Worker *peer = createWorker(preset.type, QString(), 0, chief, QString(),
-                                preset.profileId);
-    peer->setPresetId(preset.id);
+                                preset.profileId, preset.id);
     peer->setGroupId(chief->groupId());
     peer->setGroupRole(GroupRoleInterlocutor);
     peer->setTask(QString::fromUtf8(
@@ -3180,20 +3114,17 @@ static void addLlmRoleTools(WorkerManager *manager, Agent *agent, Worker *worker
     case WorkerTypeManager:
     case WorkerTypeTester:
     case WorkerTypeExecutor:
-        if (!worker->isCheckOnly())
-        {
-            agent->addTool(new ListChildWorkersTool(worker, agent));
-            agent->addTool(new GetChildResultTool(worker, agent));
-            agent->addTool(new DelegateTaskTool(manager, worker, agent));
-            agent->addTool(new DismissChildWorkerTool(manager, worker, agent));
-            agent->addTool(new AddGroupMemberTool(manager, worker, agent));
-            agent->addTool(new CreateToolTool(manager, worker, agent));
-            agent->addTool(new DeleteToolTool(manager, worker, agent));
-            agent->addTool(new PlanWorkTool(worker, agent));
-        }
+        agent->addTool(new ListChildWorkersTool(worker, agent));
+        agent->addTool(new GetChildResultTool(worker, agent));
+        agent->addTool(new DelegateTaskTool(manager, worker, agent));
+        agent->addTool(new DismissChildWorkerTool(manager, worker, agent));
+        agent->addTool(new AddGroupMemberTool(manager, worker, agent));
+        agent->addTool(new CreateToolTool(manager, worker, agent));
+        agent->addTool(new DeleteToolTool(manager, worker, agent));
+        agent->addTool(new PlanWorkTool(worker, agent));
         agent->addTool(new RunToolTool(manager, worker, agent));
         if (!worker->isRoot())
-            agent->addTool(new CompleteTaskTool(worker, agent));
+        agent->addTool(new CompleteTaskTool(worker, agent));
         else
             agent->addTool(new FinishTaskTool(worker, agent));
         break;
@@ -3473,6 +3404,9 @@ static WorkerPreset presetBoundTo(const Worker *worker)
         const WorkerPreset byId = AppSettings::instance()->workerPresetById(presetId);
         if (!byId.id.isEmpty())
             return byId;
+        qWarning("Unique: worker %s is bound to preset %s, but that preset is not "
+                 "found; falling back to the role and profile preset",
+                 qPrintable(worker->id()), qPrintable(presetId));
     }
     return AppSettings::instance()->presetForWorker(worker->type(), worker->llmProfileId());
 }
@@ -3495,18 +3429,7 @@ void WorkerManager::installTools(Worker *worker)
 
     const WorkerTaskKind modality = modalityOf(worker);
 
-    if (worker->isCheckOnly())
-    {
-        addReadOnlyFileTools(agent, _workspace);
-        addLookupTools(agent, _workspace, worker);
-        agent->addTool(new RunCommandAgentTool(_workspace, worker, agent));
-        agent->addTool(new TerminalAgentTool(TerminalAgentTool::Write, worker, agent));
-        agent->addTool(new TerminalAgentTool(TerminalAgentTool::Read, worker, agent));
-        agent->addTool(new RequestPermissionTool(worker, agent));
-        agent->addTool(new RunToolTool(this, worker, agent));
-        agent->addTool(new CompleteTaskTool(worker, agent));
-    }
-    else if (workerTaskKindIsMediaExecutor(modality))
+    if (workerTaskKindIsMediaExecutor(modality))
     {
         addReadOnlyFileTools(agent, _workspace);
         addModalityTools(agent, _workspace, worker, modality);
@@ -3555,11 +3478,10 @@ void WorkerManager::installTools(Worker *worker)
         agent->addTool(new AskUserTool(worker, agent));
         agent->addTool(new RememberNoteTool(worker, agent));
         agent->addTool(new ForgetNoteTool(worker, agent));
-        if (!worker->isCheckOnly())
-            agent->addTool(new EditSettingsTool(worker, agent));
+        agent->addTool(new EditSettingsTool(worker, agent));
     }
 
-    if (!worker->isCheckOnly() && !worker->isGroupInterlocutor()
+    if (!worker->isGroupInterlocutor()
         && !workerTaskKindIsMediaExecutor(modality))
     {
         const WorkerPreset preset = presetBoundTo(worker);
@@ -3574,6 +3496,23 @@ void WorkerManager::installTools(Worker *worker)
             agent->retainTools(keep);
             ToolCatalog::instance()->addPlugins(agent, preset.toolIds);
             McpHub::instance()->addTools(agent, preset.toolIds);
+
+            // A function checked in the preset but provided by no source used to
+            // vanish without a word: name it and its preset in the program journal.
+            const QStringList installed = agent->toolNames();
+            QStringList missing;
+            foreach (const QString &id, preset.toolIds)
+            {
+                const QString clean = id.trimmed();
+                if (clean.isEmpty() || installed.contains(clean))
+                    continue;
+                missing.append(clean);
+            }
+            if (!missing.isEmpty())
+                qWarning("Unique: preset %s (worker %s) asks for tools that no builtin, "
+                         "plugin or MCP server provides: %s",
+                         qPrintable(preset.id), qPrintable(worker->id()),
+                         qPrintable(missing.join(QString::fromUtf8(","))));
         }
     }
 
@@ -3911,6 +3850,9 @@ static QString specializationPrompt(const WorkerPreset &preset, bool textWorker)
 
 //----------------------------------------------
 
+
+//----------------------------------------------
+
 static QString fixedCatalog(const WorkerManager *manager, Worker *worker)
 {
     if (!manager || !worker || worker->isTool() || worker->isGroupInterlocutor())
@@ -3976,27 +3918,7 @@ QString WorkerManager::promptFor(Worker *worker) const
         QString::fromUtf8("verification_depth"),
         QString::fromUtf8(
             "\nCHECKING: Check the outcome the assignment actually asked for. "
-            "A note that describes the remaining work does not count. "
-            "Delegate why=check check_only=true only when the user explicitly asked "
-            "for an independent check. That child does not edit the project."));
-    if (worker->isCheckOnly())
-    {
-        QString base = locale->model(
-            QString::fromUtf8("check_only"),
-            QString::fromUtf8(
-                "You are an EXECUTOR doing an independent check requested by the user. "
-                "You do not create, edit, delete, or rename project files, and you do not "
-                "fix failures. Report what you ran, what passed, what failed, and where. "
-                "You cannot spawn children or create tools."));
-        base += verificationDepth;
-        base += locale->model(QString::fromUtf8("sequence_suffix"));
-        if (hasWeb)
-        base += internetSearchRule(locale);
-        if (hasLookup)
-        base += builtinLookupRule(locale);
-        base += replyFormatRule(locale);
-        return base + specNote + fixedCatalog(this, worker);
-    }
+            "A note that describes the remaining work does not count."));
     QString base;
     if (worker->isGroupInterlocutor())
     {
@@ -4097,15 +4019,13 @@ QString WorkerManager::promptFor(Worker *worker) const
             "has several sentences or a repeated-looking step.\n"
             "how=delegate — a child, only when that part would not fit this chat, "
             "needs another model API, or is a large piece that does not need the "
-            "other parts' text. Pass why (context, other_modality, independent, "
-            "check, or specialization). If a specialized worker or a specialized "
+            "other parts' text. Pass why (context, other_modality, independent, or specialization). If a specialized worker or a specialized "
             "tool exists for a part, you must use it. Do not do that part yourself. "
             "Reuse an already created worker with worker_id, or run the existing "
             "tool with run_tool. Create a new child with that preset_id and "
             "why=specialization only when no such worker exists yet. If your own "
             "specialization matches, do the part here. Do not also do a part you "
-            "delegated. why=check and check_only=true only when the user asked "
-            "for an independent check. In the child's task, name the functions "
+            "delegated. In the child's task, name the functions "
             "it must call. Do not tell it to implement that operation itself, in any language.\n"
             "how=tool — create_tool, only when the same utilitarian step will "
             "repeat enough that a tool is cheaper than doing it inline. "

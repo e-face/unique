@@ -28,6 +28,18 @@ public:
     virtual QJsonObject parametersSchema() const = 0;
 
     /**
+     * @brief false when the tool localizes its own texts.
+     *
+     * A plugin tool brings its own translations (src/toolplugin.h), so the
+     * host must not run its own translations over its description or its
+     * parameter descriptions.
+     */
+    virtual bool hostTranslatesText() const
+    {
+        return true;
+    }
+
+    /**
      * @brief Run the function.
      * @param argumentsJson JSON object of arguments from the model.
      * @param ok false if the call failed (the error text is the return value).

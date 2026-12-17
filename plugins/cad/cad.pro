@@ -14,6 +14,7 @@ MOC_DIR = $$PWD/../../build/cad/moc
 RCC_DIR = $$PWD/../../build/cad/rcc
 
 INCLUDEPATH += $$PWD/../../src
+INCLUDEPATH += $$PWD/../common
 
 HEADERS += \
     cadmesh.h \

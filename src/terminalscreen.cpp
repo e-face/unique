@@ -15,6 +15,16 @@
 
 namespace
 {
+// Size the terminal reports while its window has never been on screen. A hidden
+// widget gets no resize event, so QAbstractScrollArea never updates its viewport
+// and the view keeps the geometry it had at creation (about 100x30 here). The
+// shell would then be started for a 14x2 console: every line wraps at 14 columns
+// and the scrollback is cut, which is why terminal_read returned a frozen
+// screen. These values are the geometry ShellWindow opens with, so the console
+// keeps the same columns and rows when the user finally shows the window.
+const int kUnshownWidth = 900;
+const int kUnshownHeight = 520;
+
 // How many bytes at the start of data form complete UTF-8 sequences.
 int utf8CompletePrefix(const QByteArray &data)
 {
@@ -461,7 +471,8 @@ int TerminalScreen::columns() const
 {
     const QFontMetrics metrics(font());
     const int charWidth = qMax(1, metrics.width(QChar('M')));
-    return qMax(2, (viewport()->width() - 2) / charWidth);
+    const int width = isVisible() ? viewport()->width() : kUnshownWidth;
+    return qMax(2, (width - 2) / charWidth);
 }
 
 //----------------------------------------------
@@ -470,7 +481,8 @@ int TerminalScreen::rows() const
 {
     const QFontMetrics metrics(font());
     const int lineHeight = qMax(1, metrics.lineSpacing());
-    return qMax(2, (viewport()->height() - 2) / lineHeight);
+    const int height = isVisible() ? viewport()->height() : kUnshownHeight;
+    return qMax(2, (height - 2) / lineHeight);
 }
 
 //----------------------------------------------

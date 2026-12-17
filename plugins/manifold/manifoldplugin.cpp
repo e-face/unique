@@ -21,6 +21,12 @@
 #include <string>
 #include <vector>
 
+#include "plugintranslate.h"
+
+#if defined(_WIN32)
+#  include <windows.h>
+#endif
+
 //----------------------------------------------
 
 #if defined(_WIN32)
@@ -2543,125 +2549,105 @@ struct ToolDef
 };
 
 const ToolDef kTools[] = {
-    { "cad_cube", "Куб",
-      "Строит прямоугольный параллелепипед ядром Manifold и записывает STL, OBJ или мозаичный STEP. "
-      "size — одно число или [x, y, z], по умолчанию 1. center=true ставит центр в ноль, "
-      "иначе минимальный угол лежит в нуле. output — новый файл.",
+    { "cad_cube", "Box",
+      "Builds a rectangular box with the Manifold kernel and writes STL, OBJ, or tessellated STEP. size is a single number or [x, y, z], default 1. center=true puts the center at zero, otherwise the minimal corner sits at zero. output is a new file.",
       kSchemaCube, invokeCube },
-    { "cad_sphere", "Сфера",
-      "Строит сферу. radius — радиус. segments — число сегментов по диаметру, 0 выбирает само. "
-      "output — новый STL, OBJ или мозаичный STEP.",
+    { "cad_sphere", "Sphere",
+      "Builds a sphere. radius is the radius. segments is the number of segments around a diameter, 0 picks a default. output is a new STL, OBJ, or tessellated STEP.",
       kSchemaSphere, invokeSphere },
-    { "cad_cylinder", "Цилиндр",
-      "Строит цилиндр или конус вдоль Z. height — высота. radius — нижний радиус. "
-      "radius_high — верхний радиус, по умолчанию равен нижнему, 0 даёт конус. "
-      "segments — сегменты окружности, 0 выбирает само. center=true центрирует тело по высоте.",
+    { "cad_cylinder", "Cylinder",
+      "Builds a cylinder or a cone along Z. height is the height. radius is the bottom radius. radius_high is the top radius, default equal to the bottom one, 0 gives a cone. segments is the number of segments around the circle, 0 picks a default. center=true centres the body along its height.",
       kSchemaCylinder, invokeCylinder },
-    { "cad_tetra", "Тетраэдр",
-      "Строит тетраэдр Manifold и масштабирует его. size — число или [x, y, z], по умолчанию 1.",
+    { "cad_tetra", "Tetrahedron",
+      "Builds a Manifold tetrahedron and scales it. size is a number or [x, y, z], default 1.",
       kSchemaTetra, invokeTetra },
-    { "cad_extrude", "Выдавливание",
-      "Выдавливает плоский контур вдоль Z. polygon — один контур [[x, y], ...], polygons — несколько "
-      "контуров, внутренний контур становится отверстием. path может указать JSON с этими полями. "
-      "height — высота. divisions — дополнительные сечения. twist_deg — закрутка верха в градусах. "
-      "scale_top — масштаб верха, число или [x, y]; [0, 0] даёт конус. Контуры не должны накладываться.",
+    { "cad_extrude", "Extrude",
+      "Extrudes a flat contour along Z. polygon is one contour [[x, y], ...], polygons are several contours, an inner contour becomes a hole. path may point to JSON with these fields. height is the height. divisions is extra cross-sections. twist_deg is the twist of the top in degrees. scale_top is the top scale, a number or [x, y]; [0, 0] gives a cone. Contours must not overlap.",
       kSchemaExtrude, invokeExtrude },
-    { "cad_revolve", "Вращение",
-      "Вращает контур вокруг оси Y и делает эту ось осью Z готового тела. Контур лежит в плоскости XY, "
-      "радиус — положительный X. Часть левее оси Y отбрасывается. degrees — угол, по умолчанию 360. "
-      "segments — сегменты по окружности, 0 выбирает само.",
+    { "cad_revolve", "Revolve",
+      "Revolves a contour about the Y axis and makes that axis the Z axis of the resulting body. The contour lies in the XY plane, the radius is positive X. The part left of the Y axis is discarded. degrees is the angle, default 360. segments is the number of segments around the circle, 0 picks a default.",
       kSchemaRevolve, invokeRevolve },
-    { "cad_boolean", "Булева операция",
-      "Объединяет, вычитает или пересекает несколько твёрдых тел. op: union, difference или intersection. "
-      "inputs — список STL, OBJ или мозаичного STEP, до 128 файлов. При difference из первого тела вычитаются остальные. "
-      "Пустое пересечение даёт пустое тело. Если в ответе shells больше 1, детали не пересекаются и остались отдельными: "
-      "сдвинь их так, чтобы они входили друг в друга, и повтори. Это не поломка ядра. output — новый файл.",
+    { "cad_boolean", "Boolean operation",
+      "Unites, subtracts, or intersects several solids. op: union, difference, or intersection. inputs is a list of STL, OBJ, or tessellated STEP, up to 128 files. With difference the other bodies are subtracted from the first one. An empty intersection gives an empty body. If the reply has shells greater than 1, the parts do not intersect and stayed separate: shift them so that they enter each other and repeat. This is not a kernel failure. output is a new file.",
       kSchemaBoolean, invokeBoolean },
-    { "cad_hull", "Выпуклая оболочка",
-      "Строит выпуклую оболочку сеток из inputs или точек points как списка [x, y, z]. "
-      "Если заданы points, оболочки сеток не используются. output — новый STL, OBJ или мозаичный STEP.",
+    { "cad_hull", "Convex hull",
+      "Builds the convex hull of the meshes in inputs or of the points in points as a list of [x, y, z]. When points is set, the hulls of the meshes are not used. output is a new STL, OBJ, or tessellated STEP.",
       kSchemaHull, invokeHull },
-    { "cad_place", "Положение тела",
-      "Переносит, поворачивает и масштабирует твёрдое тело. translate — сдвиг [x, y, z], применяется последним. "
-      "rotate_deg — градусы [x, y, z]: сначала X, затем Y, затем Z. scale — число или [x, y, z]. "
-      "center=bbox вращает и масштабирует вокруг центра габарита, center=origin — вокруг нуля. "
-      "Исходный файл не меняется.",
+    { "cad_place", "Place body",
+      "Moves, rotates, and scales a solid. translate is the shift [x, y, z], applied last. rotate_deg is degrees [x, y, z]: first X, then Y, then Z. scale is a number or [x, y, z]. center=bbox rotates and scales about the bounding-box center, center=origin about zero. The source file is not changed.",
       kSchemaPlace, invokePlace },
-    { "cad_mirror", "Отражение",
-      "Отражает тело относительно плоскости, проходящей через ноль. normal — нормаль этой плоскости. "
-      "Нулевая нормаль недопустима.",
+    { "cad_mirror", "Mirror",
+      "Mirrors a body about a plane through zero. normal is the normal of that plane. A zero normal is not allowed.",
       kSchemaMirror, invokeMirror },
-    { "cad_slice", "Слой",
-      "Пересекает тело плоскостью постоянной Z и записывает контуры. height — высота плоскости, по умолчанию 0. "
-      "output с окончанием .json хранит полигоны, .svg — чертёж. В ответе площадь и число контуров.",
+    { "cad_slice", "Layer",
+      "Intersects a body with a plane of constant Z and writes the contours. height is the height of the plane, default 0. output ending in .json stores polygons, .svg a drawing. The reply gives the area and the number of contours.",
       kSchemaSlice, invokeSlice },
-    { "cad_project", "Проекция",
-      "Проецирует тело на плоскость XY и записывает внешний контур. output — .json или .svg.",
+    { "cad_project", "Project",
+      "Projects a body onto the XY plane and writes the outer contour. output is .json or .svg.",
       kSchemaProject, invokeProject },
-    { "cad_refine", "Уточнение сетки",
-      "Делит рёбра сетки. mode=count и value=n делят каждое ребро на n частей. "
-      "mode=length и value задают примерную длину куска. Если у тела уже есть сглаживание, новые вершины лежат на сглаженной поверхности.",
+    { "cad_refine", "Refine the mesh",
+      "Subdivides the edges of a mesh. mode=count and value=n split every edge into n pieces. mode=length and value set an approximate piece length. If the body already carries smoothing, the new vertices lie on the smoothed surface.",
       kSchemaRefine, invokeRefine },
-    { "cad_smooth", "Сглаживание",
-      "Скругляет рёбра и затем уточняет сетку, чтобы скругление стало видно. "
-      "angle_deg — угол между нормалями, острее которого ребро остаётся острым, по умолчанию 60. "
-      "smoothness от 0 до 1 задаёт скругление острых рёбер. refine — на сколько частей делить ребро, по умолчанию 2.",
+    { "cad_smooth", "Smooth",
+      "Rounds the edges and then refines the mesh so that the rounding becomes visible. angle_deg is the angle between normals sharper than which an edge stays sharp, default 60. smoothness from 0 to 1 sets the rounding of sharp edges. refine is how many pieces each edge is split into, default 2.",
       kSchemaSmooth, invokeSmooth },
-    { "cad_solid", "Свойства тела",
-      "Сообщает объём, площадь, род поверхности, габарит, число треугольников и статус тела. "
-      "other — второе тело: тогда gap — зазор между ними, а 0 означает пересечение или касание. "
-      "search — наибольший зазор, который ещё измеряется.",
+    { "cad_solid", "Body properties",
+      "Reports the volume, area, surface kind, bounding box, triangle count, and body status. other is a second body: then gap is the gap between them, and 0 means intersection or contact. search is the largest gap that is still measured.",
       kSchemaSolid, invokeSolid },
-    { "cad_trim", "Обрезка плоскостью",
-      "mode=trim оставляет часть тела со стороны нормали. mode=split пишет обе части: output и output_b. "
-      "normal — нормаль плоскости, по умолчанию [0, 0, 1]. offset — расстояние плоскости от нуля вдоль нормали.",
+    { "cad_trim", "Trim with a plane",
+      "mode=trim keeps the part of the body on the side of the normal. mode=split writes both parts: output and output_b. normal is the plane normal, default [0, 0, 1]. offset is the distance of the plane from zero along the normal.",
       kSchemaTrim, invokeTrim },
-    { "cad_offset", "Смещение контура",
-      "Смещает плоский контур на delta. Отрицательное delta уменьшает контур. join: miter, round или square, "
-      "по умолчанию miter. miter_limit по умолчанию 2. polygon, polygons или path — исходный контур. "
-      "Если задан height, результат выдавливается в тело, иначе пишется .json или .svg.",
+    { "cad_offset", "Offset contour",
+      "Offsets a flat contour by delta. A negative delta shrinks the contour. join: miter, round, or square, default miter. miter_limit defaults to 2. polygon, polygons, or path is the source contour. If height is set, the result is extruded into a body, otherwise a .json or .svg is written.",
       kSchemaOffset, invokeOffset },
-    { "cad_profile", "Контур",
-      "Булева операция плоских контуров. op: union, difference или intersection. "
-      "Можно дать polygons и polygons_b либо список inputs из JSON-профилей. epsilon упрощает контур. "
-      "height выдавливает результат в тело, иначе пишется контур.",
+    { "cad_profile", "Profile",
+      "A boolean operation of flat contours. op: union, difference, or intersection. Give polygons and polygons_b, or a list of inputs of JSON profiles. epsilon simplifies the contour. height extrudes the result into a body, otherwise a contour is written.",
       kSchemaProfile, invokeProfile },
-    { "cad_decompose", "Разбор тела",
-      "Разделяет несвязанные оболочки на отдельные файлы. output — путь-основа: части получают суффиксы _0, _1 "
-      "перед расширением. В ответе число частей.",
+    { "cad_decompose", "Decompose",
+      "Splits unconnected shells into separate files. output is a base path: the parts get the suffixes _0, _1 before the extension. The reply gives the number of parts.",
       kSchemaDecompose, invokeDecompose },
-    { "cad_circle", "Круг",
-      "Строит круг. radius — радиус, segments — сегменты, 0 выбирает само. "
-      "Если задан height, круг выдавливается в цилиндр и пишется сетка. Иначе output — .json или .svg.",
+    { "cad_circle", "Circle",
+      "Builds a circle. radius is the radius, segments is the number of segments, 0 picks a default. If height is set, the circle is extruded into a cylinder and a mesh is written. Otherwise output is .json or .svg.",
       kSchemaCircle, invokeCircle },
-    { "cad_square", "Прямоугольник",
-      "Строит прямоугольник. size — сторона или [ширина, высота], center ставит его в ноль. "
-      "Если задан height, прямоугольник выдавливается в призму. Иначе пишется контур.",
+    { "cad_square", "Rectangle",
+      "Builds a rectangle. size is a side or [width, height], center puts it at zero. If height is set, the rectangle is extruded into a prism. Otherwise a contour is written.",
       kSchemaSquare, invokeSquare },
-    { "cad_gear", "Шестерня",
-      "Строит внешнюю эвольвентную шестерню. module — модуль. teeth — число зубьев, от 4 до 200. "
-      "width — ширина вдоль +Z, основание в нуле. pressure_deg — угол зацепления, по умолчанию 20. "
-      "addendum и dedendum — коэффициенты головки и ножки в долях модуля, по умолчанию 1 и 1.25, это не длины. "
-      "backlash — зазор по дуге делительной окружности. helix_deg — закрутка зуба на ширине. "
-      "bevel_deg — угол делительного конуса, 0 даёт цилиндрическую шестерню. bore — радиус отверстия, 0 без отверстия. "
-      "output — новый STL, OBJ или мозаичный STEP. Файл .step — сетка треугольников, его читают эти функции. "
-      "cad_inspect читает STL, OBJ и DXF.",
+    { "cad_gear", "Gear",
+      "Builds an external involute gear. module is the module. teeth is the tooth count, from 4 to 200. width is the width along +Z, the base sits at zero. pressure_deg is the pressure angle, default 20. addendum and dedendum are the addendum and dedendum coefficients as fractions of the module, default 1 and 1.25, they are not lengths. backlash is the arc backlash at the pitch circle. helix_deg is the twist of the tooth over the width. bevel_deg is the pitch-cone angle, 0 gives a spur gear. bore is the hole radius, 0 leaves no hole. output is a new STL, OBJ, or tessellated STEP. A .step file is a triangle mesh, these functions read it. cad_inspect reads STL, OBJ, and DXF.",
       kSchemaGear, invokeGear },
-    { "cad_pattern", "Круговой массив",
-      "Копирует тело по окружности вокруг оси. path — исходная сетка. count — число копий, от 2. "
-      "axis — x, y или z, по умолчанию z. angle_deg — полный угол, по умолчанию 360, копия на полном обороте не повторяется. "
-      "center — центр [x, y, z]. union — объединить копии в одно тело, по умолчанию true. "
-      "Если копии не касаются, shells больше 1: они остались отдельными. "
-      "output — STL, OBJ или мозаичный STEP.",
+    { "cad_pattern", "Circular pattern",
+      "Copies a body around an axis on a circle. path is the source mesh. count is the number of copies, from 2. axis is x, y, or z, default z. angle_deg is the full angle, default 360, the copy at the full turn is not repeated. center is the center [x, y, z]. union fuses the copies into one body, default true. If the copies do not touch, shells is greater than 1: they stayed separate. output is STL, OBJ, or tessellated STEP.",
       kSchemaPattern, invokePattern },
-    { "cad_sweep", "Протяжка",
-      "Протягивает профиль вдоль пути и закрывает торцы. polygon — контур [[x, y], ...] в плоскости, "
-      "перпендикулярной началу пути: x вдоль нормали, y вдоль бинормали. profile_radius — круг вместо контура. "
-      "path — ломаная [[x, y, z], ...]. Вместо path можно задать helix_radius, pitch (подъём за оборот) и turns. "
-      "Одновременно путь и спираль задавать нельзя. segments — сегменты круга или точки на оборот, по умолчанию 24. "
-      "output — STL, OBJ или мозаичный STEP.",
+    { "cad_sweep", "Sweep",
+      "Sweeps a profile along a path and closes the ends. polygon is a contour [[x, y], ...] in the plane normal to the path start: x along the normal, y along the binormal. profile_radius is a circle instead of a contour. path is a polyline [[x, y, z], ...]. Instead of path you can set helix_radius, pitch (the rise per turn) and turns. A path and a helix cannot be set at the same time. segments is the number of circle segments or points per turn, default 24. output is STL, OBJ, or tessellated STEP.",
       kSchemaSweep, invokeSweep },
 };
+
+//----------------------------------------------
+// Localization belongs to the plugin (src/toolplugin.h). The English strings in
+// kTools are the source; the translation comes from
+// <plugin directory>/strings/<language>/manifold.txt
+// (plugins/common/plugintranslate.h, the same format as the other plugins).
+// A language without that file keeps the English strings.
+static uniqueplugin::Catalogue  gCatalogue;
+static std::vector<std::string> gTitles;
+static std::vector<std::string> gDescriptions;
+static std::vector<std::string> gSchemas;
+
+/** Titles, descriptions and schemas for the language the catalogue holds. */
+static void rebuildManifoldTexts()
+{
+    const int count = (int)(sizeof(kTools) / sizeof(kTools[0]));
+    gTitles.resize(size_t(count));
+    gDescriptions.resize(size_t(count));
+    gSchemas.resize(size_t(count));
+    for (int i = 0; i < count; ++i)
+    {
+        gTitles[size_t(i)] = gCatalogue.translate(kTools[i].title);
+        gDescriptions[size_t(i)] = gCatalogue.translate(kTools[i].description);
+        gSchemas[size_t(i)] = uniqueplugin::translateSchema(gCatalogue, kTools[i].schema);
+    }
+}
 
 //----------------------------------------------
 
@@ -2689,10 +2675,24 @@ extern "C" MANIFOLD_API int unique_plugin_tool(int index, UniqueToolSpec *spec)
 {
     if (!spec || index < 0 || index >= unique_plugin_tool_count())
         return 0;
+    if ((int)gTitles.size() != unique_plugin_tool_count())
+        rebuildManifoldTexts();
     spec->id = kTools[index].id;
-    spec->title = kTools[index].title;
-    spec->description = kTools[index].description;
-    spec->schemaJson = kTools[index].schema;
+    spec->title = gTitles[size_t(index)].c_str();
+    spec->description = gDescriptions[size_t(index)].c_str();
+    spec->schemaJson = gSchemas[size_t(index)].c_str();
     spec->invoke = kTools[index].invoke;
     return 1;
+}
+
+/**
+ * Localizes the plugin strings. The catalogue is
+ * <plugin directory>/strings/<language>/manifold.txt; a language without that
+ * file keeps the English strings (src/toolplugin.h).
+ */
+extern "C" MANIFOLD_API void unique_plugin_set_language(const char *language)
+{
+    gCatalogue.load(uniqueplugin::moduleDirectory((const void *)&unique_plugin_abi),
+                    language ? language : "", "manifold");
+    rebuildManifoldTexts();
 }

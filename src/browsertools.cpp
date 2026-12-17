@@ -7,6 +7,7 @@
 #include "cdpclient.h"
 #include "cdpsession.h"
 #include "projectworkspace.h"
+#include "toollimits.h"
 #include "worker.h"
 //----------------------------------------------
 #include <QByteArray>
@@ -561,12 +562,18 @@ QJsonObject BrowserOpenTool::parametersSchema() const
     QJsonObject width;
     width.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     width.insert(QString::fromUtf8("description"),
-                 QString::fromUtf8( "Viewport width in pixels, 320 to 3840. Default 1280."));
+                 QString::fromUtf8( "Viewport width in pixels, %1 to %2. Default %3.")
+                     .arg(TOOL_LIMIT("browser", "widthMin"))
+                     .arg(TOOL_LIMIT("browser", "widthMax"))
+                     .arg(TOOL_LIMIT("browser", "widthDefault")));
 
     QJsonObject height;
     height.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     height.insert(QString::fromUtf8("description"),
-                  QString::fromUtf8( "Viewport height in pixels, 240 to 2160. Default 800."));
+                  QString::fromUtf8( "Viewport height in pixels, %1 to %2. Default %3.")
+                      .arg(TOOL_LIMIT("browser", "heightMin"))
+                      .arg(TOOL_LIMIT("browser", "heightMax"))
+                      .arg(TOOL_LIMIT("browser", "heightDefault")));
 
     QJsonObject target;
     target.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
@@ -643,12 +650,15 @@ QString BrowserOpenTool::invoke(QString argumentsJson, bool *ok)
         return QString::fromUtf8("Switched to tab: %1\ntitle: %2\ntarget: %3")
             .arg(current, title, runtime->client()->selectedTargetId());
     }
-    int width = args.value(QString::fromUtf8("width")).toInt(1280);
-    int height = args.value(QString::fromUtf8("height")).toInt(800);
-    if (width < 320 || width > 3840)
-        width = 1280;
-    if (height < 240 || height > 2160)
-        height = 800;
+    int width = args.value(QString::fromUtf8("width"))
+                    .toInt(TOOL_LIMIT("browser", "widthDefault"));
+    int height = args.value(QString::fromUtf8("height"))
+                     .toInt(TOOL_LIMIT("browser", "heightDefault"));
+    if (width < TOOL_LIMIT("browser", "widthMin") || width > TOOL_LIMIT("browser", "widthMax"))
+        width = TOOL_LIMIT("browser", "widthDefault");
+    if (height < TOOL_LIMIT("browser", "heightMin")
+        || height > TOOL_LIMIT("browser", "heightMax"))
+        height = TOOL_LIMIT("browser", "heightDefault");
     if (!runtime->session()->setViewport(width, height, &error))
     {
         if (ok)
@@ -713,12 +723,16 @@ QJsonObject BrowserScreenshotTool::parametersSchema() const
     QJsonObject width;
     width.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     width.insert(QString::fromUtf8("description"),
-                 QString::fromUtf8( "Viewport width in pixels, 320 to 3840. Default current."));
+                 QString::fromUtf8( "Viewport width in pixels, %1 to %2. Default current.")
+                     .arg(TOOL_LIMIT("browser", "widthMin"))
+                     .arg(TOOL_LIMIT("browser", "widthMax")));
 
     QJsonObject height;
     height.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     height.insert(QString::fromUtf8("description"),
-                  QString::fromUtf8( "Viewport height in pixels, 240 to 2160. Default current."));
+                  QString::fromUtf8( "Viewport height in pixels, %1 to %2. Default current.")
+                      .arg(TOOL_LIMIT("browser", "heightMin"))
+                      .arg(TOOL_LIMIT("browser", "heightMax")));
 
     QJsonObject properties;
     properties.insert(QString::fromUtf8("path"), path);
@@ -984,8 +998,9 @@ QString BrowserTextTool::description() const
 {
     return QString::fromUtf8(
         "Returns the visible text of the page, or of one node when selector is set. The text "
-        "is cut at 20000 characters and says so when it happens. Use it to read what the user "
-        "would see, instead of parsing HTML in browser_eval.");
+        "is cut at %1 characters and says so when it happens. Use it to read what the user "
+        "would see, instead of parsing HTML in browser_eval.")
+        .arg(TOOL_LIMIT("browser", "textMaxChars"));
 }
 
 QJsonObject BrowserTextTool::parametersSchema() const
@@ -1236,7 +1251,9 @@ QJsonObject BrowserConsoleTool::parametersSchema() const
     QJsonObject limit;
     limit.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     limit.insert(QString::fromUtf8("description"),
-                 QString::fromUtf8( "How many last lines to return, 1 to 300. Default 50."));
+                 QString::fromUtf8( "How many last lines to return, 1 to %1. Default %2.")
+                     .arg(TOOL_LIMIT("browser", "consoleMax"))
+                     .arg(TOOL_LIMIT("browser", "consoleDefault")));
 
     QJsonObject onlyErrors;
     onlyErrors.insert(QString::fromUtf8("type"), QString::fromUtf8("boolean"));
@@ -1270,9 +1287,10 @@ QString BrowserConsoleTool::invoke(QString argumentsJson, bool *ok)
             *ok = false;
         return error;
     }
-    int limit = args.value(QString::fromUtf8("limit")).toInt(50);
-    if (limit < 1 || limit > 300)
-        limit = 50;
+    int limit = args.value(QString::fromUtf8("limit"))
+                    .toInt(TOOL_LIMIT("browser", "consoleDefault"));
+    if (limit < 1 || limit > TOOL_LIMIT("browser", "consoleMax"))
+        limit = TOOL_LIMIT("browser", "consoleDefault");
     const bool onlyErrors = args.value(QString::fromUtf8("only_errors")).toBool(false);
 
     const QVector<ConsoleEntry> entries = runtime->session()->consoleEntries(limit, onlyErrors);
@@ -1332,7 +1350,9 @@ QJsonObject BrowserNetworkTool::parametersSchema() const
     QJsonObject limit;
     limit.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     limit.insert(QString::fromUtf8("description"),
-                 QString::fromUtf8( "How many last requests to return, 1 to 400. Default 50."));
+                 QString::fromUtf8( "How many last requests to return, 1 to %1. Default %2.")
+                     .arg(TOOL_LIMIT("browser", "networkMax"))
+                     .arg(TOOL_LIMIT("browser", "networkDefault")));
 
     QJsonObject onlyFailed;
     onlyFailed.insert(QString::fromUtf8("type"), QString::fromUtf8("boolean"));
@@ -1374,9 +1394,10 @@ QString BrowserNetworkTool::invoke(QString argumentsJson, bool *ok)
             *ok = false;
         return error;
     }
-    int limit = args.value(QString::fromUtf8("limit")).toInt(50);
-    if (limit < 1 || limit > 400)
-        limit = 50;
+    int limit = args.value(QString::fromUtf8("limit"))
+                    .toInt(TOOL_LIMIT("browser", "networkDefault"));
+    if (limit < 1 || limit > TOOL_LIMIT("browser", "networkMax"))
+        limit = TOOL_LIMIT("browser", "networkDefault");
     const bool onlyFailed = args.value(QString::fromUtf8("only_failed")).toBool(false);
 
     const QVector<NetworkEntry> entries =
@@ -1451,8 +1472,10 @@ QJsonObject BrowserClickTool::parametersSchema() const
     waitMs.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     waitMs.insert(QString::fromUtf8("description"),
                   QString::fromUtf8(
-                            "How long to wait after the click, 0 to 5000 ms. "
-                            "Default 300."));
+                            "How long to wait after the click, 0 to %1 ms. "
+                            "Default %2.")
+                      .arg(TOOL_LIMIT("browser", "clickWaitMax"))
+                      .arg(TOOL_LIMIT("browser", "clickWaitDefault")));
 
     QJsonObject properties;
     properties.insert(QString::fromUtf8("selector"), selector);
@@ -1485,9 +1508,10 @@ QString BrowserClickTool::invoke(QString argumentsJson, bool *ok)
             *ok = false;
         return QString::fromUtf8("selector is empty.");
     }
-    int waitMs = args.value(QString::fromUtf8("wait_ms")).toInt(300);
-    if (waitMs < 0 || waitMs > 5000)
-        waitMs = 300;
+    int waitMs = args.value(QString::fromUtf8("wait_ms"))
+                     .toInt(TOOL_LIMIT("browser", "clickWaitDefault"));
+    if (waitMs < 0 || waitMs > TOOL_LIMIT("browser", "clickWaitMax"))
+        waitMs = TOOL_LIMIT("browser", "clickWaitDefault");
     BrowserRuntime *runtime = runtimeReady(&error);
     if (!runtime)
     {
@@ -1548,7 +1572,8 @@ QJsonObject BrowserAttachTool::parametersSchema() const
     QJsonObject port;
     port.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     port.insert(QString::fromUtf8("description"),
-                QString::fromUtf8( "DevTools port the browser was started with. Default 9222."));
+                QString::fromUtf8( "DevTools port the browser was started with. Default %1.")
+                    .arg(TOOL_LIMIT("browser", "attachPortDefault")));
 
     QJsonObject target;
     target.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
@@ -1580,9 +1605,10 @@ QString BrowserAttachTool::invoke(QString argumentsJson, bool *ok)
     QString host = args.value(QString::fromUtf8("host")).toString().trimmed();
     if (host.isEmpty())
         host = QString::fromUtf8("127.0.0.1");
-    int port = args.value(QString::fromUtf8("port")).toInt(9222);
+    int port = args.value(QString::fromUtf8("port"))
+                   .toInt(TOOL_LIMIT("browser", "attachPortDefault"));
     if (port <= 0 || port > 65535)
-        port = 9222;
+        port = TOOL_LIMIT("browser", "attachPortDefault");
     const QString target = args.value(QString::fromUtf8("target")).toString().trimmed();
 
     BrowserRuntime *runtime = BrowserRuntime::instance();

@@ -61,15 +61,15 @@ public:
     static QString decodeConsoleOutput(const QByteArray &bytes);
 
     /** read_file does not read files larger than this at all (only through a filter). */
-    static const int maxReadBytes;
+    static int maxReadBytes();
     /** How many characters read_file returns for one file. */
-    static const int maxReadChunkChars;
+    static int maxReadChunkChars();
     /** Total character cap for one read_file call (all paths). */
-    static const int maxReadCallChars;
+    static int maxReadCallChars();
     /** Character cap of stdout in the run_command reply (the full log is in tmp). */
-    static const int maxCommandReplyChars;
-    static const int maxWriteBytes;
-    static const int maxListEntries;
+    static int maxCommandReplyChars();
+    static int maxWriteBytes();
+    static int maxListEntries();
 
 private:
     QString normalizeDir(QString path) const;

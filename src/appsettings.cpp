@@ -263,6 +263,8 @@ static void migrateWritableConfig(const QString &dest)
     QDir().mkpath(dest);
     copyConfigFileIfMissing(source, dest, QString::fromUtf8("settings.ini"));
     copyConfigFileIfMissing(source, dest, QString::fromUtf8("mcp.ini"));
+    // Tool limits: the working copy the tools read and the user may edit.
+    copyConfigFileIfMissing(source, dest, QString::fromUtf8("tool_limits.ini"));
     const QString aiFrom = QDir(source).filePath(QString::fromUtf8("ai"));
     const QString aiTo = QDir(dest).filePath(QString::fromUtf8("ai"));
     QDir fromDir(aiFrom);
@@ -3632,7 +3634,8 @@ WorkerPreset AppSettings::rootWorkerPreset(SettingsKind kind) const
 
 //----------------------------------------------
 
-static QStringList presetFunctionNames(const WorkerPreset &preset)
+/** Functions of one preset as tool ids: the only source of every function list. */
+QStringList AppSettings::presetFunctionNames(const WorkerPreset &preset)
 {
     QStringList ids;
     if (preset.toolIdsSet)
@@ -3655,24 +3658,75 @@ static QStringList presetFunctionNames(const WorkerPreset &preset)
     return ids;
 }
 
+/** Numbers of these ids in the shared dictionary: the list is never cut. */
+QString AppSettings::functionNumbersLine(const QStringList &names,
+                                         const QHash<QString, int> &numbers)
+{
+    if (names.isEmpty())
+        return QString::fromUtf8("(none)");
+    QStringList nums;
+    foreach (const QString &name, names)
+        nums.append(QString::number(numbers.value(name, 0)));
+    return nums.join(QString::fromUtf8(","));
+}
+
 /** The functions of one preset as numbers of the shared dictionary. */
 static QString presetFunctionList(const WorkerPreset &preset,
                                   const QHash<QString, int> &numbers)
 {
-    const QStringList all = presetFunctionNames(preset);
-    if (all.isEmpty())
-        return QString::fromUtf8("(none)");
-    const bool capped = all.size() > 40;
-    QStringList ids = all;
-    if (capped)
-        ids = all.mid(0, 40);
-    QStringList nums;
-    foreach (const QString &name, ids)
-        nums.append(QString::number(numbers.value(name, 0)));
-    QString text = nums.join(QString::fromUtf8(","));
-    if (capped)
-        text += QString::fromUtf8(",...");
-    return text;
+    return AppSettings::functionNumbersLine(
+        AppSettings::presetFunctionNames(preset), numbers);
+}
+
+/** Every function of every preset gets one number; no list is cut short. */
+QString AppSettings::functionIdDictionary(SettingsKind kind, const QStringList &extraNames,
+                                          QHash<QString, int> *numbers) const
+{
+    const WorkspaceSettings &bundle = ws(kind);
+    QHash<QString, int> map;
+    QStringList dictionary;
+    foreach (const WorkerPreset &preset, bundle.workerPresets)
+    {
+        const QStringList all = presetFunctionNames(preset);
+        foreach (const QString &name, all)
+        {
+            if (map.contains(name))
+                continue;
+            map.insert(name, dictionary.size() + 1);
+            dictionary.append(
+                QString::fromUtf8("%1:%2").arg(dictionary.size() + 1).arg(name));
+        }
+    }
+    // Functions that are not in any preset (attach_image, notes, plugin and MCP
+    // tools) come after the preset ones, in the order the workers have them.
+    foreach (const QString &name, extraNames)
+    {
+        const QString clean = name.trimmed();
+        if (clean.isEmpty() || map.contains(clean))
+            continue;
+        map.insert(clean, dictionary.size() + 1);
+        dictionary.append(
+            QString::fromUtf8("%1:%2").arg(dictionary.size() + 1).arg(clean));
+    }
+    if (numbers)
+        *numbers = map;
+    return dictionary.join(QString::fromUtf8(","));
+}
+
+QString AppSettings::functionIdDictionary(const QStringList &extraNames,
+                                          QHash<QString, int> *numbers) const
+{
+    return functionIdDictionary(activeKind(), extraNames, numbers);
+}
+
+QString AppSettings::functionIdDictionary(SettingsKind kind, QHash<QString, int> *numbers) const
+{
+    return functionIdDictionary(kind, QStringList(), numbers);
+}
+
+QString AppSettings::functionIdDictionary(QHash<QString, int> *numbers) const
+{
+    return functionIdDictionary(activeKind(), QStringList(), numbers);
 }
 
 //----------------------------------------------
@@ -3685,6 +3739,14 @@ QString AppSettings::workerPresetsSummary() const
 //----------------------------------------------
 
 QString AppSettings::workerPresetsSummary(SettingsKind kind) const
+{
+    return workerPresetsSummary(kind, true);
+}
+
+
+//----------------------------------------------
+
+QString AppSettings::workerPresetsSummary(SettingsKind kind, bool withDictionary) const
 {
     const WorkspaceSettings &bundle = ws(kind);
     if (bundle.workerPresets.isEmpty())
@@ -3727,25 +3789,9 @@ QString AppSettings::workerPresetsSummary(SettingsKind kind) const
             "Prefer a fitting preset over the default type profile."));
     // Every function of the list gets one number; the preset lines below use the numbers.
     QHash<QString, int> functionNumbers;
-    QStringList functionDictionary;
-    foreach (const WorkerPreset &preset, bundle.workerPresets)
-    {
-        const QStringList all = presetFunctionNames(preset);
-        QStringList ids = all;
-        if (all.size() > 40)
-            ids = all.mid(0, 40);
-        foreach (const QString &name, ids)
-        {
-            if (functionNumbers.contains(name))
-                continue;
-            functionNumbers.insert(name, functionDictionary.size() + 1);
-            functionDictionary.append(
-                QString::fromUtf8("%1:%2").arg(functionDictionary.size() + 1).arg(name));
-        }
-    }
-    if (!functionDictionary.isEmpty())
-        lines << QString::fromUtf8("functions_id=%1")
-                     .arg(functionDictionary.join(QString::fromUtf8(",")));
+    const QString functionDictionary = functionIdDictionary(kind, &functionNumbers);
+    if (withDictionary && !functionDictionary.isEmpty())
+        lines << QString::fromUtf8("functions_id=%1").arg(functionDictionary);
     bool anyMedia = false;
     foreach (const WorkerPreset &preset, bundle.workerPresets)
     {

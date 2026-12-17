@@ -62,8 +62,6 @@ QString WorkerGraphWidget::typeLabelFor(Worker *worker)
     QString role;
     if (worker->isTool())
         role = WorkerGraphWidget::tr("Tool");
-    else if (worker->isCheckOnly())
-        role = WorkerGraphWidget::tr("Check");
     else
         role = WorkerGraphWidget::tr("Executor");
     if (worker->isGroupInterlocutor())
@@ -362,8 +360,6 @@ void WorkerGraphWidget::addNode(Worker *worker, qreal x, qreal y)
     QString caption;
     if (worker->isTool())
         caption = tr("Tool");
-    else if (worker->isCheckOnly())
-        caption = tr("Check");
     else
         caption = tr("Executor");
     if (worker->isGroupInterlocutor())

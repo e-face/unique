@@ -55,6 +55,15 @@ public:
      */
     void addPlugins(Agent *agent, const QStringList &enabledIds);
 
+    /**
+     * @brief Pass the interface language to every loaded plugin library and
+     *        read its title, tool titles, descriptions and schemas again.
+     *
+     * Called when AppLocale::languageChanged fires. A library without
+     * unique_plugin_set_language keeps its English strings and is skipped.
+     */
+    void refreshPluginTexts();
+
 private:
     ToolCatalog();
 

@@ -1,6 +1,7 @@
 #include "lookuptools.h"
 //----------------------------------------------
 #include "appsettings.h"
+#include "toollimits.h"
 #include "pdfpage.h"
 #include "pdftext.h"
 #include "projectworkspace.h"
@@ -31,19 +32,22 @@
 namespace
 {
 
-const int kMaxHits = 200;
-const int kDefaultHits = 50;
-const int kMaxPatterns = 8;
-const int kMaxNamedFiles = 32;
-const int kMaxScanBytes = 2 * 1024 * 1024;
-const int kPdfDefaultChars = 16000;
-const int kPdfMaxChars = 80000;
-const int kPdfMaxBytes = 32 * 1024 * 1024;
-const int kHtmlMaxBytes = 2 * 1024 * 1024;
-const int kPageDefaultChars = 12000;
-const int kPageMaxChars = 40000;
-const int kPageBatchMax = 30;
-const int kPageBatchBudget = 90000;
+// Every number here comes from config/tool_limits.ini (see ToolLimits), so an
+// edit of the file changes the tool and its description without a rebuild.
+// These are live lookups, not constants: they read like plain integers.
+#define kMaxHits          TOOL_LIMIT("search_files", "maxHitsMax")
+#define kDefaultHits      TOOL_LIMIT("search_files", "maxHitsDefault")
+#define kMaxPatterns      TOOL_LIMIT("search_files", "patternsMax")
+#define kMaxNamedFiles    TOOL_LIMIT("find_in_files", "pathsMax")
+#define kMaxScanBytes     TOOL_LIMIT("search_files", "scanBytes")
+#define kPdfDefaultChars  TOOL_LIMIT("read_pdf", "limitDefault")
+#define kPdfMaxChars      TOOL_LIMIT("read_pdf", "limitMax")
+#define kPdfMaxBytes      TOOL_LIMIT("read_pdf", "maxBytes")
+#define kHtmlMaxBytes     TOOL_LIMIT("read_page", "htmlMaxBytes")
+#define kPageDefaultChars TOOL_LIMIT("read_page", "limitDefault")
+#define kPageMaxChars     TOOL_LIMIT("read_page", "limitMax")
+#define kPageBatchMax     TOOL_LIMIT("read_page", "urlsMax")
+#define kPageBatchBudget  TOOL_LIMIT("read_page", "batchChars")
 
 //----------------------------------------------
 
@@ -64,23 +68,31 @@ bool parseArgs(QString argumentsJson, QJsonObject *object, QString *error)
 
 //----------------------------------------------
 
-int clampHits(int requested)
+int clampHits(int requested, const char *section)
 {
+    const QString prefix = QString::fromUtf8(section) + QString::fromUtf8("/");
+    const int fallback = ToolLimits::instance()->value(
+        prefix + QString::fromUtf8("maxHitsDefault"));
+    const int ceiling = ToolLimits::instance()->value(
+        prefix + QString::fromUtf8("maxHitsMax"));
     if (requested <= 0)
-        return kDefaultHits;
-    if (requested > kMaxHits)
-        return kMaxHits;
+        return fallback;
+    if (requested > ceiling)
+        return ceiling;
     return requested;
 }
 
 //----------------------------------------------
 
-int clampContext(int requested)
+int clampContext(int requested, const char *section)
 {
-    if (requested < 0)
-        return 0;
-    if (requested > 3)
-        return 3;
+    const QString prefix = QString::fromUtf8(section) + QString::fromUtf8("/");
+    const int low = ToolLimits::instance()->value(prefix + QString::fromUtf8("contextMin"));
+    const int high = ToolLimits::instance()->value(prefix + QString::fromUtf8("contextMax"));
+    if (requested < low)
+        return low;
+    if (requested > high)
+        return high;
     return requested;
 }
 
@@ -923,11 +935,16 @@ QString SearchFilesAgentTool::description() const
 {
     return QString::fromUtf8(
         "Literal substring search across project files. Use this instead of findstr, "
-        "Select-String, or a script. pattern is one string, or patterns is up to 8. "
+        "Select-String, or a script. pattern is one string, or patterns is up to %1. "
         "path is a file or a folder (default: project root). glob filters names, "
-        "for example *.cpp;*.h. ignore_case defaults to false. context is 0..3 lines "
-        "around a hit. max_hits defaults to 50 and cannot exceed 200. "
-        "PDF files are skipped; use read_pdf for those.");
+        "for example *.cpp;*.h. ignore_case defaults to false. context is %2..%3 lines "
+        "around a hit. max_hits defaults to %4 and cannot exceed %5. "
+        "PDF files are skipped; use read_pdf for those.")
+        .arg(TOOL_LIMIT("search_files", "patternsMax"))
+        .arg(TOOL_LIMIT("search_files", "contextMin"))
+        .arg(TOOL_LIMIT("search_files", "contextMax"))
+        .arg(TOOL_LIMIT("search_files", "maxHitsDefault"))
+        .arg(TOOL_LIMIT("search_files", "maxHitsMax"));
 }
 
 //----------------------------------------------
@@ -945,7 +962,8 @@ QJsonObject SearchFilesAgentTool::parametersSchema() const
     patterns.insert(QString::fromUtf8("type"), QString::fromUtf8("array"));
     patterns.insert(QString::fromUtf8("items"), item);
     patterns.insert(QString::fromUtf8("description"),
-                    QString::fromUtf8("Up to 8 literal substrings, searched together."));
+                    QString::fromUtf8("Up to %1 literal substrings, searched together.")
+                        .arg(TOOL_LIMIT("search_files", "patternsMax")));
 
     QJsonObject path;
     path.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
@@ -965,12 +983,16 @@ QJsonObject SearchFilesAgentTool::parametersSchema() const
     QJsonObject context;
     context.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     context.insert(QString::fromUtf8("description"),
-                   QString::fromUtf8("Lines before and after a hit, 0..3. Default 0."));
+                   QString::fromUtf8("Lines before and after a hit, %1..%2. Default %1.")
+                       .arg(TOOL_LIMIT("search_files", "contextMin"))
+                       .arg(TOOL_LIMIT("search_files", "contextMax")));
 
     QJsonObject maxHits;
     maxHits.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     maxHits.insert(QString::fromUtf8("description"),
-                   QString::fromUtf8("Maximum hits to return, 1..200. Default 50."));
+                   QString::fromUtf8("Maximum hits to return, 1..%1. Default %2.")
+                       .arg(TOOL_LIMIT("search_files", "maxHitsMax"))
+                       .arg(TOOL_LIMIT("search_files", "maxHitsDefault")));
 
     QJsonObject properties;
     properties.insert(QString::fromUtf8("pattern"), pattern);
@@ -1025,8 +1047,10 @@ QString SearchFilesAgentTool::invoke(QString argumentsJson, bool *ok)
     }
 
     const bool ignoreCase = args.value(QString::fromUtf8("ignore_case")).toBool(false);
-    const int context = clampContext(args.value(QString::fromUtf8("context")).toInt(0));
-    const int maxHits = clampHits(args.value(QString::fromUtf8("max_hits")).toInt(0));
+    const int context = clampContext(args.value(QString::fromUtf8("context")).toInt(0),
+                                     "search_files");
+    const int maxHits = clampHits(args.value(QString::fromUtf8("max_hits")).toInt(0),
+                                  "search_files");
     QStringList globs;
     foreach (const QString &part, args.value(QString::fromUtf8("glob")).toString().split(QChar(';')))
     {
@@ -1148,9 +1172,14 @@ QString FindInFilesAgentTool::description() const
     return QString::fromUtf8(
         "Search the files you name, either a literal substring or a regular expression. "
         "Use this instead of a python or PowerShell one-off. paths is the file list "
-        "(max 32). pattern is the substring, or a regex when regex is true. "
+        "(max %1). pattern is the substring, or a regex when regex is true. "
         "A regex is applied to each line, not across lines. ignore_case defaults to false. "
-        "context is 0..3 lines around a hit. max_hits defaults to 50 and cannot exceed 200.");
+        "context is %2..%3 lines around a hit. max_hits defaults to %4 and cannot exceed %5.")
+        .arg(TOOL_LIMIT("find_in_files", "pathsMax"))
+        .arg(TOOL_LIMIT("find_in_files", "contextMin"))
+        .arg(TOOL_LIMIT("find_in_files", "contextMax"))
+        .arg(TOOL_LIMIT("find_in_files", "maxHitsDefault"))
+        .arg(TOOL_LIMIT("find_in_files", "maxHitsMax"));
 }
 
 //----------------------------------------------
@@ -1163,7 +1192,8 @@ QJsonObject FindInFilesAgentTool::parametersSchema() const
     paths.insert(QString::fromUtf8("type"), QString::fromUtf8("array"));
     paths.insert(QString::fromUtf8("items"), pathItem);
     paths.insert(QString::fromUtf8("description"),
-                 QString::fromUtf8("Project-relative files to search, max 32."));
+                 QString::fromUtf8("Project-relative files to search, max %1.")
+                     .arg(TOOL_LIMIT("find_in_files", "pathsMax")));
 
     QJsonObject pattern;
     pattern.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
@@ -1183,12 +1213,16 @@ QJsonObject FindInFilesAgentTool::parametersSchema() const
     QJsonObject context;
     context.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     context.insert(QString::fromUtf8("description"),
-                   QString::fromUtf8("Lines before and after a hit, 0..3. Default 0."));
+                   QString::fromUtf8("Lines before and after a hit, %1..%2. Default %1.")
+                       .arg(TOOL_LIMIT("find_in_files", "contextMin"))
+                       .arg(TOOL_LIMIT("find_in_files", "contextMax")));
 
     QJsonObject maxHits;
     maxHits.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     maxHits.insert(QString::fromUtf8("description"),
-                   QString::fromUtf8("Maximum hits to return, 1..200. Default 50."));
+                   QString::fromUtf8("Maximum hits to return, 1..%1. Default %2.")
+                       .arg(TOOL_LIMIT("find_in_files", "maxHitsMax"))
+                       .arg(TOOL_LIMIT("find_in_files", "maxHitsDefault")));
 
     QJsonObject properties;
     properties.insert(QString::fromUtf8("paths"), paths);
@@ -1235,11 +1269,12 @@ QString FindInFilesAgentTool::invoke(QString argumentsJson, bool *ok)
             *ok = false;
         return QString::fromUtf8("pattern is empty.");
     }
-    if (pattern.size() > 200)
+    if (pattern.size() > TOOL_LIMIT("find_in_files", "patternChars"))
     {
         if (ok)
             *ok = false;
-        return QString::fromUtf8("pattern is too long (max 200 characters).");
+        return QString::fromUtf8("pattern is too long (max %1 characters).")
+            .arg(TOOL_LIMIT("find_in_files", "patternChars"));
     }
 
     QStringList paths;
@@ -1262,8 +1297,10 @@ QString FindInFilesAgentTool::invoke(QString argumentsJson, bool *ok)
 
     const bool asRegex = args.value(QString::fromUtf8("regex")).toBool(false);
     const bool ignoreCase = args.value(QString::fromUtf8("ignore_case")).toBool(false);
-    const int context = clampContext(args.value(QString::fromUtf8("context")).toInt(0));
-    const int maxHits = clampHits(args.value(QString::fromUtf8("max_hits")).toInt(0));
+    const int context = clampContext(args.value(QString::fromUtf8("context")).toInt(0),
+                                     "find_in_files");
+    const int maxHits = clampHits(args.value(QString::fromUtf8("max_hits")).toInt(0),
+                                  "find_in_files");
     QStringList patterns;
     patterns.append(pattern);
 
@@ -1355,13 +1392,17 @@ QString WebSearchAgentTool::description() const
     return QString::fromUtf8(
         "Search the web and return titles, addresses, and short snippets. "
         "You choose engine: duckduckgo, bing, google, or yandex. "
-        "limit is 1..30, default 10. A title or a snippet is not the page: "
+        "limit is %1..%2, default %3. A title or a snippet is not the page: "
         "call read_page on the result addresses that bear on the fact "
-        "(urls, up to 30 in one call). "
+        "(urls, up to %4 in one call). "
         "If nothing was parsed, the engine page changed or asked for consent; "
         "that is not an empty web. The user confirms the first call; "
         "Always then covers later web_search, read_page, and read_pdf downloads. "
-        "Do not curl a search page and do not parse its HTML yourself.");
+        "Do not curl a search page and do not parse its HTML yourself.")
+        .arg(TOOL_LIMIT("web_search", "limitMin"))
+        .arg(TOOL_LIMIT("web_search", "limitMax"))
+        .arg(TOOL_LIMIT("web_search", "limitDefault"))
+        .arg(TOOL_LIMIT("read_page", "urlsMax"));
 }
 
 //----------------------------------------------
@@ -1381,7 +1422,10 @@ QJsonObject WebSearchAgentTool::parametersSchema() const
     QJsonObject limit;
     limit.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     limit.insert(QString::fromUtf8("description"),
-                 QString::fromUtf8("How many results to return, 1..30. Default 10."));
+                 QString::fromUtf8("How many results to return, %1..%2. Default %3.")
+                     .arg(TOOL_LIMIT("web_search", "limitMin"))
+                     .arg(TOOL_LIMIT("web_search", "limitMax"))
+                     .arg(TOOL_LIMIT("web_search", "limitDefault")));
 
     QJsonObject properties;
     properties.insert(QString::fromUtf8("query"), query);
@@ -1437,11 +1481,12 @@ QString WebSearchAgentTool::invoke(QString argumentsJson, bool *ok)
             *ok = false;
         return error;
     }
-    int limit = args.value(QString::fromUtf8("limit")).toInt(10);
-    if (limit < 1)
-        limit = 1;
-    if (limit > 30)
-        limit = 30;
+    int limit = args.value(QString::fromUtf8("limit"))
+                    .toInt(TOOL_LIMIT("web_search", "limitDefault"));
+    if (limit < TOOL_LIMIT("web_search", "limitMin"))
+        limit = TOOL_LIMIT("web_search", "limitMin");
+    if (limit > TOOL_LIMIT("web_search", "limitMax"))
+        limit = TOOL_LIMIT("web_search", "limitMax");
 
     const QString action = QString::fromUtf8("Internet search (%1):\n%2").arg(engine, query);
     if (!approvedInternet(_owner, action, ok, &error))
@@ -1504,13 +1549,17 @@ QString ReadPageAgentTool::description() const
 {
     return QString::fromUtf8(
         "Read http or https pages as text. Pass url for one result address, or urls "
-        "for up to 30 addresses in one call. Use result addresses from web_search, "
+        "for up to %1 addresses in one call. Use result addresses from web_search, "
         "not a search-engine query page. A title or a short snippet is not the fact. "
         "The user confirms the first call; Always then covers later web_search, "
         "read_page, and read_pdf downloads. offset is the first character of each "
         "page, 1-based, default 1. limit is how many characters of each page, "
-        "default 12000, max 40000. A batch shares about 90000 characters, so each "
-        "page is shorter when many addresses are requested.");
+        "default %2, max %3. A batch shares about %4 characters, so each "
+        "page is shorter when many addresses are requested.")
+        .arg(TOOL_LIMIT("read_page", "urlsMax"))
+        .arg(TOOL_LIMIT("read_page", "limitDefault"))
+        .arg(TOOL_LIMIT("read_page", "limitMax"))
+        .arg(TOOL_LIMIT("read_page", "batchChars"));
 }
 
 //----------------------------------------------
@@ -1530,7 +1579,8 @@ QJsonObject ReadPageAgentTool::parametersSchema() const
     urls.insert(QString::fromUtf8("items"), urlItem);
     urls.insert(QString::fromUtf8("description"),
                 QString::fromUtf8("http or https result addresses to read in one call "
-                                  "(max 30). Prefer this over many separate read_page calls."));
+                                  "(max %1). Prefer this over many separate read_page calls.")
+                    .arg(TOOL_LIMIT("read_page", "urlsMax")));
 
     QJsonObject offset;
     offset.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
@@ -1540,8 +1590,11 @@ QJsonObject ReadPageAgentTool::parametersSchema() const
     QJsonObject limit;
     limit.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     limit.insert(QString::fromUtf8("description"),
-                 QString::fromUtf8("Maximum characters of each page. Default 12000, "
-                                   "max 40000. A batch shares about 90000 characters."));
+                 QString::fromUtf8("Maximum characters of each page. Default %1, "
+                                   "max %2. A batch shares about %3 characters.")
+                     .arg(TOOL_LIMIT("read_page", "limitDefault"))
+                     .arg(TOOL_LIMIT("read_page", "limitMax"))
+                     .arg(TOOL_LIMIT("read_page", "batchChars")));
 
     QJsonObject properties;
     properties.insert(QString::fromUtf8("url"), url);
@@ -1731,8 +1784,10 @@ QString ReadPdfAgentTool::description() const
         "Extract text from a PDF. path is a project file, or url is an http(s) address. "
         "Decodes Flate and LZW streams. Do not decompress a PDF in python or PowerShell. "
         "offset is the first character to return, 1-based, default 1. "
-        "limit is how many characters, default 16000, max 80000. "
-        "A url asks the user to confirm, the same way web_search does.");
+        "limit is how many characters, default %1, max %2. "
+        "A url asks the user to confirm, the same way web_search does.")
+        .arg(TOOL_LIMIT("read_pdf", "limitDefault"))
+        .arg(TOOL_LIMIT("read_pdf", "limitMax"));
 }
 
 //----------------------------------------------
@@ -1757,7 +1812,9 @@ QJsonObject ReadPdfAgentTool::parametersSchema() const
     QJsonObject limit;
     limit.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     limit.insert(QString::fromUtf8("description"),
-                 QString::fromUtf8("Maximum characters to return. Default 16000, max 80000."));
+                 QString::fromUtf8("Maximum characters to return. Default %1, max %2.")
+                     .arg(TOOL_LIMIT("read_pdf", "limitDefault"))
+                     .arg(TOOL_LIMIT("read_pdf", "limitMax")));
 
     QJsonObject properties;
     properties.insert(QString::fromUtf8("path"), path);
@@ -1931,7 +1988,7 @@ static bool appendPageNumber(int page, QList<int> *pages, QString *error)
     }
     if (!pages->contains(page))
         pages->append(page);
-    if (pages->size() > 12)
+    if (pages->size() > TOOL_LIMIT("pdf_page_image", "pagesMax"))
     {
         if (error)
             *error = QString::fromUtf8("At most 12 pages per call.");
@@ -2002,11 +2059,14 @@ QString PdfPageImageAgentTool::description() const
 {
     return QString::fromUtf8(
         "Render PDF pages to PNG at a resolution you choose. path is a project PDF. "
-        "dpi is required, from 36 to 300: 72 matches the page size in points, "
-        "144 is a sharp page. pages is 1, or 1-3, or 1,4 (default 1, at most 12). "
+        "dpi is required, from %1 to %2: 72 matches the page size in points, "
+        "144 is a sharp page. pages is 1, or 1-3, or 1,4 (default 1, at most %3). "
         "output_dir is optional; otherwise files go to ___project___/tmp. "
         "Each result path can be shown in chat as an image line. "
-        "Do not render pages with your own script.");
+        "Do not render pages with your own script.")
+        .arg(TOOL_LIMIT("pdf_page_image", "dpiMin"))
+        .arg(TOOL_LIMIT("pdf_page_image", "dpiMax"))
+        .arg(TOOL_LIMIT("pdf_page_image", "pagesMax"));
 }
 
 //----------------------------------------------
@@ -2098,15 +2158,20 @@ QString PdfPageImageAgentTool::invoke(QString argumentsJson, bool *ok)
         if (ok)
             *ok = false;
         return QString::fromUtf8(
-            "dpi is required, from 36 to 300. 72 matches the page size in points; "
-            "144 is a sharp page.");
+                   "dpi is required, from %1 to %2. 72 matches the page size in points; "
+                   "144 is a sharp page.")
+            .arg(TOOL_LIMIT("pdf_page_image", "dpiMin"))
+            .arg(TOOL_LIMIT("pdf_page_image", "dpiMax"));
     }
     const int dpi = args.value(QString::fromUtf8("dpi")).toInt();
-    if (dpi < 36 || dpi > 300)
+    if (dpi < TOOL_LIMIT("pdf_page_image", "dpiMin")
+        || dpi > TOOL_LIMIT("pdf_page_image", "dpiMax"))
     {
         if (ok)
             *ok = false;
-        return QString::fromUtf8("dpi must be from 36 to 300.");
+        return QString::fromUtf8("dpi must be from %1 to %2.")
+            .arg(TOOL_LIMIT("pdf_page_image", "dpiMin"))
+            .arg(TOOL_LIMIT("pdf_page_image", "dpiMax"));
     }
 
     QList<int> pages;
@@ -2320,7 +2385,8 @@ QJsonObject AttachImageAgentTool::parametersSchema() const
     imagePath.insert(QString::fromUtf8("description"),
                      QString::fromUtf8(
                          "Path relative to the project root. PNG, JPG, GIF or WebP. "
-                         "The file must exist. Files larger than 32 MiB are rejected."));
+                         "The file must exist. Files larger than %1 MiB are rejected.")
+                         .arg(TOOL_LIMIT("attach_image", "maxBytes") / (1024 * 1024)));
 
     QJsonObject detail;
     detail.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
@@ -2330,9 +2396,11 @@ QJsonObject AttachImageAgentTool::parametersSchema() const
     detail.insert(QString::fromUtf8("enum"), detailEnum);
     detail.insert(QString::fromUtf8("description"),
                   QString::fromUtf8(
-                      "low (default) scales the long side to 512 px: cheap, enough "
+                      "low (default) scales the long side to %1 px: cheap, enough "
                       "for layout. original keeps the source, with the long side "
-                      "capped at 2048 px, for small text and fine detail."));
+                      "capped at %2 px, for small text and fine detail.")
+                      .arg(TOOL_LIMIT("attach_image", "lowSide"))
+                      .arg(TOOL_LIMIT("attach_image", "originalSide")));
 
     QJsonObject note;
     note.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
@@ -2419,17 +2487,19 @@ QString AttachImageAgentTool::invoke(QString argumentsJson, bool *ok)
     }
 
     const qint64 size = QFileInfo(absolute).size();
-    const qint64 kMaxBytes = 32LL * 1024LL * 1024LL;
+    const qint64 kMaxBytes = qint64(TOOL_LIMIT("attach_image", "maxBytes"));
     if (size <= 0)
         return QString::fromUtf8("Empty image: %1").arg(imagePath);
     if (size > kMaxBytes)
-        return QString::fromUtf8("Image is larger than 32 MiB: %1").arg(imagePath);
+        return QString::fromUtf8("Image is larger than %1 MiB: %2")
+            .arg(kMaxBytes / (1024 * 1024)).arg(imagePath);
 
     const bool low = detail == QString::fromUtf8("low");
     QImageReader reader(absolute);
     reader.setAutoTransform(true);
     const QSize source = reader.size();
-    const int maxSide = low ? 512 : 2048;
+    const int maxSide = low ? TOOL_LIMIT("attach_image", "lowSide")
+                            : TOOL_LIMIT("attach_image", "originalSide");
     if (source.isValid())
     {
         const int longSide = qMax(source.width(), source.height());

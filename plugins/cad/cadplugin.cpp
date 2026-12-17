@@ -8,6 +8,13 @@
 #include <QLocale>
 #include <QRegExp>
 //----------------------------------------------
+// Localization: the English strings are the source, the translation comes from
+// <plugin directory>/strings/<language>/cad.txt (plugins/common/plugintranslate.h).
+#include "plugintranslate.h"
+#include <string>
+#include <vector>
+#include <QVector>
+//----------------------------------------------
 #include <cstring>
 
 //----------------------------------------------
@@ -719,53 +726,57 @@ struct ToolDef
 };
 
 const ToolDef kTools[] = {
-    { "cad_inspect", "Обмер модели",
-      "Читает сетку STL или OBJ, сборку JSON или чертёж DXF. path — путь в проекте или абсолютный. "
-      "Для сетки сообщает детали, число треугольников, габарит, размеры по осям, площадь, объём "
-      "замкнутого тела и открытые рёбра. Для DXF сообщает отрезки, окружности, дуги, полилинии, слои, "
-      "габарит и длину линий. STEP и IGES не читаются: модель нужно заранее сохранить как STL, OBJ или DXF. "
-      "units только подписывает единицы, по умолчанию mm.",
+    { "cad_inspect", "Inspect the model",
+      "Reads an STL or OBJ mesh, a JSON assembly, or a DXF drawing. path is a project path or an absolute path. For a mesh it reports parts, triangle count, bounding box, size along each axis, area, volume of a closed solid, and open edges. For DXF it reports segments, circles, arcs, polylines, layers, bounding box, and line length. STEP and IGES are not read: save the model as STL, OBJ, or DXF beforehand. units only labels the units, default mm.",
       kSchemaInspect, invokeInspect },
-    { "cad_measure", "Размеры",
-      "Считает габарит dx, dy, dz и диагональ. Точки a и b задаются как [x, y, z] и дают расстояние "
-      "между ними; для одной такой дистанции файл не нужен. У чертежа DXF дополнительно считает "
-      "суммарную длину линий, дуг и окружностей.",
+    { "cad_measure", "Measure",
+      "Computes the bounding box dx, dy, dz and the diagonal. Points a and b are given as [x, y, z] and give the distance between them; a file is not needed for such a distance alone. For a DXF drawing it also computes the total length of lines, arcs, and circles.",
       kSchemaMeasure, invokeMeasure },
-    { "cad_transform", "Преобразование",
-      "Переносит, поворачивает и масштабирует сетку и записывает новый STL или OBJ. "
-      "translate — сдвиг [x, y, z]. rotate_deg — градусы [x, y, z]: сначала поворот вокруг X, "
-      "затем вокруг Y, затем вокруг Z. scale — число или [x, y, z]. center=bbox вращает и "
-      "масштабирует вокруг центра габарита, center=origin — вокруг нуля. Сдвиг применяется последним. "
-      "output — новый файл, исходный не меняется.",
+    { "cad_transform", "Transform",
+      "Moves, rotates, and scales a mesh and writes a new STL or OBJ. translate is the shift [x, y, z]. rotate_deg is degrees [x, y, z]: first about X, then about Y, then about Z. scale is a number or [x, y, z]. center=bbox rotates and scales about the bounding-box center, center=origin about zero. The shift is applied last. output is a new file, the source is not changed.",
       kSchemaTransform, invokeTransform },
-    { "cad_convert", "Конвертация",
-      "Переводит сетку между STL и OBJ. Расширение output выбирает формат. binary по умолчанию true "
-      "и пишет двоичный STL; false пишет текстовый STL. Несколько деталей в OBJ сохраняются группами. "
-      "В STL группы сливаются в одно тело.",
+    { "cad_convert", "Convert",
+      "Converts a mesh between STL and OBJ. The extension of output picks the format. binary defaults to true and writes binary STL; false writes text STL. Several parts in OBJ are kept as groups. In STL the groups are merged into one body.",
       kSchemaConvert, invokeConvert },
-    { "cad_assembly", "Сборка",
-      "Собирает детали из STL и OBJ. parts — список объектов с полями file, name, translate, "
-      "rotate_deg и scale; поворот и масштаб идут вокруг нуля детали, затем сдвиг. Если output "
-      "кончается на .json, записывается только состав. Если output — .stl или .obj, детали ставятся "
-      "в сборку и записывается сетка. path к готовому JSON или OBJ с группами показывает состав и "
-      "общий габарит, а вместе с output ещё и выпекает сетку. Файл детали ищется рядом со сборкой, "
-      "затем в проекте.",
+    { "cad_assembly", "Assembly",
+      "Assembles parts from STL and OBJ. parts is a list of objects with the fields file, name, translate, rotate_deg and scale; rotation and scale are about the part origin, then the shift. If output ends with .json, only the composition is written. If output is .stl or .obj, the parts are placed into the assembly and the mesh is written. path to an existing JSON or OBJ with groups shows the composition and the overall bounding box, and together with output also bakes the mesh. A part file is looked up next to the assembly, then in the project.",
       kSchemaAssembly, invokeAssembly },
-    { "cad_drawing", "Чертёж",
-      "Строит ортогональный чертёж сетки: контур, острые рёбра и границы. views — список front, top, "
-      "right, left, back, bottom; по умолчанию front, top и right. projection=third или first. "
-      "sheet — A4, A3, A2 или A1. orientation — landscape или portrait. scale=0 вписывает виды в лист, "
-      "иначе это миллиметры листа на единицу модели. crease_deg — угол между нормалями, с которого "
-      "внутреннее ребро рисуется; по умолчанию 30. hidden=true рисует невидимые рёбра пунктиром, если "
-      "треугольников не больше 8000. output — файл .svg или .dxf.",
+    { "cad_drawing", "Drawing",
+      "Builds an orthographic drawing of a mesh: outline, sharp edges, and boundaries. views is a list of front, top, right, left, back, bottom; default front, top and right. projection=third or first. sheet is A4, A3, A2 or A1. orientation is landscape or portrait. scale=0 fits the views onto the sheet, otherwise it is sheet millimetres per model unit. crease_deg is the angle between normals from which an interior edge is drawn; default 30. hidden=true draws hidden edges dashed if there are at most 8000 triangles. output is an .svg or .dxf file.",
       kSchemaDrawing, invokeDrawing },
-    { "cad_section", "Сечение",
-      "Режет сетку плоскостью и записывает контур в SVG или DXF. point — точка на плоскости [x, y, z], "
-      "normal — нормаль. В ответе длина контура, число замкнутых петель и незамкнутых цепочек.",
+    { "cad_section", "Section",
+      "Cuts a mesh with a plane and writes the contour to SVG or DXF. point is a point on the plane [x, y, z], normal is the normal. The reply gives the contour length, the number of closed loops and open chains.",
       kSchemaSection, invokeSection }
 };
 
 const int kToolCount = int(sizeof(kTools) / sizeof(kTools[0]));
+
+//----------------------------------------------
+// Localization belongs to the plugin (src/toolplugin.h). The English strings in
+// kTools and kSchema* are the source; the translation comes from
+// <plugin directory>/strings/<language>/cad.txt (plugins/common/plugintranslate.h,
+// the same format as the other plugins). A language without that file keeps the
+// English strings.
+static uniqueplugin::Catalogue  gCatalogue;
+static std::vector<std::string> gTitles;
+static std::vector<std::string> gDescriptions;
+static std::vector<std::string> gSchemas;
+static std::string              gLibraryTitle;
+
+/** Titles, descriptions and schemas for the language the catalogue holds. */
+static void rebuildCadTexts()
+{
+    gLibraryTitle = gCatalogue.translate("CAD");
+    gTitles.resize(size_t(kToolCount));
+    gDescriptions.resize(size_t(kToolCount));
+    gSchemas.resize(size_t(kToolCount));
+    for (int i = 0; i < kToolCount; ++i)
+    {
+        gTitles[size_t(i)] = gCatalogue.translate(kTools[i].title);
+        gDescriptions[size_t(i)] = gCatalogue.translate(kTools[i].description);
+        gSchemas[size_t(i)] = uniqueplugin::translateSchema(gCatalogue, kTools[i].schema);
+    }
+}
 
 //----------------------------------------------
 
@@ -781,7 +792,9 @@ extern "C" CAD_API const char *unique_plugin_id(void)
 
 extern "C" CAD_API const char *unique_plugin_title(void)
 {
-    return "CAD";
+    if (gLibraryTitle.empty())
+        rebuildCadTexts();
+    return gLibraryTitle.c_str();
 }
 
 extern "C" CAD_API int unique_plugin_tool_count(void)
@@ -793,10 +806,24 @@ extern "C" CAD_API int unique_plugin_tool(int index, UniqueToolSpec *spec)
 {
     if (!spec || index < 0 || index >= kToolCount)
         return 0;
+    if (int(gTitles.size()) != kToolCount)
+        rebuildCadTexts();
     spec->id = kTools[index].id;
-    spec->title = kTools[index].title;
-    spec->description = kTools[index].description;
-    spec->schemaJson = kTools[index].schema;
+    spec->title = gTitles[size_t(index)].c_str();
+    spec->description = gDescriptions[size_t(index)].c_str();
+    spec->schemaJson = gSchemas[size_t(index)].c_str();
     spec->invoke = kTools[index].invoke;
     return 1;
+}
+
+/**
+ * Localizes the plugin strings. The catalogue is
+ * <plugin directory>/strings/<language>/cad.txt; a language without that file
+ * keeps the English strings (src/toolplugin.h).
+ */
+extern "C" CAD_API void unique_plugin_set_language(const char *language)
+{
+    gCatalogue.load(uniqueplugin::moduleDirectory((const void *)&unique_plugin_abi),
+                    language ? language : "", "cad");
+    rebuildCadTexts();
 }

@@ -1,0 +1,137 @@
+# Manifold CAD plugin: English source<TAB>Chinese translation (UTF-8).
+# Loaded by the plugin: plugins/strings/zh/manifold.txt next to the library.
+
+Box	立方体
+Sphere	球体
+Cylinder	圆柱体
+Tetrahedron	四面体
+Extrude	拉伸
+Revolve	旋转
+Boolean operation	布尔运算
+Convex hull	凸包
+Place body	放置实体
+Mirror	镜像
+Layer	图层
+Project	投影
+Refine the mesh	细化网格
+Smooth	平滑
+Body properties	实体属性
+Trim with a plane	平面修剪
+Offset contour	偏移轮廓
+Profile	轮廓
+Decompose	分解实体
+Circle	圆
+Rectangle	矩形
+Gear	齿轮
+Circular pattern	环形阵列
+Sweep	扫掠
+
+Builds a rectangular box with the Manifold kernel and writes STL, OBJ, or tessellated STEP. size is a single number or [x, y, z], default 1. center=true puts the center at zero, otherwise the minimal corner sits at zero. output is a new file.	用 Manifold 内核生成长方体，并写出 STL、OBJ 或三角化 STEP。size 为单个数值或 [x, y, z]，默认为 1。center=true 将中心放在零点，否则最小角位于零点。output 为新文件。
+Builds a sphere. radius is the radius. segments is the number of segments around a diameter, 0 picks a default. output is a new STL, OBJ, or tessellated STEP.	生成球体。radius 为半径。segments 为沿直径的段数，0 表示自动选择。output 为新的 STL、OBJ 或三角化 STEP。
+Builds a cylinder or a cone along Z. height is the height. radius is the bottom radius. radius_high is the top radius, default equal to the bottom one, 0 gives a cone. segments is the number of segments around the circle, 0 picks a default. center=true centres the body along its height.	沿 Z 轴生成圆柱或圆锥。height 为高度。radius 为底部半径。radius_high 为顶部半径，默认等于底部半径，0 得到圆锥。segments 为圆周段数，0 表示自动选择。center=true 使实体沿高度居中。
+Builds a Manifold tetrahedron and scales it. size is a number or [x, y, z], default 1.	生成 Manifold 四面体并缩放它。size 为数值或 [x, y, z]，默认为 1。
+Extrudes a flat contour along Z. polygon is one contour [[x, y], ...], polygons are several contours, an inner contour becomes a hole. path may point to JSON with these fields. height is the height. divisions is extra cross-sections. twist_deg is the twist of the top in degrees. scale_top is the top scale, a number or [x, y]; [0, 0] gives a cone. Contours must not overlap.	沿 Z 轴拉伸平面轮廓。polygon 为单个轮廓 [[x, y], ...]，polygons 为多个轮廓，内部轮廓会成为孔。path 可以指向含这些字段的 JSON。height 为高度。divisions 为附加截面。twist_deg 为顶面的扭转角度。scale_top 为顶面缩放，数值或 [x, y]；[0, 0] 得到圆锥。轮廓不得相互重叠。
+Revolves a contour about the Y axis and makes that axis the Z axis of the resulting body. The contour lies in the XY plane, the radius is positive X. The part left of the Y axis is discarded. degrees is the angle, default 360. segments is the number of segments around the circle, 0 picks a default.	将轮廓绕 Y 轴旋转，并把该轴作为生成实体的 Z 轴。轮廓位于 XY 平面内，半径为正向 X。位于 Y 轴左侧的部分会被丢弃。degrees 为角度，默认为 360。segments 为圆周段数，0 表示自动选择。
+Unites, subtracts, or intersects several solids. op: union, difference, or intersection. inputs is a list of STL, OBJ, or tessellated STEP, up to 128 files. With difference the other bodies are subtracted from the first one. An empty intersection gives an empty body. If the reply has shells greater than 1, the parts do not intersect and stayed separate: shift them so that they enter each other and repeat. This is not a kernel failure. output is a new file.	合并、减去或求交多个实体。op：union、difference 或 intersection。inputs 为 STL、OBJ 或三角化 STEP 列表，最多 128 个文件。difference 时从第一个实体中减去其余实体。空的交集会得到空实体。如果返回的 shells 大于 1，说明零件没有相交、仍然是分离的：调整位移使它们相互嵌入并重试。这不是内核故障。output 为新文件。
+Builds the convex hull of the meshes in inputs or of the points in points as a list of [x, y, z]. When points is set, the hulls of the meshes are not used. output is a new STL, OBJ, or tessellated STEP.	生成 inputs 中网格或 points 中 [x, y, z] 点列表的凸包。如果给出 points，则不使用网格的凸包。output 为新的 STL、OBJ 或三角化 STEP。
+Moves, rotates, and scales a solid. translate is the shift [x, y, z], applied last. rotate_deg is degrees [x, y, z]: first X, then Y, then Z. scale is a number or [x, y, z]. center=bbox rotates and scales about the bounding-box center, center=origin about zero. The source file is not changed.	平移、旋转并缩放实体。translate 为位移 [x, y, z]，最后应用。rotate_deg 为角度 [x, y, z]：先 X，再 Y，最后 Z。scale 为数值或 [x, y, z]。center=bbox 围绕包围框中心旋转和缩放，center=origin 围绕零点。原文件不变。
+Mirrors a body about a plane through zero. normal is the normal of that plane. A zero normal is not allowed.	将实体关于通过零点的平面镜像。normal 为该平面的法线。法线不能为零。
+Intersects a body with a plane of constant Z and writes the contours. height is the height of the plane, default 0. output ending in .json stores polygons, .svg a drawing. The reply gives the area and the number of contours.	用固定 Z 高度的平面切割实体并写出轮廓。height 为平面高度，默认为 0。output 以 .json 结尾时保存多边形，以 .svg 结尾时为图纸。返回面积和轮廓数量。
+Projects a body onto the XY plane and writes the outer contour. output is .json or .svg.	将实体投影到 XY 平面并写出外轮廓。output 为 .json 或 .svg。
+Subdivides the edges of a mesh. mode=count and value=n split every edge into n pieces. mode=length and value set an approximate piece length. If the body already carries smoothing, the new vertices lie on the smoothed surface.	细分网格的边。mode=count 和 value=n 把每条边分成 n 段。mode=length 时 value 给出段的近似长度。如果实体已有平滑，新顶点落在平滑后的表面上。
+Rounds the edges and then refines the mesh so that the rounding becomes visible. angle_deg is the angle between normals sharper than which an edge stays sharp, default 60. smoothness from 0 to 1 sets the rounding of sharp edges. refine is how many pieces each edge is split into, default 2.	圆化边缘，然后再细化网格，使圆角可见。angle_deg 为法线夹角阈值，比它更尖锐的边保持尖锐，默认为 60。smoothness 从 0 到 1 设定锐边的圆化程度。refine 为每条边分成的段数，默认为 2。
+Reports the volume, area, surface kind, bounding box, triangle count, and body status. other is a second body: then gap is the gap between them, and 0 means intersection or contact. search is the largest gap that is still measured.	报告体积、面积、表面类型、包围范围、三角形数量以及实体状态。other 为第二个实体：此时 gap 为两者之间的间隙，0 表示相交或接触。search 为仍能测量的最大间隙。
+mode=trim keeps the part of the body on the side of the normal. mode=split writes both parts: output and output_b. normal is the plane normal, default [0, 0, 1]. offset is the distance of the plane from zero along the normal.	mode=trim 保留法线一侧的部分。mode=split 写出两部分：output 和 output_b。normal 为平面法线，默认为 [0, 0, 1]。offset 为平面从零点沿法线的距离。
+Offsets a flat contour by delta. A negative delta shrinks the contour. join: miter, round, or square, default miter. miter_limit defaults to 2. polygon, polygons, or path is the source contour. If height is set, the result is extruded into a body, otherwise a .json or .svg is written.	将平面轮廓偏移 delta。负的 delta 使轮廓缩小。join：miter、round 或 square，默认为 miter。miter_limit 默认为 2。polygon、polygons 或 path 为原始轮廓。如果给出 height，结果拉伸为实体，否则写出 .json 或 .svg。
+A boolean operation of flat contours. op: union, difference, or intersection. Give polygons and polygons_b, or a list of inputs of JSON profiles. epsilon simplifies the contour. height extrudes the result into a body, otherwise a contour is written.	平面轮廓的布尔运算。op：union、difference 或 intersection。可以给出 polygons 和 polygons_b，也可以给出 JSON 轮廓的 inputs 列表。epsilon 简化轮廓。height 将结果拉伸为实体，否则写出轮廓。
+Splits unconnected shells into separate files. output is a base path: the parts get the suffixes _0, _1 before the extension. The reply gives the number of parts.	把互不相连的壳拆成单独文件。output 为基本路径：各部分的扩展名前加上 _0、_1 等后缀。返回部分数量。
+Builds a circle. radius is the radius, segments is the number of segments, 0 picks a default. If height is set, the circle is extruded into a cylinder and a mesh is written. Otherwise output is .json or .svg.	生成圆。radius 为半径，segments 为段数，0 表示自动选择。如果给出 height，圆拉伸为圆柱并写出网格。否则 output 为 .json 或 .svg。
+Builds a rectangle. size is a side or [width, height], center puts it at zero. If height is set, the rectangle is extruded into a prism. Otherwise a contour is written.	生成矩形。size 为边长或 [宽度, 高度]，center 将其置于零点。如果给出 height，矩形拉伸为棱柱。否则写出轮廓。
+Builds an external involute gear. module is the module. teeth is the tooth count, from 4 to 200. width is the width along +Z, the base sits at zero. pressure_deg is the pressure angle, default 20. addendum and dedendum are the addendum and dedendum coefficients as fractions of the module, default 1 and 1.25, they are not lengths. backlash is the arc backlash at the pitch circle. helix_deg is the twist of the tooth over the width. bevel_deg is the pitch-cone angle, 0 gives a spur gear. bore is the hole radius, 0 leaves no hole. output is a new STL, OBJ, or tessellated STEP. A .step file is a triangle mesh, these functions read it. cad_inspect reads STL, OBJ, and DXF.	生成外啮合渐开线齿轮。module 为模数。teeth 为齿数，从 4 到 200。width 为沿 +Z 的宽度，基面位于零点。pressure_deg 为压力角，默认为 20。addendum 和 dedendum 为齿顶和齿根系数（以模数为单位），默认为 1 和 1.25，它们不是长度。backlash 为分度圆上的弧齿隙。helix_deg 为齿在宽度上的扭转角。bevel_deg 为节锥角，0 得到圆柱齿轮。bore 为孔半径，0 表示不带孔。output 为新的 STL、OBJ 或三角化 STEP。.step 文件是三角形网格，这些函数可以读取。cad_inspect 读取 STL、OBJ 和 DXF。
+Copies a body around an axis on a circle. path is the source mesh. count is the number of copies, from 2. axis is x, y, or z, default z. angle_deg is the full angle, default 360, the copy at the full turn is not repeated. center is the center [x, y, z]. union fuses the copies into one body, default true. If the copies do not touch, shells is greater than 1: they stayed separate. output is STL, OBJ, or tessellated STEP.	将实体绕轴按圆周复制。path 为原始网格。count 为复制数量，至少 2。axis 为 x、y 或 z，默认为 z。angle_deg 为总角度，默认为 360，位于整圈的副本不会重复。center 为中心 [x, y, z]。union 为把副本合并为一个实体，默认为 true。如果副本之间不相接，shells 大于 1：它们仍然分离。output 为 STL、OBJ 或三角化 STEP。
+Sweeps a profile along a path and closes the ends. polygon is a contour [[x, y], ...] in the plane normal to the path start: x along the normal, y along the binormal. profile_radius is a circle instead of a contour. path is a polyline [[x, y, z], ...]. Instead of path you can set helix_radius, pitch (the rise per turn) and turns. A path and a helix cannot be set at the same time. segments is the number of circle segments or points per turn, default 24. output is STL, OBJ, or tessellated STEP.	沿路径扫掠轮廓并封闭两端。polygon 为轮廓 [[x, y], ...]，位于垂直于路径起点方向的平面内：x 沿法线，y 沿副法线。profile_radius 表示用圆代替轮廓。path 为折线 [[x, y, z], ...]。代替 path 可以给出 helix_radius、pitch（每圈上升量）和 turns。不能同时给出路径和螺旋。segments 为圆的段数或每圈的采样点数，默认为 24。output 为 STL、OBJ 或三角化 STEP。
+
+.json or .svg, or .stl, .obj, .step, or .stp when height is set.	.json 或 .svg，或在设置 height 时为 .stl、.obj、.step 或 .stp。
+.json or .svg, or a mesh when height is set.	.json 或 .svg，或在设置 height 时为网格。
+0 picks a default.	0 表示采用默认值。
+0 to 1, applied to sharp edges. Default 0.	0 到 1，作用于锐边。默认 0。
+Addendum coefficient, fraction of module. Default 1. Not a length.	齿顶高系数，以模数的比例表示。默认 1。它不是长度。
+Arc backlash at the pitch circle. Default 0.	分度圆上的弧齿隙。默认 0。
+Center the solid along Z.	使实体沿 Z 居中。
+Center the solid on the origin.	使实体以原点为中心。
+Circle profile. Do not set it together with polygon.	圆形轮廓。不要与 polygon 同时设置。
+Circle segments, or points per helix turn. Default 24.	圆周段数，或螺旋每圈的采样点数。默认 24。
+Contour in XY. Positive X is the radius.	XY 平面内的轮廓。半径为正向 X。
+Contours. An inner contour becomes a hole.	轮廓。内部轮廓会成为孔。
+count splits every edge into value pieces. length keeps pieces about value long.	count 把每条边分成 value 段。length 使每段长度约为 value。
+Dedendum coefficient, fraction of module. Default 1.25. Not a length.	齿根高系数，以模数的比例表示。默认 1.25。它不是长度。
+Default 2.	默认 2。
+Degrees [x, y, z]: X, then Y, then Z.	角度 [x, y, z]：先 X，再 Y，最后 Z。
+Distance of the plane from the origin along the normal.	平面沿法线从原点的距离。
+Edge length, or [x, y, z]. Default 1.	边长，或 [x, y, z]。默认 1。
+Edges sharper than this stay sharp. Default 60.	比该角度更尖锐的边保持尖锐。默认 60。
+External tooth count, from 4 to 200.	外齿数，从 4 到 200。
+Extra cross-sections. Default 0.	附加截面。默认 0。
+Extra sections along the width. Default 8 when helix_deg is set.	沿宽度的附加截面。设置 helix_deg 时默认 8。
+Extrusion length along Z.	沿 Z 的拉伸长度。
+Face width along +Z. The base sits at Z=0.	沿 +Z 的齿宽。基面位于 Z=0。
+File stem. Parts are written as stem_0, stem_1, and so on.	文件名主干。各部分写为 stem_0、stem_1 等。
+Fuse the copies into one solid. Default true.	把副本合并为一个实体。默认 true。
+Helix radius. Do not set it together with path.	螺旋半径。不要与 path 同时设置。
+Hole radius. 0 leaves a solid hub.	孔半径。0 表示保留实心轮毂。
+JSON profile paths.	JSON 轮廓路径。
+JSON profile with polygon or polygons.	含 polygon 或 polygons 的 JSON 轮廓。
+JSON profile.	JSON 轮廓。
+Largest gap to measure. Default is the sum of the bounding-box diagonals.	可测量的最大间隙。默认为两个包围框对角线之和。
+miter, round, or square. Default miter.	miter、round 或 square。默认 miter。
+Module. Tooth size is module times the coefficients.	模数。齿的尺寸等于模数乘以系数。
+Negative side for split. Default adds _b before the extension.	split 时的负侧文件。默认在扩展名前加 _b。
+New .json or .svg contour.	新的 .json 或 .svg 轮廓。
+New .json or .svg silhouette on XY.	XY 平面上新的 .json 或 .svg 轮廓投影。
+New .stl, .obj, .step, or .stp file for the positive side.	正侧的新 .stl、.obj、.step 或 .stp 文件。
+New .stl, .obj, .step, or .stp file.	新的 .stl、.obj、.step 或 .stp 文件。
+New .stl, .obj, .step, or .stp file. STEP is a triangle solid.	新的 .stl、.obj、.step 或 .stp 文件。STEP 为三角化实体。
+Normal of the mirror plane through the origin.	通过原点的镜像平面的法线。
+Number of copies, from 2 to 360.	副本数量，从 2 到 360。
+Number of turns. Required with helix_radius.	圈数。与 helix_radius 一起使用。
+Offset distance. Negative insets.	偏移距离。负值向内收缩。
+One contour [[x, y], ...].	单个轮廓 [[x, y], ...]。
+One number or [x, y, z].	一个数值或 [x, y, z]。
+origin or bbox. bbox rotates and scales about the bounding-box center.	origin 或 bbox。bbox 围绕包围框中心旋转和缩放。
+Pitch-cone angle. 0 is a spur gear.	节锥角。0 为圆柱齿轮。
+Plane normal. Default [0, 0, 1].	平面法线。默认 [0, 0, 1]。
+Points [x, y, z]. Used instead of inputs when present.	点 [x, y, z]。若给出则代替 inputs 使用。
+Points along one involute flank. Default 6.	单条渐开线齿面上的点数。默认 6。
+Polyline [[x, y, z], ...], at least 2 points. A repeated first point closes it.	折线 [[x, y, z], ...]，至少 2 个点。重复第一点可将其闭合。
+Pressure angle in degrees. Default 20.	压力角，单位为度。默认 20。
+Profile [[x, y], ...] in the plane normal to the path start. x is the normal, y is the binormal.	垂直于路径起点方向的平面内的轮廓 [[x, y], ...]。x 为法线，y 为副法线。
+Radius at the bottom.	底部半径。
+Radius at the top. Default matches radius. 0 makes a cone.	顶部半径。默认与底部半径相同。0 得到圆锥。
+Revolution angle. Default 360.	旋转角度。默认 360。
+Rise per turn. Required with helix_radius.	每圈上升量。与 helix_radius 一起使用。
+Rotation center [x, y, z]. Default 0.	旋转中心 [x, y, z]。默认 0。
+Scale of the unit tetrahedron, a number or [x, y, z].	单位四面体的缩放，数值或 [x, y, z]。
+Second contour list.	第二个轮廓列表。
+Second solid. When set, gap is the separation, or 0 when the solids overlap.	第二个实体。若设置，gap 为两者间距，相交时为 0。
+Segments around a diameter. 0 picks a default.	沿直径的段数。0 表示采用默认值。
+Segments around the circle. 0 picks a default.	圆周段数。0 表示采用默认值。
+Segments for round joins. 0 picks a default.	圆角接头的段数。0 表示采用默认值。
+Shift [x, y, z] applied last.	位移 [x, y, z]，最后应用。
+Side, or [width, height]. Default 1.	边长，或 [宽度, 高度]。默认 1。
+Simplify tolerance. 0 keeps the exact contour.	简化容差。0 精确保留轮廓。
+STL, OBJ, or tessellated STEP paths.	STL、OBJ 或三角化 STEP 的路径。
+STL, OBJ, or tessellated STEP paths. Difference subtracts every file after the first.	STL、OBJ 或三角化 STEP 的路径。difference 会从第一个文件中减去其余所有文件。
+STL, OBJ, or tessellated STEP solid.	STL、OBJ 或三角化 STEP 实体。
+Subdivide each edge into this many pieces so the rounding is visible. Default 2.	把每条边分成这么多段，使圆角可见。默认 2。
+Top scale, a number or [x, y]. [0, 0] makes a cone.	顶部缩放，数值或 [x, y]。[0, 0] 得到圆锥。
+Total angle. Default 360. The copy at the full turn is not repeated.	总角度。默认 360。整圈处的副本不重复。
+trim keeps the positive side. split writes both sides.	trim 保留正侧。split 写出两侧。
+Twist of the tooth over the face width, in degrees. Default 0.	齿在齿宽上的扭转角，单位为度。默认 0。
+Twist of the top, degrees.	顶部的扭转角，单位为度。
+union, difference, or intersection.	union、difference 或 intersection。
+When set, extrude the circle.	设置后，将圆拉伸。
+When set, extrude the offset contour.	设置后，将偏移后的轮廓拉伸。
+When set, extrude the rectangle.	设置后，将矩形拉伸。
+When set, extrude the result.	设置后，将结果拉伸。
+x, y, or z. Default z.	x、y 或 z。默认 z。
+Z of the cutting plane. Default 0.	剖切平面的 Z。默认 0。

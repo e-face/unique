@@ -2,6 +2,7 @@
 //----------------------------------------------
 #include "agent.h"
 #include "mcphub.h"
+#include "toollimits.h"
 #include "worker.h"
 //----------------------------------------------
 #include <QJsonDocument>
@@ -92,7 +93,8 @@ QString McpControlTool::description() const
                 "that belongs to you alone and adds its tools to your tool list: "
                 "after the call the tools appear as mcp_<server>_<tool>. action=close "
                 "stops your instance. Every worker opens its own instance, so two "
-                "workers never share one server. Up to 5 instances exist at a time.");
+                "workers never share one server. Up to %1 instances exist at a time.")
+            .arg(TOOL_LIMIT("mcp", "maxInstances"));
 }
 
 //----------------------------------------------

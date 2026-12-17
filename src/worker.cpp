@@ -33,7 +33,6 @@ static const int kChildTaskLabelChars = 120;
 Worker::Worker(QObject *parent)
     : QObject(parent)
     , _type(WorkerTypeExecutor)
-    , _checkOnly(false)
     , _state(WorkerStateIdle)
     , _parentWorker(0)
     , _session(0)
@@ -125,9 +124,25 @@ WorkerState Worker::state() const
 void Worker::setState(WorkerState state)
 {
     if (_state == state)
+    {
+        // A repeated request for the same waiting state must also look at the
+        // children again: the "finished" signal may already have been lost.
+        if (state == WorkerStateWaitingChildren)
+            scheduleChildrenRecheck();
         return;
+    }
     _state = state;
     emit stateChanged();
+    // Any way into the waiting state arms the safety net below.
+    if (state == WorkerStateWaitingChildren)
+    {
+        scheduleChildrenRecheck();
+        qWarning("Unique: worker %s waits for children: %d without an answer",
+                 qPrintable(_id), unfinishedChildren().size());
+    }
+    else if (_childrenRecheckTimer && _childrenRecheckTimer->isActive()
+             && !_childrenAnsweredPending)
+        _childrenRecheckTimer->stop();
     // A worker that waits for a permission, a continuation or its children can stay
     // in that state forever when nobody looks at its chat. Say so and ask.
     if (state == WorkerStateWaitingApproval
@@ -332,6 +347,19 @@ Worker *Worker::findChildForAssignment(WorkerType type, QString workerId,
 
 //----------------------------------------------
 
+/** Preset of a child as a reference: its own, or the first of its role and profile. */
+static QString childPresetId(const Worker *child)
+{
+    if (!child)
+        return QString();
+    const QString own = child->presetId().trimmed();
+    if (!own.isEmpty())
+        return own;
+    return AppSettings::instance()
+        ->presetForWorker(child->type(), child->llmProfileId())
+        .id.trimmed();
+}
+
 QString Worker::childrenSummary() const
 {
     if (_children.isEmpty())
@@ -342,9 +370,11 @@ QString Worker::childrenSummary() const
     {
         if (!child)
             continue;
-        text += QString::fromUtf8("\n- id=%1 type=%2 state=%3\n  task: %4\n")
+        const QString presetId = childPresetId(child);
+        text += QString::fromUtf8("\n- id=%1 type=%2 preset=%3 state=%4\n  task: %5\n")
                     .arg(child->id(),
                          workerTypeToString(child->type()),
+                         presetId.isEmpty() ? QString::fromUtf8("(none)") : presetId,
                          workerStateToString(child->state()),
                          child->task().trimmed());
         const QString result = child->result().trimmed();
@@ -669,8 +699,6 @@ QString Worker::shortName() const
             return tool;
         return tr("Tool");
     }
-    if (_checkOnly)
-        return tr("Check");
     return tr("Executor");
 }
 
@@ -776,7 +804,7 @@ bool Worker::isGroupInterlocutor() const
 
 bool Worker::canSpawnChildren() const
 {
-    if (isGroupInterlocutor() || isTool() || _checkOnly)
+    if (isGroupInterlocutor() || isTool())
         return false;
     return type() == WorkerTypeExecutor;
 }
@@ -915,20 +943,6 @@ bool Worker::isRoot() const
 bool Worker::isTool() const
 {
     return _type == WorkerTypeTool;
-}
-
-//----------------------------------------------
-
-bool Worker::isCheckOnly() const
-{
-    return _checkOnly;
-}
-
-//----------------------------------------------
-
-void Worker::setCheckOnly(bool on)
-{
-    _checkOnly = on;
 }
 
 //----------------------------------------------
@@ -1660,6 +1674,9 @@ void Worker::complete(QString result, bool ok)
     if (!files.isEmpty() && !text.contains(QString::fromUtf8("Files changed:")))
         text += QString::fromUtf8("\n\n") + files;
     _completed = true;
+    _childrenAnsweredPending = false;
+    if (_childrenRecheckTimer && _childrenRecheckTimer->isActive())
+        _childrenRecheckTimer->stop();
     if (isTool() && ok)
         _toolInterrupted = false;
     _skipIdleComplete = false;
@@ -2632,8 +2649,10 @@ void Worker::sltBusyChanged(bool busy)
     if (busy)
     {
         _userStopped = false;
+        // A wait for children stays a wait: another turn of the agent must not
+        // turn it into a plain run while the children are still unanswered.
         if (_state == WorkerStateIdle || _state == WorkerStateQueued
-            || _state == WorkerStateWaitingChildren)
+            || (_state == WorkerStateWaitingChildren && !hasUnfinishedChildren()))
             setState(WorkerStateRunning);
         return;
     }
@@ -2677,6 +2696,13 @@ void Worker::sltIdleAfterBusy()
     if (_session && _session->agent()
         && (_session->agent()->isBusy() || _session->agent()->isWaitingToolBudget()))
         return;
+    // The children answered while this worker was busy with a turn of its own:
+    // hand their results over now that the agent is free again.
+    if (_childrenAnsweredPending && !hasUnfinishedChildren())
+    {
+        wakeForAnsweredChildren();
+        return;
+    }
     if (shouldNudgeToContinue() && _session && _session->agent())
     {
         ++_idleNudges;
@@ -2913,12 +2939,54 @@ void Worker::sltFinishWaitingChildren()
     if (hasUnfinishedChildren())
         return;
     if (_state != WorkerStateWaitingChildren)
+    {
+        // The wait is over in the children, but this worker has already left the
+        // waiting state: resume from wherever it is now.
+        _childrenAnsweredPending = true;
+        scheduleChildrenRecheck();
         return;
-    onChildrenAnswered();
+    }
+    _childrenAnsweredPending = true;
+    wakeForAnsweredChildren();
+}
+
+//----------------------------------------------
+
+void Worker::wakeForAnsweredChildren()
+{
+    if (_completed || _userStopped)
+        return;
+    if (hasUnfinishedChildren())
+        return;
+    if (!_session || !_session->agent())
+        return;
+    Agent *agent = _session->agent();
+    // The batch that followed the delegation may still be running: retry later.
+    if (agent->isBusy())
+    {
+        scheduleChildrenRecheck();
+        return;
+    }
+    // A permission or a continuation choice is answered by the user first.
+    if (_state == WorkerStateWaitingApproval
+        || _state == WorkerStateWaitingContinuation
+        || _state == WorkerStateQueued)
+    {
+        scheduleChildrenRecheck();
+        return;
+    }
+    _childrenAnsweredPending = false;
+    _childrenRecheckTries = 0;
     _delegatedThisBatch.clear();
-    setState(WorkerStateRunning);
-    if (_session && _session->agent())
-        _session->agent()->continueChat();
+    onChildrenAnswered();
+    if (_state != WorkerStateRunning)
+        setState(WorkerStateRunning);
+    qWarning("Unique: worker %s resumes after its children answered (state=%s)",
+             qPrintable(_id), qPrintable(workerStateToString(_state)));
+    // The hold of holdForExternal() is lifted before the loop continues: without it
+    // the agent stops again at the end of the next tool batch.
+    agent->releaseExternal();
+    agent->continueChat();
 }
 
 //----------------------------------------------
@@ -2930,10 +2998,69 @@ void Worker::sltChildFinished()
     emit stateChanged();
     if (hasUnfinishedChildren())
         return;
-    if (_state != WorkerStateWaitingChildren)
+    // All children answered. The parent may be in any state right now: a new turn
+    // made its agent busy, it waits for a permission, it left the waiting state on
+    // busyChanged. Remember the answer and keep the retry timer, so the loop wakes
+    // as soon as the worker is free, not only when the state happens to match.
+    _childrenAnsweredPending = true;
+    if (_state == WorkerStateWaitingChildren)
+        QMetaObject::invokeMethod(this, "sltFinishWaitingChildren",
+                                  Qt::QueuedConnection);
+    scheduleChildrenRecheck();
+}
+
+//----------------------------------------------
+
+void Worker::scheduleChildrenRecheck()
+{
+    // A child may have finished before this worker entered the waiting state, and the
+    // "finished" signal then finds the worker in another state and is dropped. Look at
+    // the children right away (queued) and then with a growing interval.
+    QMetaObject::invokeMethod(this, "sltRecheckWaitingChildren", Qt::QueuedConnection);
+    if (!_childrenRecheckTimer)
+    {
+        _childrenRecheckTimer = new QTimer(this);
+        _childrenRecheckTimer->setInterval(500);
+        connect(_childrenRecheckTimer, SIGNAL(timeout()),
+                this, SLOT(sltRecheckWaitingChildren()));
+    }
+    if (!_childrenRecheckTimer->isActive())
+    {
+        _childrenRecheckTries = 0;
+        _childrenRecheckTimer->setInterval(500);
+        _childrenRecheckTimer->start();
+    }
+}
+
+//----------------------------------------------
+
+void Worker::sltRecheckWaitingChildren()
+{
+    const bool waiting = (_state == WorkerStateWaitingChildren);
+    if (_completed || _userStopped
+        || (!waiting && !_childrenAnsweredPending))
+    {
+        _childrenAnsweredPending = false;
+        if (_childrenRecheckTimer && _childrenRecheckTimer->isActive())
+            _childrenRecheckTimer->stop();
         return;
-    QMetaObject::invokeMethod(this, "sltFinishWaitingChildren",
-                              Qt::QueuedConnection);
+    }
+    if (hasUnfinishedChildren())
+        return; // the timer keeps ticking; the wait is real
+    // No child is left without an answer: finish the wait from any state.
+    wakeForAnsweredChildren();
+    if (_childrenAnsweredPending)
+    {
+        // The agent is still busy: try again later with a growing pause.
+        ++_childrenRecheckTries;
+        const int pause = _childrenRecheckTries < 2 ? 1000
+                        : (_childrenRecheckTries < 4 ? 2000 : 5000);
+        if (_childrenRecheckTimer)
+            _childrenRecheckTimer->setInterval(pause);
+        return;
+    }
+    if (_childrenRecheckTimer && _childrenRecheckTimer->isActive())
+        _childrenRecheckTimer->stop();
 }
 
 //----------------------------------------------

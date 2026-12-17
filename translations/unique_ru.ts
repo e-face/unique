@@ -1280,11 +1280,6 @@ The counters of the open project will not change.</source>
       <translation>Инструмент</translation>
     </message>
     <message>
-      <location filename="../src/mainwindow.cpp" line="2125" />
-      <source>Check</source>
-      <translation>Проверка</translation>
-    </message>
-    <message>
       <location filename="../src/mainwindow.cpp" line="2127" />
       <location filename="../src/mainwindow.cpp" line="4201" />
       <location filename="../src/mainwindow.cpp" line="4920" />
@@ -4603,11 +4598,6 @@ The last profile cannot be deleted.</source>
       <translation>Инструмент</translation>
     </message>
     <message>
-      <location filename="../src/worker.cpp" line="616" />
-      <source>Check</source>
-      <translation>Проверка</translation>
-    </message>
-    <message>
       <location filename="../src/worker.cpp" line="617" />
       <source>Executor</source>
       <translation>Исполнитель</translation>
@@ -4681,12 +4671,6 @@ Continue working or finish the task?</source>
       <location filename="../src/workergraphwidget.cpp" line="364" />
       <source>Tool</source>
       <translation>Инструмент</translation>
-    </message>
-    <message>
-      <location filename="../src/workergraphwidget.cpp" line="66" />
-      <location filename="../src/workergraphwidget.cpp" line="366" />
-      <source>Check</source>
-      <translation>Проверка</translation>
     </message>
     <message>
       <location filename="../src/workergraphwidget.cpp" line="68" />
@@ -5176,8 +5160,8 @@ Continue working or finish the task?</source>
       <translation>Делегирование</translation>
     </message>
     <message>
-      <source>Creates a child worker for a part that is cheaper as its own chat: a large independent piece, a lack of context, another modality (image, speech, audio, video) or an independent check when the user asked for it. A short lookup stays here. An already finished child can be called again.</source>
-      <translation>Создаёт дочернего воркера для части, которую дешевле вести отдельным чатом: большой независимый кусок, нехватка контекста, другая модальность (картинка, речь, звук, видео) или независимая проверка, если её просил пользователь. Короткий поиск остаётся здесь. Уже завершённого дочернего можно вызвать снова.</translation>
+      <source>Creates a child worker for a part that is cheaper as its own chat: a large independent piece, a lack of context, another modality (image, speech, audio, video). A short lookup stays here. An already finished child can be called again.</source>
+      <translation>Создаёт дочернего воркера для части, которую дешевле вести отдельным чатом: большой независимый кусок, нехватка контекста, другая модальность (картинка, речь, звук, видео). Короткий поиск остаётся здесь. Уже завершённого дочернего можно вызвать снова.</translation>
     </message>
     <message>
       <source>Child workers</source>
@@ -5232,8 +5216,8 @@ Continue working or finish the task?</source>
       <translation>Завершение задачи</translation>
     </message>
     <message>
-      <source>A child worker tells the parent that its part is done. The root worker does not have this call: it answers the user with a chat message. For an independent check the report includes the command, the output and the flag that the project was not changed.</source>
-      <translation>Дочерний воркер сообщает родителю, что его часть сделана. У корневого воркера этого вызова нет: пользователю он отвечает сообщением в чате. Для независимой проверки в отчёт входят команда, вывод и признак, что проект не менялся.</translation>
+      <source>A child worker tells the parent that its part is done. The root worker does not have this call: it answers the user with a chat message.</source>
+      <translation>Дочерний воркер сообщает родителю, что его часть сделана. У корневого воркера этого вызова нет: пользователю он отвечает сообщением в чате.</translation>
     </message>
     <message>
       <source>Finish task with report</source>
@@ -5330,146 +5314,6 @@ Continue working or finish the task?</source>
     <message>
       <source>Records a structured decision: which options were considered, which one was chosen, why and with what confidence. The result is saved in the project. The call exists only for a worker of the Decisions class; a checkbox on an ordinary text worker does not add it.</source>
       <translation>Записывает структурированное решение: какие варианты рассмотрены, какой выбран, почему и с какой уверенностью. Результат сохраняется в проекте. Вызов есть только у воркера класса Decisions; галочка на обычном текстовом воркере его не добавляет.</translation>
-    </message>
-    <message>
-      <source>Inspect the model</source>
-      <translation>Обмер модели</translation>
-    </message>
-    <message>
-      <source>Measure</source>
-      <translation>Размеры</translation>
-    </message>
-    <message>
-      <source>Transform</source>
-      <translation>Преобразование</translation>
-    </message>
-    <message>
-      <source>Convert</source>
-      <translation>Конвертация</translation>
-    </message>
-    <message>
-      <source>Assembly</source>
-      <translation>Сборка</translation>
-    </message>
-    <message>
-      <source>Drawing</source>
-      <translation>Чертёж</translation>
-    </message>
-    <message>
-      <source>Section</source>
-      <translation>Сечение</translation>
-    </message>
-    <message>
-      <source>Profile</source>
-      <translation>Контур</translation>
-    </message>
-    <message>
-      <source>Circle</source>
-      <translation>Круг</translation>
-    </message>
-    <message>
-      <source>Rectangle</source>
-      <translation>Прямоугольник</translation>
-    </message>
-    <message>
-      <source>Decompose</source>
-      <translation>Разбор тела</translation>
-    </message>
-    <message>
-      <source>Box</source>
-      <translation>Куб</translation>
-    </message>
-    <message>
-      <source>Sphere</source>
-      <translation>Сфера</translation>
-    </message>
-    <message>
-      <source>Cylinder</source>
-      <translation>Цилиндр</translation>
-    </message>
-    <message>
-      <source>Tetrahedron</source>
-      <translation>Тетраэдр</translation>
-    </message>
-    <message>
-      <source>Extrude</source>
-      <translation>Выдавливание</translation>
-    </message>
-    <message>
-      <source>Revolve</source>
-      <translation>Вращение</translation>
-    </message>
-    <message>
-      <source>Boolean operation</source>
-      <translation>Булева операция</translation>
-    </message>
-    <message>
-      <source>Convex hull</source>
-      <translation>Выпуклая оболочка</translation>
-    </message>
-    <message>
-      <source>Place body</source>
-      <translation>Положение тела</translation>
-    </message>
-    <message>
-      <source>Mirror</source>
-      <translation>Отражение</translation>
-    </message>
-    <message>
-      <source>Layer</source>
-      <translation>Слой</translation>
-    </message>
-    <message>
-      <source>Project</source>
-      <translation>Проекция</translation>
-    </message>
-    <message>
-      <source>Offset</source>
-      <translation>Смещение</translation>
-    </message>
-    <message>
-      <source>Smooth</source>
-      <translation>Сглаживание</translation>
-    </message>
-    <message>
-      <source>Trim</source>
-      <translation>Обрезка</translation>
-    </message>
-    <message>
-      <source>Refine</source>
-      <translation>Уточнение</translation>
-    </message>
-    <message>
-      <source>Solid</source>
-      <translation>Твёрдое тело</translation>
-    </message>
-    <message>
-      <source>Gear</source>
-      <translation>Шестерня</translation>
-    </message>
-    <message>
-      <source>Circular pattern</source>
-      <translation>Круговой массив</translation>
-    </message>
-    <message>
-      <source>Sweep</source>
-      <translation>Протяжка</translation>
-    </message>
-    <message>
-      <source>Offset contour</source>
-      <translation>Смещение контура</translation>
-    </message>
-    <message>
-      <source>Trim with a plane</source>
-      <translation>Обрезка плоскостью</translation>
-    </message>
-    <message>
-      <source>Refine the mesh</source>
-      <translation>Уточнение сетки</translation>
-    </message>
-    <message>
-      <source>Expand</source>
-      <translation>Расширение</translation>
     </message>
   </context>
   <context>

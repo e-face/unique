@@ -2,6 +2,7 @@
 //----------------------------------------------
 #include "applocale.h"
 #include "appsettings.h"
+#include "checkstyle.h"
 #include "mcphub.h"
 #include "windowchrome.h"
 //----------------------------------------------
@@ -11,35 +12,113 @@
 #include <QTimer>
 #ifdef Q_OS_WIN
 #include <shlobj.h>
+#include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <wchar.h>
 #include <windows.h>
+#include <exception>
 #endif
 
 //----------------------------------------------
 
 #ifdef Q_OS_WIN
-static LONG WINAPI uniqueCrashFilter(EXCEPTION_POINTERS *info)
+static bool uniqueCrashPath(wchar_t *path, int size)
 {
     wchar_t appData[MAX_PATH];
-    wchar_t dir[MAX_PATH];
-    wchar_t path[MAX_PATH];
     if (SHGetFolderPathW(0, CSIDL_APPDATA | CSIDL_FLAG_CREATE, 0, 0, appData) != S_OK)
-        return EXCEPTION_CONTINUE_SEARCH;
+        return false;
+    wchar_t dir[MAX_PATH];
     _snwprintf(dir, MAX_PATH, L"%s\\Unique", appData);
     CreateDirectoryW(dir, 0);
     _snwprintf(dir, MAX_PATH, L"%s\\Unique\\Unique", appData);
     CreateDirectoryW(dir, 0);
-    _snwprintf(path, MAX_PATH, L"%s\\Unique_crash.log", dir);
-    FILE *file = _wfopen(path, L"w");
-    if (file && info && info->ExceptionRecord)
-    {
-        fprintf(file, "code=0x%08lX addr=%p\n",
-                (unsigned long)info->ExceptionRecord->ExceptionCode,
-                info->ExceptionRecord->ExceptionAddress);
-        fclose(file);
-    }
+    _snwprintf(path, size, L"%s\\Unique_crash.log", dir);
+    return true;
+}
+
+/** Raw return addresses: the one thing that still works inside a dying process. */
+static void uniqueCrashStack(FILE *file)
+{
+    typedef USHORT (WINAPI *CaptureFn)(ULONG, ULONG, PVOID *, PULONG);
+    CaptureFn capture = (CaptureFn)GetProcAddress(
+                GetModuleHandleW(L"kernel32.dll"), "RtlCaptureStackBackTrace");
+    if (!capture)
+        return;
+    void *frames[32];
+    const USHORT count = capture(2, 32, frames, 0);
+    for (USHORT i = 0; i < count; ++i)
+        fprintf(file, "stack[%u]=%p\n", (unsigned)i, frames[i]);
+}
+
+/**
+ * The record is appended, never truncated: the log holds both the access violation
+ * filter and abort()/std::terminate/qFatal, which the SEH filter cannot see.
+ * reason=abort|terminate|qFatal|exception, msg=..., code=0x..., addr=...
+ */
+static void uniqueCrashAppend(const char *reason, const char *msg, unsigned long code, void *addr)
+{
+    wchar_t path[MAX_PATH];
+    if (!uniqueCrashPath(path, MAX_PATH))
+        return;
+    FILE *file = _wfopen(path, L"a");
+    if (!file)
+        return;
+    fprintf(file, "reason=%s\n", reason ? reason : "unknown");
+    if (msg && *msg)
+        fprintf(file, "msg=%s\n", msg);
+    fprintf(file, "code=0x%08lX\n", code);
+    fprintf(file, "addr=%p\n", addr);
+    uniqueCrashStack(file);
+    fflush(file);
+    fclose(file);
+}
+
+static LONG WINAPI uniqueCrashFilter(EXCEPTION_POINTERS *info)
+{
+    if (info && info->ExceptionRecord)
+        uniqueCrashAppend("exception", "", (unsigned long)info->ExceptionRecord->ExceptionCode,
+                          info->ExceptionRecord->ExceptionAddress);
     return EXCEPTION_CONTINUE_SEARCH;
+}
+
+static void uniqueOnAbort(int)
+{
+    uniqueCrashAppend("abort", "SIGABRT", 0, 0);
+    _exit(134);
+}
+
+static void uniqueOnTerminate()
+{
+    const char *msg = "std::terminate";
+    try
+    {
+        std::rethrow_exception(std::current_exception());
+    }
+    catch (const std::exception &error)
+    {
+        msg = error.what();
+    }
+    catch (...)
+    {
+    }
+    uniqueCrashAppend("terminate", msg, 0, 0);
+    _exit(3);
+}
+
+static QtMessageHandler uniquePrevHandler = 0;
+
+/** qFatal (Qt asserts and friends) leaves a record and still reaches the normal path. */
+static void uniqueMessageHandler(QtMsgType type, const QMessageLogContext &context,
+                                 const QString &message)
+{
+    if (type == QtFatalMsg)
+    {
+        const QByteArray text = message.toLocal8Bit();
+        uniqueCrashAppend("qFatal", text.constData(), 0, 0);
+    }
+    if (uniquePrevHandler)
+        uniquePrevHandler(type, context, message);
 }
 #endif
 
@@ -48,7 +127,13 @@ static LONG WINAPI uniqueCrashFilter(EXCEPTION_POINTERS *info)
 int main(int argc, char *argv[])
 {
 #ifdef Q_OS_WIN
+    // abort(), std::terminate and qFatal never reach the exception filter above.
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     SetUnhandledExceptionFilter(uniqueCrashFilter);
+    // MinGW has no _set_abort_behavior: signal(SIGABRT) is the only hook there.
+    signal(SIGABRT, uniqueOnAbort);
+    std::set_terminate(uniqueOnTerminate);
+    uniquePrevHandler = qInstallMessageHandler(uniqueMessageHandler);
 
     // One scale for the whole process. Without this the process is DPI-unaware,
     // Windows bitmap-stretches the window and the interface changes size when it
@@ -92,6 +177,9 @@ int main(int argc, char *argv[])
     QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps, true);
 
     QApplication app(argc, argv);
+    // One checkbox look for every widget, including the composer boxes
+    // (src/checkstyle.h); the base style stays the application default.
+    app.setStyle(new CheckStyle());
     WindowChrome::install();
     app.setOrganizationName(QString::fromUtf8("Unique"));
     app.setApplicationName(QString::fromUtf8("Unique"));

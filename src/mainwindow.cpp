@@ -2325,8 +2325,6 @@ QString MainWindow::workerWindowTitle(Worker *worker) const
             return tr("Tool: %1").arg(worker->toolName());
         role = tr("Tool");
     }
-    else if (worker->isCheckOnly())
-        role = tr("Check");
     else if (worker->isRoot() && worker->personName().isEmpty())
         return worker->session() ? worker->session()->title() : tr("Main chat");
     else
@@ -2909,9 +2907,13 @@ void MainWindow::sltContinuationRequested(const QString &error)
 void MainWindow::sltContinuationAnswered(bool retry)
 {
     ConversationWidget *widget = qobject_cast<ConversationWidget *>(sender());
-    ChatSession *session = sessionByWidget(widget);
+    ChatSession *session = sessionForPromptWidget(widget);
     if (!session || !session->worker())
+    {
+        notePromptAnswerLost(tr("The continuation answer was not applied: "
+                                "the chat was not found."));
         return;
+    }
     session->worker()->resolveContinuation(retry);
     updatePermissionHighlights();
     QTimer::singleShot(0, this, SLOT(sltAdvanceConfirmation()));
@@ -2941,21 +2943,31 @@ void MainWindow::sltInterruptionRaised(const QString &reason)
 void MainWindow::sltInterruptionAnswered(bool continueWork)
 {
     ConversationWidget *widget = qobject_cast<ConversationWidget *>(sender());
-    ChatSession *session = sessionByWidget(widget);
+    ChatSession *session = sessionForPromptWidget(widget);
     // The question is raised both by a worker session and by the main chat.
-    if (!session)
+    if (!session || !session->agent())
+    {
+        notePromptAnswerLost(tr("The answer to the interruption was not applied: "
+                                "the chat was not found."));
         return;
+    }
     if (continueWork)
     {
-        if (session->agent())
-        {
-            // The user answered the question: the count of silent attempts starts over.
-            session->agent()->resetUnplannedStopAttempts();
-            session->agent()->continueChat();
-        }
+        // The user answered the question: the count of silent attempts starts over.
+        session->agent()->resetUnplannedStopAttempts();
+        session->agent()->continueChat();
     }
     else
-        session->finishWithLastText();
+    {
+        // The question goes away first: a second click must not answer it twice.
+        if (widget)
+            widget->hidePermissionRequest();
+        // Finishing ends this task only: the program, the chat and its history stay.
+        // It runs in the next event-loop iteration: the click may sit inside the
+        // nested loop of a running tool, and finishing right there continues the
+        // agent of an already completed worker.
+        session->scheduleFinishWithLastText();
+    }
     updatePermissionHighlights();
     QTimer::singleShot(0, this, SLOT(sltAdvanceConfirmation()));
 }
@@ -3914,7 +3926,7 @@ void MainWindow::sltComposerSend()
     QStringList embeddedTexts;
     // A 32-bit process holds the request body plus QByteArray and QString copies; keep a margin.
     const int kMaxInlineBody = 8 * 1024 * 1024;
-    const int kMaxTextBytes = ProjectWorkspace::maxReadBytes;
+    const int kMaxTextBytes = ProjectWorkspace::maxReadBytes();
     const QString baseUrlLower = profile.baseUrl.toLower();
     const bool qwenStyleAudio =
         baseUrlLower.contains(QString::fromUtf8("dashscope"))
@@ -6335,6 +6347,37 @@ ChatSession *MainWindow::sessionByWidget(ConversationWidget *widget) const
 
 //----------------------------------------------
 
+ChatSession *MainWindow::sessionForPromptWidget(ConversationWidget *widget) const
+{
+    ChatSession *session = sessionByWidget(widget);
+    if (session)
+        return session;
+    if (_tabs && widget)
+    {
+        session = sessionByTabWidget(widget);
+        if (session)
+            return session;
+    }
+    // The widget of the main chat is not always listed in _sessions: the answer of
+    // the user must not get lost, so the current session is used as a fallback.
+    return currentSession();
+}
+
+//----------------------------------------------
+
+void MainWindow::notePromptAnswerLost(const QString &text)
+{
+    if (text.isEmpty())
+        return;
+    if (statusBar())
+        statusBar()->showMessage(text, 8000);
+    if (_journal)
+        _journal->addTransient(tr("Unique"), tr("Notice"), text,
+                               QString::fromUtf8("noticeMsg"), QString());
+}
+
+//----------------------------------------------
+
 ChatSession *MainWindow::sessionByAgent(QObject *agent) const
 {
     if (!agent)
@@ -6404,7 +6447,6 @@ void MainWindow::loadOpenChats()
                                                 shot.llmProfileId);
         if (!shot.presetId.isEmpty())
             worker->setPresetId(shot.presetId);
-        worker->setCheckOnly(shot.checkOnly);
         worker->setTitle(shot.workerTitle);
         if (!shot.personName.isEmpty())
             worker->setPersonName(shot.personName);

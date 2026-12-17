@@ -1284,11 +1284,6 @@ The counters of the open project will not change.</source>
       <translation>工具</translation>
     </message>
     <message>
-      <location filename="../src/mainwindow.cpp" line="2125" />
-      <source>Check</source>
-      <translation>检查</translation>
-    </message>
-    <message>
       <location filename="../src/mainwindow.cpp" line="2127" />
       <location filename="../src/mainwindow.cpp" line="4201" />
       <location filename="../src/mainwindow.cpp" line="4920" />
@@ -4619,11 +4614,6 @@ The last profile cannot be deleted.</source>
       <translation>工具</translation>
     </message>
     <message>
-      <location filename="../src/worker.cpp" line="616" />
-      <source>Check</source>
-      <translation>检查</translation>
-    </message>
-    <message>
       <location filename="../src/worker.cpp" line="617" />
       <source>Executor</source>
       <translation>执行者</translation>
@@ -4697,12 +4687,6 @@ Continue working or finish the task?</source>
       <location filename="../src/workergraphwidget.cpp" line="364" />
       <source>Tool</source>
       <translation>工具</translation>
-    </message>
-    <message>
-      <location filename="../src/workergraphwidget.cpp" line="66" />
-      <location filename="../src/workergraphwidget.cpp" line="366" />
-      <source>Check</source>
-      <translation>检查</translation>
     </message>
     <message>
       <location filename="../src/workergraphwidget.cpp" line="68" />
@@ -5043,146 +5027,6 @@ Continue working or finish the task?</source>
       <source>Предложение решения</source>
       <translation>提出决策</translation>
     </message>
-    <message>
-      <source>Inspect the model</source>
-      <translation>检查模型</translation>
-    </message>
-    <message>
-      <source>Measure</source>
-      <translation>尺寸</translation>
-    </message>
-    <message>
-      <source>Transform</source>
-      <translation>变换</translation>
-    </message>
-    <message>
-      <source>Convert</source>
-      <translation>转换</translation>
-    </message>
-    <message>
-      <source>Assembly</source>
-      <translation>装配</translation>
-    </message>
-    <message>
-      <source>Drawing</source>
-      <translation>工程图</translation>
-    </message>
-    <message>
-      <source>Section</source>
-      <translation>剖切</translation>
-    </message>
-    <message>
-      <source>Profile</source>
-      <translation>轮廓</translation>
-    </message>
-    <message>
-      <source>Circle</source>
-      <translation>圆</translation>
-    </message>
-    <message>
-      <source>Rectangle</source>
-      <translation>矩形</translation>
-    </message>
-    <message>
-      <source>Decompose</source>
-      <translation>分解实体</translation>
-    </message>
-    <message>
-      <source>Box</source>
-      <translation>立方体</translation>
-    </message>
-    <message>
-      <source>Sphere</source>
-      <translation>球体</translation>
-    </message>
-    <message>
-      <source>Cylinder</source>
-      <translation>圆柱体</translation>
-    </message>
-    <message>
-      <source>Tetrahedron</source>
-      <translation>四面体</translation>
-    </message>
-    <message>
-      <source>Extrude</source>
-      <translation>拉伸</translation>
-    </message>
-    <message>
-      <source>Revolve</source>
-      <translation>旋转</translation>
-    </message>
-    <message>
-      <source>Boolean operation</source>
-      <translation>布尔运算</translation>
-    </message>
-    <message>
-      <source>Convex hull</source>
-      <translation>凸包</translation>
-    </message>
-    <message>
-      <source>Place body</source>
-      <translation>放置实体</translation>
-    </message>
-    <message>
-      <source>Mirror</source>
-      <translation>镜像</translation>
-    </message>
-    <message>
-      <source>Layer</source>
-      <translation>图层</translation>
-    </message>
-    <message>
-      <source>Project</source>
-      <translation>投影</translation>
-    </message>
-    <message>
-      <source>Offset</source>
-      <translation>偏移</translation>
-    </message>
-    <message>
-      <source>Smooth</source>
-      <translation>平滑</translation>
-    </message>
-    <message>
-      <source>Trim</source>
-      <translation>修剪</translation>
-    </message>
-    <message>
-      <source>Refine</source>
-      <translation>细化</translation>
-    </message>
-    <message>
-      <source>Solid</source>
-      <translation>实体</translation>
-    </message>
-    <message>
-      <source>Gear</source>
-      <translation>齿轮</translation>
-    </message>
-    <message>
-      <source>Circular pattern</source>
-      <translation>环形阵列</translation>
-    </message>
-    <message>
-      <source>Sweep</source>
-      <translation>扫掠</translation>
-    </message>
-    <message>
-      <source>Offset contour</source>
-      <translation>偏移轮廓</translation>
-    </message>
-    <message>
-      <source>Trim with a plane</source>
-      <translation>平面修剪</translation>
-    </message>
-    <message>
-      <source>Refine the mesh</source>
-      <translation>细化网格</translation>
-    </message>
-    <message>
-      <source>Expand</source>
-      <translation>扩展</translation>
-    </message>
   </context>
   <context>
     <name>AppLocale</name>
@@ -5470,8 +5314,8 @@ Continue working or finish the task?</source>
       <translation>委派任务</translation>
     </message>
     <message>
-      <source>Creates a child worker for a part that is cheaper as its own chat: a large independent piece, a lack of context, another modality (image, speech, audio, video) or an independent check when the user asked for it. A short lookup stays here. An already finished child can be called again.</source>
-      <translation>为更适合单独对话的部分创建子工作者：大的独立片段、上下文不足、其他模态（图片、语音、音频、视频），或用户要求的独立检查。简短的查找留在这里。已完成的子工作者可以再次调用。</translation>
+      <source>Creates a child worker for a part that is cheaper as its own chat: a large independent piece, a lack of context, another modality (image, speech, audio, video). A short lookup stays here. An already finished child can be called again.</source>
+      <translation>为更适合单独对话的部分创建子工作者：大的独立片段、上下文不足、其他模态（图片、语音、音频、视频）。简短的查找留在这里。已完成的子工作者可以再次调用。</translation>
     </message>
     <message>
       <source>Child workers</source>
@@ -5526,8 +5370,8 @@ Continue working or finish the task?</source>
       <translation>完成任务</translation>
     </message>
     <message>
-      <source>A child worker tells the parent that its part is done. The root worker does not have this call: it answers the user with a chat message. For an independent check the report includes the command, the output and the flag that the project was not changed.</source>
-      <translation>子工作者告知父级它的部分已完成。根工作者没有该调用：它以聊天消息回复用户。独立检查时，报告需包含命令、输出以及项目未被改动的标记。</translation>
+      <source>A child worker tells the parent that its part is done. The root worker does not have this call: it answers the user with a chat message.</source>
+      <translation>子工作者告知父级它的部分已完成。根工作者没有该调用：它以聊天消息回复用户。</translation>
     </message>
     <message>
       <source>Finish task with report</source>

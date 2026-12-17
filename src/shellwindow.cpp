@@ -44,7 +44,11 @@ ShellWindow::ShellWindow(const QString &workDir, QWidget *parent)
     connect(_screen, SIGNAL(sizeChanged()), this, SLOT(sltSizeChanged()));
 
     applyTheme();
-    _screen->setFocus();
+    // Only a window that is already on screen may take the keyboard focus; a
+    // terminal the worker creates stays in the background until the user opens
+    // it, and then the screen is the first focusable child anyway.
+    if (isVisible())
+        _screen->setFocus();
 }
 
 //----------------------------------------------
@@ -142,7 +146,10 @@ void ShellWindow::startShell()
     }
     if (!_pty->start(_workDir, QString(), _screen->columns(), _screen->rows()))
         return;
-    _screen->setFocus();
+    // A window the worker opened is not on screen: taking the focus would pull
+    // it away from the main window for nothing.
+    if (isVisible())
+        _screen->setFocus();
 }
 
 //----------------------------------------------

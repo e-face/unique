@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 
 class ChatSession;
 
@@ -148,9 +149,6 @@ public:
     int depth() const;
     bool isRoot() const;
     bool isTool() const;
-    /** Independent check: read and run commands, with no writes and no children. */
-    bool isCheckOnly() const;
-    void setCheckOnly(bool on);
     bool hasAnswered() const;
     bool isUserStopped() const;
 
@@ -273,6 +271,8 @@ private slots:
     void sltChildFinished();
     void sltResumeAfterError();
     void sltFinishWaitingChildren();
+    /** Safety net: look at the children again while this worker waits for them. */
+    void sltRecheckWaitingChildren();
     void sltFlushFollowUps();
     void sltFlushClarifications();
     /** A model reply is done: hold the loop and let the queue in, if any. */
@@ -287,6 +287,9 @@ private:
     void sendFollowUp(QString message);
     void stampTurnAuthor();
     void noteParentTurnEnded();
+    void scheduleChildrenRecheck();
+    /** Resume the parent loop: the children answered while it was in another state. */
+    void wakeForAnsweredChildren();
     void onChildrenAnswered();
     QString composeParentReport() const;
     QString childOutcomesSummary() const;
@@ -295,7 +298,6 @@ private:
 
     QString       _id;
     WorkerType    _type;
-    bool          _checkOnly;
     WorkerState   _state;
     Worker       *_parentWorker;
     QList<Worker *> _children;
@@ -364,6 +366,9 @@ private:
     QString       _taskReport;
     int           _idleNudges;
     bool          _attentionAsked = false;
+    QTimer       *_childrenRecheckTimer = 0;
+    bool          _childrenAnsweredPending = false;
+    int           _childrenRecheckTries = 0;
 };
 
 #endif // WORKER_H

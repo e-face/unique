@@ -27,7 +27,6 @@ struct ChatSnapshot
         : maximized(false)
         , minimized(false)
         , autoTitle(true)
-        , checkOnly(false)
     {
     }
 
@@ -38,7 +37,6 @@ struct ChatSnapshot
     bool    minimized;
     bool    autoTitle;
     QString workerType;
-    bool    checkOnly;
     QString parentId;
     QString toolName;
     QString toolPurpose;
@@ -115,10 +113,17 @@ public:
     void setWorker(Worker *worker);
     /** Finish the worker with its last assistant text as the report. */
     void finishWithLastText();
+    /**
+     * The same, but in the next event-loop iteration. An answer taken from a button
+     * press may sit inside a nested loop of a running tool, where finishing at once
+     * continues the agent of an already completed worker.
+     */
+    void scheduleFinishWithLastText();
 
 private slots:
     void sltMarkDirty();
     void sltToolBudgetStop();
+    void sltFinishWithLastText();
 
 private:
     void applyContent(const ChatSnapshot &shot);

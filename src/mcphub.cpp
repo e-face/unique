@@ -6,6 +6,7 @@
 #include "appsettings.h"
 #include "appversion.h"
 #include "secretbox.h"
+#include "toollimits.h"
 //----------------------------------------------
 #include <QCoreApplication>
 #include <QDir>
@@ -1266,7 +1267,7 @@ McpHub::McpSession *McpHub::findSession(const QString &serverId) const
 
 int McpHub::maxInstances()
 {
-    return 5;
+    return TOOL_LIMIT("mcp", "maxInstances");
 }
 
 //----------------------------------------------

@@ -32,6 +32,13 @@ public:
     /** Clear the screen and reset formatting. */
     void resetScreen();
 
+    /**
+     * @brief Size of the console in characters.
+     *
+     * While the window is hidden the view has no layout yet, so the size is
+     * taken from the geometry the terminal window opens with: a shell started
+     * for the worker must get a real console, not the 14x2 of an unshown view.
+     */
     int columns() const;
     int rows() const;
 

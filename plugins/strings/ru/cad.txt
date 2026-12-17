@@ -1,0 +1,48 @@
+# CAD plugin: English source<TAB>Russian translation (UTF-8).
+# Loaded by the plugin: plugins/strings/ru/cad.txt next to the library.
+
+Inspect the model	Обмер модели
+Measure	Размеры
+Transform	Преобразование
+Convert	Конвертация
+Assembly	Сборка
+Drawing	Чертёж
+Section	Сечение
+
+Reads an STL or OBJ mesh, a JSON assembly, or a DXF drawing. path is a project path or an absolute path. For a mesh it reports parts, triangle count, bounding box, size along each axis, area, volume of a closed solid, and open edges. For DXF it reports segments, circles, arcs, polylines, layers, bounding box, and line length. STEP and IGES are not read: save the model as STL, OBJ, or DXF beforehand. units only labels the units, default mm.	Читает сетку STL или OBJ, сборку JSON или чертёж DXF. path — путь в проекте или абсолютный. Для сетки сообщает детали, число треугольников, габарит, размеры по осям, площадь, объём замкнутого тела и открытые рёбра. Для DXF сообщает отрезки, окружности, дуги, полилинии, слои, габарит и длину линий. STEP и IGES не читаются: модель нужно заранее сохранить как STL, OBJ или DXF. units только подписывает единицы, по умолчанию mm.
+Computes the bounding box dx, dy, dz and the diagonal. Points a and b are given as [x, y, z] and give the distance between them; a file is not needed for such a distance alone. For a DXF drawing it also computes the total length of lines, arcs, and circles.	Считает габарит dx, dy, dz и диагональ. Точки a и b задаются как [x, y, z] и дают расстояние между ними; для одной такой дистанции файл не нужен. У чертежа DXF дополнительно считает суммарную длину линий, дуг и окружностей.
+Moves, rotates, and scales a mesh and writes a new STL or OBJ. translate is the shift [x, y, z]. rotate_deg is degrees [x, y, z]: first about X, then about Y, then about Z. scale is a number or [x, y, z]. center=bbox rotates and scales about the bounding-box center, center=origin about zero. The shift is applied last. output is a new file, the source is not changed.	Переносит, поворачивает и масштабирует сетку и записывает новый STL или OBJ. translate — сдвиг [x, y, z]. rotate_deg — градусы [x, y, z]: сначала поворот вокруг X, затем вокруг Y, затем вокруг Z. scale — число или [x, y, z]. center=bbox вращает и масштабирует вокруг центра габарита, center=origin — вокруг нуля. Сдвиг применяется последним. output — новый файл, исходный не меняется.
+Converts a mesh between STL and OBJ. The extension of output picks the format. binary defaults to true and writes binary STL; false writes text STL. Several parts in OBJ are kept as groups. In STL the groups are merged into one body.	Переводит сетку между STL и OBJ. Расширение output выбирает формат. binary по умолчанию true и пишет двоичный STL; false пишет текстовый STL. Несколько деталей в OBJ сохраняются группами. В STL группы сливаются в одно тело.
+Assembles parts from STL and OBJ. parts is a list of objects with the fields file, name, translate, rotate_deg and scale; rotation and scale are about the part origin, then the shift. If output ends with .json, only the composition is written. If output is .stl or .obj, the parts are placed into the assembly and the mesh is written. path to an existing JSON or OBJ with groups shows the composition and the overall bounding box, and together with output also bakes the mesh. A part file is looked up next to the assembly, then in the project.	Собирает детали из STL и OBJ. parts — список объектов с полями file, name, translate, rotate_deg и scale; поворот и масштаб идут вокруг нуля детали, затем сдвиг. Если output кончается на .json, записывается только состав. Если output — .stl или .obj, детали ставятся в сборку и записывается сетка. path к готовому JSON или OBJ с группами показывает состав и общий габарит, а вместе с output ещё и выпекает сетку. Файл детали ищется рядом со сборкой, затем в проекте.
+Builds an orthographic drawing of a mesh: outline, sharp edges, and boundaries. views is a list of front, top, right, left, back, bottom; default front, top and right. projection=third or first. sheet is A4, A3, A2 or A1. orientation is landscape or portrait. scale=0 fits the views onto the sheet, otherwise it is sheet millimetres per model unit. crease_deg is the angle between normals from which an interior edge is drawn; default 30. hidden=true draws hidden edges dashed if there are at most 8000 triangles. output is an .svg or .dxf file.	Строит ортогональный чертёж сетки: контур, острые рёбра и границы. views — список front, top, right, left, back, bottom; по умолчанию front, top и right. projection=third или first. sheet — A4, A3, A2 или A1. orientation — landscape или portrait. scale=0 вписывает виды в лист, иначе это миллиметры листа на единицу модели. crease_deg — угол между нормалями, с которого внутреннее ребро рисуется; по умолчанию 30. hidden=true рисует невидимые рёбра пунктиром, если треугольников не больше 8000. output — файл .svg или .dxf.
+Cuts a mesh with a plane and writes the contour to SVG or DXF. point is a point on the plane [x, y, z], normal is the normal. The reply gives the contour length, the number of closed loops and open chains.	Режет сетку плоскостью и записывает контур в SVG или DXF. point — точка на плоскости [x, y, z], normal — нормаль. В ответе длина контура, число замкнутых петель и незамкнутых цепочек.
+
+A point on the plane [x, y, z].	Точка на плоскости [x, y, z].
+A4, A3, A2, or A1.	A4, A3, A2 или A1.
+Dashed hidden edges when the mesh has at most 8000 triangles.	Невидимые рёбра пунктиром, если треугольников не больше 8000.
+Degrees [x, y, z], applied X then Y then Z.	Градусы [x, y, z], сначала вокруг X, затем Y, затем Z.
+Draw an interior edge at or above this angle. Default 30.	Рисовать внутреннее ребро при таком угле или больше. По умолчанию 30.
+Existing assembly JSON or OBJ with groups.	Готовый JSON сборки или OBJ с группами.
+First point [x, y, z].	Первая точка [x, y, z].
+front, top, right, left, back, bottom.	front, top, right, left, back, bottom (спереди, сверху, справа, слева, сзади, снизу).
+landscape or portrait.	landscape или portrait (альбомная или книжная).
+Millimetres per model unit. 0 fits the sheet.	Миллиметров листа на единицу модели. 0 вписывает виды в лист.
+Model, assembly, or DXF to measure.	Модель, сборка или DXF для обмера.
+New .json, .stl, or .obj file.	Новый файл .json, .stl или .obj.
+New .stl or .obj file.	Новый файл .stl или .obj.
+New .svg or .dxf file.	Новый файл .svg или .dxf.
+One number or [x, y, z].	Одно число или [x, y, z].
+origin or bbox.	origin или bbox.
+Parts {file, name, translate, rotate_deg, scale}.	Детали {file, name, translate, rotate_deg, scale}.
+Plane normal [x, y, z]. Default [0, 0, 1].	Нормаль плоскости [x, y, z]. По умолчанию [0, 0, 1].
+Second point [x, y, z].	Вторая точка [x, y, z].
+Shift [x, y, z] applied last.	Сдвиг [x, y, z], применяется последним.
+Source STL, OBJ, or assembly JSON.	Исходный STL, OBJ или JSON сборки.
+STL, OBJ, assembly JSON, or DXF path.	Путь к STL, OBJ, JSON сборки или DXF.
+STL, OBJ, or assembly to cut.	STL, OBJ или сборка для сечения.
+STL, OBJ, or assembly to draw.	STL, OBJ или сборка для чертежа.
+third or first. Default third.	third или first (третьего или первого угла). По умолчанию third.
+Unit label stored in a JSON assembly.	Подпись единиц, хранится в JSON сборки.
+Unit label, default mm.	Подпись единиц, по умолчанию mm.
+Write binary STL when output is .stl.	Писать двоичный STL, если output — .stl.
+Write binary STL when output is .stl. Default true.	Писать двоичный STL, если output — .stl. По умолчанию true.

@@ -1,6 +1,7 @@
 #include "projectworkspace.h"
 //----------------------------------------------
 #include "projectbrief.h"
+#include "toollimits.h"
 //----------------------------------------------
 #include <QDir>
 #include <QFileInfo>
@@ -12,12 +13,14 @@
 
 //----------------------------------------------
 
-const int ProjectWorkspace::maxReadBytes         = 4 * 1024 * 1024;
-const int ProjectWorkspace::maxReadChunkChars    = 8 * 1024;
-const int ProjectWorkspace::maxReadCallChars     = 12 * 1024;
-const int ProjectWorkspace::maxCommandReplyChars = 4 * 1024;
-const int ProjectWorkspace::maxWriteBytes        = 2 * 1024 * 1024;
-const int ProjectWorkspace::maxListEntries       = 1000;
+// The numbers live in config/tool_limits.ini (see ToolLimits): the tools read
+// them on every call, so an edit of the file takes effect without a rebuild.
+int ProjectWorkspace::maxReadBytes()         { return TOOL_LIMIT("read_file", "maxFileBytes"); }
+int ProjectWorkspace::maxReadChunkChars()    { return TOOL_LIMIT("read_file", "chunkChars"); }
+int ProjectWorkspace::maxReadCallChars()     { return TOOL_LIMIT("read_file", "callChars"); }
+int ProjectWorkspace::maxCommandReplyChars() { return TOOL_LIMIT("run_command", "replyChars"); }
+int ProjectWorkspace::maxWriteBytes()        { return TOOL_LIMIT("write_file", "maxBytes"); }
+int ProjectWorkspace::maxListEntries()       { return TOOL_LIMIT("list_directory", "entriesCap"); }
 
 //----------------------------------------------
 

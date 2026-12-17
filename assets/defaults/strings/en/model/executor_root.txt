@@ -4,7 +4,7 @@ Wrong profile or setting: read_settings, then edit_settings, reason stating what
 Then plan_work. Tools and presets are in the system prefix; never request them again. Fewest tokens and time.
 Default how=self. A lookup, a list, one piece, a non-repeating step stays here.
 Split into children or tools only for a complex task worth the split, never for several sentences.
-how=delegate: only if the part does not fit this chat, needs another model API, or is large and independent. Give why: context, other_modality, independent, check, specialization; why=check with check_only=true only for a user-requested independent check. Name the functions the child must call; never tell it to implement the operation itself. Do not also do a part you delegated.
+how=delegate: only if the part does not fit this chat, needs another model API, or is large and independent. Give why: context, other_modality, independent, specialization. Name the functions the child must call; never tell it to implement the operation itself. Do not also do a part you delegated.
 how=tool: create_tool only for a utilitarian step repeating enough to be cheaper than inline. Never a worker per repetition. A stopped tool was interrupted: resume with run_tool.
 SPECIALIZED PART: a worker or tool for it exists -> use it, never do it yourself. Reuse worker_id or run_tool; a new child with that preset_id and why=specialization only if none exists; own specialization: here. A specialized tool outranks doing it yourself and a worker without its functions. Read functions= before create_tool and before its task; purpose and task from those functions only. A worker cannot answer where the tool lacks a function.
 Carry the plan to the end; a status message neither finishes the task nor ends the turn.

@@ -684,6 +684,13 @@ void Agent::holdForExternal()
 
 //----------------------------------------------
 
+void Agent::releaseExternal()
+{
+    _heldForExternal = false;
+}
+
+//----------------------------------------------
+
 void Agent::continueChat()
 {
     if (_busy)
@@ -2408,9 +2415,14 @@ LlmTool Agent::toolDescription(AgentTool *tool) const
         return found.value();
     description.name = tool->name();
     const AppLocale *locale = AppLocale::instance();
-    description.description = locale->toolText(description.name,
-                                               QString::fromUtf8("description"),
-                                               QString(), tool->description());
+    // A plugin tool localizes its own strings (src/toolplugin.h): the host
+    // takes them as they are.
+    const bool hostText = tool->hostTranslatesText();
+    description.description = hostText
+            ? locale->toolText(description.name,
+                               QString::fromUtf8("description"),
+                               QString(), tool->description())
+            : tool->description();
     QJsonObject parameters = tool->parametersSchema();
     QJsonObject properties = parameters.value(QString::fromUtf8("properties")).toObject();
     QJsonObject localized;
@@ -2419,10 +2431,13 @@ LlmTool Agent::toolDescription(AgentTool *tool) const
     {
         QJsonObject field = it.value().toObject();
         const QString source = field.value(QString::fromUtf8("description")).toString();
-        if (!source.isEmpty())
+        if (!source.isEmpty()) {
             field.insert(QString::fromUtf8("description"),
-                         locale->toolText(description.name, QString::fromUtf8("param"),
-                                          it.key(), source));
+                         hostText ? locale->toolText(description.name,
+                                                     QString::fromUtf8("param"),
+                                                     it.key(), source)
+                                  : source);
+        }
         localized.insert(it.key(), field);
     }
     properties = localized;

@@ -8,6 +8,7 @@
 #include "chatsession.h"
 #include "knowledgestore.h"
 #include "projectworkspace.h"
+#include "toollimits.h"
 #include "worker.h"
 #include "workermanager.h"
 //----------------------------------------------
@@ -1276,8 +1277,7 @@ QString DelegateTaskTool::description() const
         "matches this part; if that worker is already created, reuse its "
         "worker_id; pass preset_id only to create a new child when none exists; "
         "do not do the part yourself), "
-        "why=check (the user asked for an independent check; "
-        "check_only=true). A lookup, a list, or one piece stays here "
+        "A lookup, a list, or one piece stays here "
         "when no preset specialization matches it. "
         "If a specialized worker or tool exists for the part, you must use it. "
         "Reuse an already created worker with worker_id, including a COMPLETED "
@@ -1320,7 +1320,7 @@ QJsonObject DelegateTaskTool::parametersSchema() const
     why.insert(QString::fromUtf8("description"),
                QString::fromUtf8(
                    "Required for a new child: other_modality, context, independent, "
-                   "specialization, or check. "
+                   "specialization. "
                    "why=specialization needs preset_id only when creating a new child. "
                    "Reuse worker_id when that worker already exists."));
 
@@ -1330,12 +1330,6 @@ QJsonObject DelegateTaskTool::parametersSchema() const
                    QString::fromUtf8(
                        "For context or independent: what this part owns, what it must return, "
                        "and why it does not fit this chat or does not need the other parts."));
-
-    QJsonObject checkOnly;
-    checkOnly.insert(QString::fromUtf8("type"), QString::fromUtf8("boolean"));
-    checkOnly.insert(QString::fromUtf8("description"),
-                     QString::fromUtf8(
-                         "True only for why=check. The child cannot edit files or spawn."));
 
     QJsonObject title;
     title.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
@@ -1363,7 +1357,6 @@ QJsonObject DelegateTaskTool::parametersSchema() const
     properties.insert(QString::fromUtf8("preset_id"), presetId);
     properties.insert(QString::fromUtf8("why"), why);
     properties.insert(QString::fromUtf8("because"), because);
-    properties.insert(QString::fromUtf8("check_only"), checkOnly);
 
     QJsonArray required;
     required.append(QString::fromUtf8("type"));
@@ -1542,22 +1535,17 @@ QString DelegateTaskTool::invoke(QString argumentsJson, bool *ok)
 
     QString why = args.value(QString::fromUtf8("why")).toString().trimmed().toLower();
     const QString because = args.value(QString::fromUtf8("because")).toString().trimmed();
-    bool checkOnly = args.value(QString::fromUtf8("check_only")).toBool(false);
-    if (checkOnly && why.isEmpty())
-        why = QString::fromUtf8("check");
-    if (why == QString::fromUtf8("check"))
-        checkOnly = true;
     if (why != QString::fromUtf8("other_modality")
         && why != QString::fromUtf8("context")
         && why != QString::fromUtf8("independent")
         && why != QString::fromUtf8("specialization")
-        && why != QString::fromUtf8("check"))
+)
     {
         if (ok)
             *ok = false;
         return QString::fromUtf8(
             "A new child needs why=other_modality, context, independent, "
-            "specialization, or check. "
+            "specialization. "
             "why=specialization is the preset whose specialization matches the part. "
             "Do the work yourself when none of these apply. "
             "If a specialized worker already exists, you must reuse it: pass its worker_id.");
@@ -1625,19 +1613,6 @@ QString DelegateTaskTool::invoke(QString argumentsJson, bool *ok)
                 "Use why=context or why=independent, or pick a preset of another modality.");
         }
     }
-    if (checkOnly && !presetId.isEmpty())
-    {
-        const LlmProfile childProfile = AppSettings::instance()->profileById(llmProfileId);
-        if (childProfile.id.isEmpty()
-            || workerTaskKindIsMediaExecutor(childProfile.modality))
-        {
-            if (ok)
-                *ok = false;
-            return QString::fromUtf8(
-                "check_only needs an LLM preset, not a media generator.");
-        }
-    }
-
     // A new executor does not inherit a tool preset's functions. If a tool
     // preset already matches this part, spawning a plain child drops them.
     {
@@ -1691,8 +1666,7 @@ QString DelegateTaskTool::invoke(QString argumentsJson, bool *ok)
         }
     }
 
-    Worker *spawned = _manager->spawn(_owner, type, task, &error, llmProfileId, checkOnly,
-                                      presetId);
+    Worker *spawned = _manager->spawn(_owner, type, task, &error, llmProfileId, presetId);
     if (!spawned)
     {
         if (ok)
@@ -1767,8 +1741,6 @@ QString CompleteTaskTool::description() const
         "Report YOUR finished part to the parent. Only a child has this tool. "
         "The top executor answers the user and does not call it. "
         "Call it when your part is done, not to ask the parent to finish it. "
-        "A check-only executor must pass verified plus structured evidence "
-        "{command, output, artifact?, digest?} and must not have edited the project. "
         "lessons format: lines CMD:/ERR:/FIX:/PATH:/TAGS:. Pass description: a label of a few words for the knowledge index, written by you.");
 }
 
@@ -1949,7 +1921,7 @@ QString CompleteTaskTool::invoke(QString argumentsJson, bool *ok)
     const bool evidenceOk = (evCommand.size() >= 3 && evOutput.size() >= 20);
 
     // Handing in your own part is not a request for the parent or the user to finish it.
-    if (!_owner->isCheckOnly() && reportHandsWorkUpward(result))
+    if (reportHandsWorkUpward(result))
     {
         if (ok)
             *ok = false;
@@ -1960,21 +1932,8 @@ QString CompleteTaskTool::invoke(QString argumentsJson, bool *ok)
             "finished part.");
     }
 
-    // An independent check closes only with structured evidence.
-    if (_owner->isCheckOnly())
-    {
-        if (!hasVerified || !evidenceOk)
-        {
-            if (ok)
-                *ok = false;
-            return QString::fromUtf8(
-                "REFUSED (verification gate): a check-only executor must pass verified "
-                "and structured evidence {command, output} (output >= 20 chars). "
-                "Optional artifact/digest.");
-        }
-    }
     bool success = true;
-    if (_owner->isCheckOnly() || hasVerified)
+    if (hasVerified)
         success = verified;
 
     if (hasVerified || evidenceOk)
@@ -2939,7 +2898,10 @@ QJsonObject TerminalAgentTool::parametersSchema() const
     QJsonObject rowsProperty;
     rowsProperty.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     rowsProperty.insert(QString::fromUtf8("description"),
-                        QString::fromUtf8("How many last rows to return, 1..200. Default 40."));
+                        QString::fromUtf8("How many last rows to return, %1..%2. Default %3.")
+                            .arg(TOOL_LIMIT("terminal_read", "rowsMin"))
+                            .arg(TOOL_LIMIT("terminal_read", "rowsMax"))
+                            .arg(TOOL_LIMIT("terminal_read", "rowsDefault")));
 
     QJsonObject properties;
     QJsonArray required;
@@ -2993,9 +2955,11 @@ QString TerminalAgentTool::invoke(QString argumentsJson, bool *ok)
             .arg(enter ? QString::fromUtf8(" and pressed Return") : QString());
     }
 
-    int rows = args.value(QString::fromUtf8("rows")).toInt(40);
-    if (rows < 1 || rows > 200)
-        rows = 40;
+    int rows = args.value(QString::fromUtf8("rows"))
+                   .toInt(TOOL_LIMIT("terminal_read", "rowsDefault"));
+    if (rows < TOOL_LIMIT("terminal_read", "rowsMin")
+        || rows > TOOL_LIMIT("terminal_read", "rowsMax"))
+        rows = TOOL_LIMIT("terminal_read", "rowsDefault");
     const QString tail = shell->screenTail(rows);
     if (tail.trimmed().isEmpty())
         return QString::fromUtf8("The terminal screen is empty.");
@@ -3020,11 +2984,13 @@ QString RunCommandAgentTool::description() const
         "in one call (or multiple run_command tool_calls in the same turn). Single command= "
         "still works. User approves the program (or every time if it touches paths outside "
         "the project). Any internet search asks the user every time, with no 'always' "
-        "option. working_directory is relative to the project; timeout_sec default 120, "
-        "max 300. If the program waits for a line (Y/N, pause, set /p), the last lines "
+        "option. working_directory is relative to the project; timeout_sec default %1, "
+        "max %2. If the program waits for a line (Y/N, pause, set /p), the last lines "
         "are shown to the user and their answer is written to stdin. Do not pipe through "
         "more. For GUI/servers set background=true. Scratch output in ___project___/tmp, "
-        "not project-root tmp/.");
+        "not project-root tmp/.")
+        .arg(TOOL_LIMIT("run_command", "timeoutDefault"))
+        .arg(TOOL_LIMIT("run_command", "timeoutMax"));
 }
 
 //----------------------------------------------
@@ -3042,8 +3008,9 @@ QJsonObject RunCommandAgentTool::parametersSchema() const
     commands.insert(QString::fromUtf8("type"), QString::fromUtf8("array"));
     commands.insert(QString::fromUtf8("items"), commandItem);
     commands.insert(QString::fromUtf8("description"),
-                    QString::fromUtf8("Several independent command lines (max 8). "
-                                      "Prefer this over many separate run_command calls."));
+                    QString::fromUtf8("Several independent command lines (max %1). "
+                                      "Prefer this over many separate run_command calls.")
+                        .arg(TOOL_LIMIT("run_command", "commandsMax")));
 
     QJsonObject workingDirectory;
     workingDirectory.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
@@ -3054,7 +3021,10 @@ QJsonObject RunCommandAgentTool::parametersSchema() const
     QJsonObject timeoutSec;
     timeoutSec.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
     timeoutSec.insert(QString::fromUtf8("description"),
-                      QString::fromUtf8("Optional timeout in seconds, 1 to 300. Default 120."));
+                      QString::fromUtf8("Optional timeout in seconds, %1 to %2. Default %3.")
+                          .arg(TOOL_LIMIT("run_command", "timeoutMin"))
+                          .arg(TOOL_LIMIT("run_command", "timeoutMax"))
+                          .arg(TOOL_LIMIT("run_command", "timeoutDefault")));
 
     QJsonObject background;
     background.insert(QString::fromUtf8("type"), QString::fromUtf8("boolean"));
@@ -3112,12 +3082,12 @@ QString RunCommandAgentTool::invoke(QString argumentsJson, bool *ok)
             *ok = false;
         return QString::fromUtf8("Provide command or commands=[...].");
     }
-    if (commandList.size() > 8)
+    if (commandList.size() > TOOL_LIMIT("run_command", "commandsMax"))
     {
         if (ok)
             *ok = false;
-        return QString::fromUtf8("Too many commands (%1); max 8 per run_command call.")
-            .arg(commandList.size());
+        return QString::fromUtf8("Too many commands (%1); max %2 per run_command call.")
+            .arg(commandList.size()).arg(TOOL_LIMIT("run_command", "commandsMax"));
     }
 
     if (commandList.size() == 1)
@@ -3235,13 +3205,13 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
         return error;
     }
 
-    int timeoutSec = 120;
+    int timeoutSec = TOOL_LIMIT("run_command", "timeoutDefault");
     if (args.contains(QString::fromUtf8("timeout_sec")))
         timeoutSec = args.value(QString::fromUtf8("timeout_sec")).toInt();
-    if (timeoutSec < 1)
-        timeoutSec = 1;
-    if (timeoutSec > 300)
-        timeoutSec = 300;
+    if (timeoutSec < TOOL_LIMIT("run_command", "timeoutMin"))
+        timeoutSec = TOOL_LIMIT("run_command", "timeoutMin");
+    if (timeoutSec > TOOL_LIMIT("run_command", "timeoutMax"))
+        timeoutSec = TOOL_LIMIT("run_command", "timeoutMax");
     const bool background = args.value(QString::fromUtf8("background")).toBool(false);
 
     const bool outside = commandMayAffectOutside(command, workDir, _workspace);
@@ -3438,7 +3408,7 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
         {
             replyBody = QString::fromUtf8("file:line hits (%1):\n").arg(hits.size());
             int used = replyBody.size();
-            const int budget = ProjectWorkspace::maxCommandReplyChars;
+            const int budget = ProjectWorkspace::maxCommandReplyChars();
             for (int i = 0; i < hits.size(); ++i)
             {
                 const QString row = hits.at(i) + QChar('\n');
@@ -3455,7 +3425,7 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
         else
         {
             // When there is no file:line, use a short preview of the start and the end.
-            const int budget = ProjectWorkspace::maxCommandReplyChars;
+            const int budget = ProjectWorkspace::maxCommandReplyChars();
             if (output.size() <= budget)
                 replyBody = output;
             else
