@@ -1,0 +1,10 @@
+LFM2.5 230M — Q4_K_M GGUF
+
+Model: LFM2.5-230M (c) Liquid AI, Inc.
+Source: LiquidAI/LFM2.5-230M-GGUF (https://huggingface.co/LiquidAI/LFM2.5-230M-GGUF)
+File: LFM2.5-230M-Q4_K_M.gguf, sha256 7bbd90384d3deffe4c646ec9643b212802d32d4ce417c90a1ec9282100650062
+
+Your use of this model is governed by the LFM Open License v1.0
+(https://huggingface.co/LiquidAI/LFM2.5-230M-GGUF/blob/main/LICENSE).
+Read the license before downloading: it allows use and redistribution with
+attribution to Liquid AI and keeps the license text with the weights.

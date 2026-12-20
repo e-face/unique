@@ -57,6 +57,31 @@ if [ -f "$ROOT/bin/cad/cad_runner.py" ]; then
     cp -a "$ROOT/bin/cad/." "$STAGE/opt/unique/cad/"
 fi
 
+# The llama.cpp server runs the local models. It is not kept in git:
+# tools/fetch-llama.sh puts it into 3rdparty/llama/ubuntu-x64. A package without
+# the server would silently lose every local model, so stop right here.
+LLAMA_DIR="$ROOT/3rdparty/llama/ubuntu-x64"
+if [ ! -x "$LLAMA_DIR/llama-server" ]; then
+    echo "Ошибка: нет сервера llama.cpp: $LLAMA_DIR/llama-server. Запустите tools/fetch-llama.sh перед упаковкой." >&2
+    exit 1
+fi
+mkdir -p "$STAGE/opt/unique/llm"
+cp -a "$LLAMA_DIR/." "$STAGE/opt/unique/llm/"
+rm -f "$STAGE/opt/unique/llm/.gitkeep"
+
+# The agent-desktop MCP server (desktop automation over MCP) is not kept in git:
+# tools/fetch-agent-desktop.sh puts it into 3rdparty/agent-desktop/ubuntu-x64. The
+# CLI looks for its helper in its own folder, so the whole folder is copied; the
+# package loses the server and its licence if the folder is split up.
+DESKTOP_DIR="$ROOT/3rdparty/agent-desktop/ubuntu-x64"
+if [ ! -f "$DESKTOP_DIR/agent-desktop" ]; then
+    echo "Ошибка: нет сервера agent-desktop: $DESKTOP_DIR/agent-desktop. Запустите tools/fetch-agent-desktop.sh перед упаковкой." >&2
+    exit 1
+fi
+mkdir -p "$STAGE/opt/unique/agent-desktop"
+cp -a "$DESKTOP_DIR/." "$STAGE/opt/unique/agent-desktop/"
+rm -f "$STAGE/opt/unique/agent-desktop/.gitkeep"
+
 rm -f "$STAGE/opt/unique/config/settings.ini" "$STAGE/opt/unique/config/mcp.ini"
 rm -rf "$STAGE/opt/unique/config/ai"
 find "$STAGE" -name "*.prev" -delete
@@ -118,12 +143,14 @@ write_control() {
         gui="libqt5gui5t64 (>= 5.14.1) | libqt5gui5-gles (>= 5.14.1)"
         net="libqt5network5t64 (>= 5.14.1)"
         widgets="libqt5widgets5t64 (>= 5.14.1)"
+        ws="libqt5websockets5 (>= 5.15.1)"
         note="Qt libraries come from Ubuntu."
     else
         core="libqt5core5a (>= 5.15.1)"
         gui="libqt5gui5 (>= 5.14.1) | libqt5gui5-gles (>= 5.14.1)"
         net="libqt5network5 (>= 5.14.1)"
         widgets="libqt5widgets5 (>= 5.14.1)"
+        ws="libqt5websockets5 (>= 5.15.1)"
         note="Qt libraries come from Debian."
     fi
     cat > "$STAGE/DEBIAN/control" <<CONTROL
@@ -135,7 +162,7 @@ Architecture: amd64
 Maintainer: e-face
 Homepage: https://github.com/e-face/unique
 Installed-Size: $SIZE
-Depends: libc6 (>= 2.34), libgcc-s1 (>= 3.0), $core, $gui, $net, $widgets, libstdc++6 (>= 4.1.1)
+Depends: libc6 (>= 2.34), libgcc-s1 (>= 3.0), $core, $gui, $net, $widgets, $ws, libstdc++6 (>= 4.1.1)
 Description: Workspace for AI agents
  Unique runs a team of AI workers on a project directory.
  $note Settings are created on first launch

@@ -3,7 +3,9 @@
 #include "hotkeys.h"
 #include "applocale.h"
 #include "appsettings.h"
+#include "localserver.h"
 #include "modelprofilepresets.h"
+#include "modelstore.h"
 #include "openaicompatibleclient.h"
 #include "toolcatalog.h"
 #include "workermanager.h"
@@ -40,7 +42,10 @@
 #include <QMessageBox>
 #include <QTextEdit>
 #include <QVariant>
+#include <QProgressBar>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTimer>
@@ -236,6 +241,10 @@ SettingsPage::SettingsPage(SettingsKind kind, QWidget *parent)
         root->addWidget(buildMcpBox());
     if (_kind == SettingsKindDefaults)
         root->addWidget(buildApiBox());
+    if (_kind == SettingsKindDefaults)
+        root->addWidget(buildLocalModelsBox());
+    if (_kind == SettingsKindDefaults)
+        root->addWidget(buildAutocompleteBox());
     root->addWidget(buildWorkersBox());
     if (_kind == SettingsKindProject)
         root->addWidget(buildProjectBox());
@@ -503,10 +512,6 @@ void SettingsPage::retranslateUi()
     if (_inspectCheck)
     {
         _inspectCheck->setText(tr("View requests and responses"));
-        _inspectCheck->setToolTip(
-            tr("Every text request and every model response "
-               "is shown in a modal window. While the window is open, "
-               "no data is sent to the model."));
     }
 
     if (_apiBox)
@@ -732,6 +737,74 @@ void SettingsPage::retranslateUi()
 
     if (_hotkeysBox)
         _hotkeysBox->setTitle(tr("Hot keys"));
+
+    // Section "Local models": the box is built by buildLocalModelsBox(), so its
+    // texts are not part of the toggles above; they carry tr() too and a language
+    // change must reach them at once, like the rest of the page.
+    if (_localModelsBox)
+        _localModelsBox->setTitle(tr("Local models"));
+    if (_localLaunchLabel)
+        _localLaunchLabel->setText(tr("Local launch"));
+    if (_localLaunchCombo)
+    {
+        const QSignalBlocker blocker(_localLaunchCombo);
+        const int autoIndex = _localLaunchCombo->findData(QString::fromUtf8("auto"));
+        if (autoIndex >= 0)
+            _localLaunchCombo->setItemText(autoIndex, tr("Auto (GPU when available)"));
+        const int cpuIndex = _localLaunchCombo->findData(QString::fromUtf8("cpu"));
+        if (cpuIndex >= 0)
+            _localLaunchCombo->setItemText(cpuIndex, tr("Processor only"));
+        const int gpuIndex = _localLaunchCombo->findData(QString::fromUtf8("gpu"));
+        if (gpuIndex >= 0)
+            _localLaunchCombo->setItemText(gpuIndex, tr("GPU only"));
+        _localLaunchCombo->setToolTip(
+            tr("Auto uses the GPU build of llama.cpp when a Vulkan video card is found and "
+               "the model fits into its video memory; otherwise the model runs on the "
+               "processor. GPU only reports the reason when the GPU cannot be used."));
+    }
+    if (_localModelsMissing)
+        _localModelsMissing->setText(
+            tr("The model catalog config/models.ini is missing or empty."));
+    for (int i = 0; i < _localModelOrder.size(); ++i)
+    {
+        const QString modelId = _localModelOrder.at(i);
+        if (QPushButton *remove = _localModelRemove.value(modelId, 0))
+            remove->setText(tr("Delete"));
+        if (QPushButton *license = _localModelLicenseButton.value(modelId, 0))
+            license->setText(tr("License"));
+    }
+    if (_localModelsBox)
+    {
+        // The hint next to the combo and the rows (state, download button,
+        // profile name) keep tr() strings as well.
+        refreshLocalLaunchMode();
+        refreshLocalModels();
+    }
+
+    // Section "Request autocomplete": same story, its labels live in _acForm.
+    if (_autocompleteBox)
+        _autocompleteBox->setTitle(tr("Request autocomplete"));
+    if (_acForm && _acProfileCombo)
+        setFormLabelText(_acForm, _acProfileCombo, tr("Model profile"));
+    if (_acForm && _acMaxTokensSpin)
+        setFormLabelText(_acForm, _acMaxTokensSpin, tr("Hint length"));
+    if (_acForm && _acDelaySpin)
+        setFormLabelText(_acForm, _acDelaySpin, tr("Delay after typing"));
+    if (_acForm && _acContextSpin)
+        setFormLabelText(_acForm, _acContextSpin, tr("Conversation context size"));
+    if (_acMaxTokensSpin)
+        _acMaxTokensSpin->setSuffix(tr(" tokens"));
+    if (_acDelaySpin)
+        _acDelaySpin->setSuffix(tr(" ms"));
+    if (_acContextSpin)
+    {
+        _acContextSpin->setSuffix(tr(" chars"));
+        _acContextSpin->setToolTip(
+            tr("How many last characters of the main worker conversation are sent to the "
+               "model before the instruction, so the hint follows the talk. "
+               "The fragment is cut at a message or word boundary. 0 — do not send any."));
+    }
+    fillAutocompleteProfiles();
 
     reloadAll();
     updateProfileCapHint();
@@ -3625,3 +3698,584 @@ void SettingsPage::sltMcpChanged()
     if (_workers)
         _workers->reinstallIdleTools();
 }
+
+//----------------------------------------------
+// Local models: the catalog of config/models.ini, the weights in the user data
+// folder, the llama.cpp server next to the program and the profile local-<id>.
+
+// The list of the catalog sorted by the size of the weights ascending; two
+// models of the same size keep the order of their ids.
+static QList<LocalModel> localModelsBySize()
+{
+    QList<LocalModel> models = ModelStore::instance()->models();
+    for (int i = 1; i < models.size(); ++i)
+    {
+        const LocalModel key = models.at(i);
+        int j = i - 1;
+        while (j >= 0 && (models.at(j).size > key.size
+                          || (models.at(j).size == key.size && models.at(j).id > key.id)))
+        {
+            models.replace(j + 1, models.at(j));
+            --j;
+        }
+        models.replace(j + 1, key);
+    }
+    return models;
+}
+
+// A scroll area whose viewport takes the wheel itself: the list of the local
+// models scrolls wherever the pointer is inside it, and the event never leaks to
+// the settings page around the list.
+class LocalModelsScroll : public QScrollArea
+{
+public:
+    explicit LocalModelsScroll(QWidget *parent = 0) : QScrollArea(parent)
+    {
+    }
+
+protected:
+    void wheelBy(int deltaY)
+    {
+        QScrollBar *bar = verticalScrollBar();
+        if (!bar || deltaY == 0)
+            return;
+        const int step = qMax(bar->singleStep() * 3, 60);
+        int notches = deltaY / 120;
+        if (notches == 0)
+            notches = deltaY > 0 ? 1 : -1;
+        bar->setValue(bar->value() - notches * step);
+    }
+
+    void wheelEvent(QWheelEvent *e) Q_DECL_OVERRIDE
+    {
+        int delta = e->angleDelta().y();
+        if (delta == 0)
+            delta = e->delta();
+        if (delta != 0 && verticalScrollBar() && verticalScrollBar()->maximum() > 0)
+        {
+            wheelBy(delta);
+            e->accept();
+            return;
+        }
+        QScrollArea::wheelEvent(e);
+    }
+
+    bool viewportEvent(QEvent *e) Q_DECL_OVERRIDE
+    {
+        if (e->type() == QEvent::Wheel)
+        {
+            QWheelEvent *we = static_cast<QWheelEvent *>(e);
+            int delta = we->angleDelta().y();
+            if (delta == 0)
+                delta = we->delta();
+            if (delta != 0 && verticalScrollBar() && verticalScrollBar()->maximum() > 0)
+            {
+                wheelBy(delta);
+                we->accept();
+                return true;
+            }
+        }
+        return QScrollArea::viewportEvent(e);
+    }
+};
+
+QWidget *SettingsPage::buildLocalModelsBox()
+{
+    _localModelsBox = new QGroupBox(tr("Local models"), this);
+    QVBoxLayout *lay = new QVBoxLayout(_localModelsBox);
+    lay->setContentsMargins(8, 8, 8, 8);
+    lay->setSpacing(6);
+
+    // How the bundled llama.cpp server is started: on the GPU when it can be, or
+    // always on the processor. Auto is the default.
+    QHBoxLayout *launchRow = new QHBoxLayout();
+    launchRow->setSpacing(8);
+    _localLaunchLabel = new QLabel(tr("Local launch"), _localModelsBox);
+    _localLaunchCombo = new QComboBox(_localModelsBox);
+    _localLaunchCombo->addItem(tr("Auto (GPU when available)"),
+                               QString::fromUtf8("auto"));
+    _localLaunchCombo->addItem(tr("Processor only"), QString::fromUtf8("cpu"));
+    _localLaunchCombo->addItem(tr("GPU only"), QString::fromUtf8("gpu"));
+    _localLaunchCombo->setToolTip(
+        tr("Auto uses the GPU build of llama.cpp when a Vulkan video card is found and "
+           "the model fits into its video memory; otherwise the model runs on the "
+           "processor. GPU only reports the reason when the GPU cannot be used."));
+    _localGpuLabel = new QLabel(_localModelsBox);
+    _localGpuLabel->setStyleSheet(QString::fromUtf8("color: gray;"));
+    launchRow->addWidget(_localLaunchLabel);
+    launchRow->addWidget(_localLaunchCombo);
+    launchRow->addWidget(_localGpuLabel, 1);
+    lay->addLayout(launchRow);
+    connect(_localLaunchCombo, SIGNAL(currentIndexChanged(int)),
+            this, SLOT(sltLocalLaunchModeChanged(int)));
+    refreshLocalLaunchMode();
+
+    // The rows are sorted by the size of the weights, from the smallest model to
+    // the largest one; equal sizes keep the order of their ids.
+    const QList<LocalModel> models = localModelsBySize();
+    if (models.isEmpty())
+    {
+        _localModelsMissing = new QLabel(
+            tr("The model catalog config/models.ini is missing or empty."), _localModelsBox);
+        _localModelsMissing->setWordWrap(true);
+        lay->addWidget(_localModelsMissing);
+    }
+
+    // The catalog holds many models, so the rows scroll inside the section and
+    // the settings page keeps scrolling around it.
+    _localModelsScroll = new LocalModelsScroll(_localModelsBox);
+    _localModelsScroll->setObjectName(QString::fromUtf8("localModelsScroll"));
+    _localModelsScroll->setWidgetResizable(true);
+    // The frame and the light Base fill of a scroll area are dropped: the rows
+    // wear the background of the settings page in every theme.
+    _localModelsScroll->setFrameShape(QFrame::NoFrame);
+    _localModelsScroll->viewport()->setBackgroundRole(QPalette::NoRole);
+    _localModelsScroll->viewport()->setAutoFillBackground(false);
+    _localModelsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    _localModelsScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    QWidget *rowsHost = new QWidget(_localModelsScroll);
+    rowsHost->setObjectName(QString::fromUtf8("localModelsRows"));
+    rowsHost->setAutoFillBackground(false);
+    rowsHost->setAttribute(Qt::WA_StyledBackground, true);
+    QVBoxLayout *rowsLay = new QVBoxLayout(rowsHost);
+    rowsLay->setContentsMargins(4, 4, 4, 4);
+    rowsLay->setSpacing(8);
+
+    for (int i = 0; i < models.size(); ++i)
+    {
+        const LocalModel entry = models.at(i);
+        QWidget *row = new QWidget(rowsHost);
+        QVBoxLayout *rowLay = new QVBoxLayout(row);
+        rowLay->setContentsMargins(0, 0, 0, 0);
+        rowLay->setSpacing(2);
+        QHBoxLayout *top = new QHBoxLayout();
+        top->setSpacing(8);
+
+        QLabel *name = new QLabel(entry.name, row);
+        QFont bold = name->font();
+        bold.setBold(true);
+        name->setFont(bold);
+        name->setToolTip(QString::fromUtf8("%1 - %2 (port %3)").arg(entry.name, entry.vendor)
+                             .arg(entry.port));
+        QLabel *size = new QLabel(QString::fromUtf8("%1 MB").arg(entry.size / (1024 * 1024)), row);
+        QLabel *stateLabel = new QLabel(row);
+        QLabel *profileLabel = new QLabel(row);
+        profileLabel->setStyleSheet(QString::fromUtf8("color: gray;"));
+        QPushButton *download = new QPushButton(tr("Download"), row);
+        download->setObjectName(QString::fromUtf8("localModelDownload"));
+        QPushButton *remove = new QPushButton(tr("Delete"), row);
+        remove->setObjectName(QString::fromUtf8("localModelRemove"));
+        QPushButton *license = new QPushButton(tr("License"), row);
+        license->setObjectName(QString::fromUtf8("localModelLicense"));
+        download->setProperty("modelId", entry.id);
+        remove->setProperty("modelId", entry.id);
+        license->setProperty("modelId", entry.id);
+
+        top->addWidget(name);
+        top->addWidget(size);
+        top->addWidget(stateLabel, 1);
+        top->addWidget(profileLabel);
+        top->addWidget(download);
+        top->addWidget(remove);
+        top->addWidget(license);
+        rowLay->addLayout(top);
+
+        QProgressBar *bar = new QProgressBar(row);
+        bar->setRange(0, 100);
+        bar->setVisible(false);
+        rowLay->addWidget(bar);
+        rowsLay->addWidget(row);
+
+        _localModelOrder << entry.id;
+        _localModelState.insert(entry.id, stateLabel);
+        _localModelProfile.insert(entry.id, profileLabel);
+        _localModelBar.insert(entry.id, bar);
+        _localModelDownload.insert(entry.id, download);
+        _localModelRemove.insert(entry.id, remove);
+        _localModelLicenseButton.insert(entry.id, license);
+
+        connect(download, SIGNAL(clicked()), this, SLOT(sltLocalDownload()));
+        connect(remove, SIGNAL(clicked()), this, SLOT(sltLocalRemove()));
+        connect(license, SIGNAL(clicked()), this, SLOT(sltLocalLicense()));
+    }
+    rowsLay->addStretch(1);
+    _localModelsScroll->setWidget(rowsHost);
+    // The section takes the natural height of the rows, but no more than 420 px,
+    // so the settings page around it keeps its own scroll.
+    const int wanted = qBound(180, rowsLay->sizeHint().height(), 420);
+    _localModelsScroll->setMinimumHeight(wanted);
+    _localModelsScroll->setMaximumHeight(420);
+    lay->addWidget(_localModelsScroll);
+
+    connect(ModelStore::instance(), SIGNAL(progressChanged(QString,int)),
+            this, SLOT(sltLocalProgress(QString,int)));
+    connect(ModelStore::instance(), SIGNAL(downloadFinished(QString,bool,QString)),
+            this, SLOT(sltLocalFinished(QString,bool,QString)));
+    connect(ModelStore::instance(), SIGNAL(installedChanged(QString)),
+            this, SLOT(refreshLocalModels()));
+    refreshLocalModels();
+    return _localModelsBox;
+}
+
+//----------------------------------------------
+
+void SettingsPage::refreshLocalLaunchMode()
+{
+    if (!_localLaunchCombo)
+        return;
+    const QString mode = AppSettings::instance()->localLaunchMode();
+    _localLaunchCombo->blockSignals(true);
+    int chosen = 0;
+    for (int i = 0; i < _localLaunchCombo->count(); ++i)
+    {
+        if (_localLaunchCombo->itemData(i).toString() == mode)
+            chosen = i;
+    }
+    _localLaunchCombo->setCurrentIndex(chosen);
+    _localLaunchCombo->blockSignals(false);
+    if (_localGpuLabel)
+    {
+        const qint64 vram = LocalServer::videoMemoryMb();
+        QString text;
+        if (!LocalServer::instance()->gpuBinaryAvailable())
+            text = tr("GPU build: not installed");
+        else if (!LocalServer::instance()->gpuUsable())
+            text = tr("GPU: not found");
+        else
+            text = tr("GPU: ready, video memory %1 MB")
+                       .arg(vram < 0 ? tr("unknown") : QString::number(vram));
+        _localGpuLabel->setText(text);
+    }
+}
+
+void SettingsPage::sltLocalLaunchModeChanged(int index)
+{
+    if (!_localLaunchCombo || index < 0)
+        return;
+    AppSettings::instance()->setLocalLaunchMode(_localLaunchCombo->itemData(index).toString());
+}
+
+void SettingsPage::refreshLocalModels()
+{
+    // A model that is installed gets its profile here too, so the page and the
+    // profile list always agree (a profile deleted by the user stays deleted).
+    AppSettings::instance()->ensureLocalModelProfiles();
+    const QList<LocalModel> models = localModelsBySize();
+    for (int i = 0; i < models.size(); ++i)
+    {
+        const LocalModel entry = models.at(i);
+        QLabel *state = _localModelState.value(entry.id, 0);
+        if (!state)
+            continue;
+        QPushButton *download = _localModelDownload.value(entry.id, 0);
+        QPushButton *remove = _localModelRemove.value(entry.id, 0);
+        QProgressBar *bar = _localModelBar.value(entry.id, 0);
+        QLabel *profile = _localModelProfile.value(entry.id, 0);
+        const bool installed = ModelStore::instance()->installed(entry.id);
+        const bool busy = ModelStore::instance()->downloading(entry.id);
+        const int percent = ModelStore::instance()->progress(entry.id);
+        if (busy)
+            state->setText(tr("Downloading %1 %").arg(percent < 0 ? 0 : percent));
+        else if (installed)
+            state->setText(tr("Downloaded"));
+        else
+            state->setText(tr("Not downloaded"));
+        if (download)
+        {
+            // While the weights are coming the button stops the transfer, after
+            // the cancel, an error or the end it offers the download again.
+            download->setText(busy ? tr("Cancel") : tr("Download"));
+            download->setEnabled(busy || !installed);
+        }
+        if (remove)
+            remove->setEnabled(installed && !busy);
+        if (bar)
+        {
+            bar->setVisible(busy);
+            bar->setValue(percent < 0 ? 0 : percent);
+        }
+        if (profile)
+        {
+            const QString profileId = QString::fromUtf8("local-") + entry.id;
+            profile->setText(installed ? tr("Profile %1").arg(profileId) : QString());
+        }
+    }
+}
+
+//----------------------------------------------
+
+void SettingsPage::ensureLocalProfile(const QString &id)
+{
+    const LocalModel entry = ModelStore::instance()->model(id);
+    if (entry.id.isEmpty())
+        return;
+    const QString profileId = QString::fromUtf8("local-") + entry.id;
+    // A fresh download of the model is an explicit wish to use it: a profile the
+    // user deleted by hand may be created again.
+    AppSettings::instance()->forgetLocalRemovedProfile(profileId);
+    LlmProfile profile = AppSettings::instance()->profileById(profileId);
+    const bool fresh = profile.id.isEmpty();
+    profile.id = profileId;
+    profile.name = entry.name;
+    profile.baseUrl = LocalServer::instance()->baseUrl(entry.id);
+    profile.model = entry.alias;
+    profile.apiKey = QString::fromUtf8("local");
+    profile.modality = WorkerTaskKindLlm;
+    profile.purpose = tr("Local model on this computer");
+    profile.extraBody = entry.extraBody;
+    profile.localModelId = entry.id;
+    // The profile keeps the context window of its model: the llama.cpp server of
+    // the model starts with --ctx-size entry.ctx, and the agent cuts the prompt
+    // by the same number.
+    profile.contextCap = entry.ctx > 0 ? entry.ctx : 0;
+    if (profile.maxToolIterations <= 0)
+        profile.maxToolIterations = 25;
+    if (fresh)
+    {
+        AppSettings::instance()->addProfile(profile);
+        qWarning("Unique: profile %s created for the local model %s",
+                 qPrintable(profileId), qPrintable(entry.id));
+    }
+    else
+    {
+        // A repeated download renews the fields but never makes a second profile.
+        AppSettings::instance()->updateProfile(profile);
+    }
+}
+
+//----------------------------------------------
+
+void SettingsPage::sltLocalDownload()
+{
+    QPushButton *button = qobject_cast<QPushButton *>(sender());
+    if (!button)
+        return;
+    const QString id = button->property("modelId").toString();
+    const LocalModel entry = ModelStore::instance()->model(id);
+    if (entry.id.isEmpty())
+        return;
+    // The same button cancels a running download.
+    if (ModelStore::instance()->downloading(id))
+    {
+        ModelStore::instance()->cancelDownload(id);
+        refreshLocalModels();
+        return;
+    }
+    QString error;
+    const QString text = ModelStore::instance()->licenseText(id, &error);
+    if (text.isEmpty())
+    {
+        QMessageBox::warning(this, tr("License"), error);
+        return;
+    }
+    const QString question = tr("%1\n\n%2\n\nLicense: %3\n%4\n\nAccept the license and download the model?")
+                                 .arg(entry.name, text, entry.license, entry.licenseUrl);
+    if (QMessageBox::question(this, tr("License"), question,
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+        != QMessageBox::Yes)
+        return;
+    if (!ModelStore::instance()->download(id, &error))
+    {
+        QMessageBox::warning(this, tr("Local models"), error);
+        return;
+    }
+    refreshLocalModels();
+}
+
+//----------------------------------------------
+
+void SettingsPage::sltLocalRemove()
+{
+    QPushButton *button = qobject_cast<QPushButton *>(sender());
+    if (!button)
+        return;
+    const QString id = button->property("modelId").toString();
+    const LocalModel entry = ModelStore::instance()->model(id);
+    if (entry.id.isEmpty())
+        return;
+    if (QMessageBox::question(this, tr("Delete model"),
+                              tr("Remove the downloaded weights of %1? The profile local-%2 stays.")
+                                  .arg(entry.name, entry.id),
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+        != QMessageBox::Yes)
+        return;
+    QString error;
+    if (!ModelStore::instance()->removeModel(id, &error))
+        QMessageBox::warning(this, tr("Local models"), error);
+    refreshLocalModels();
+}
+
+//----------------------------------------------
+
+void SettingsPage::sltLocalLicense()
+{
+    QPushButton *button = qobject_cast<QPushButton *>(sender());
+    if (!button)
+        return;
+    const QString id = button->property("modelId").toString();
+    const LocalModel entry = ModelStore::instance()->model(id);
+    QString error;
+    QString text;
+    if (!ModelStore::instance()->readInstalledLicense(id, &text, &error))
+        text = ModelStore::instance()->licenseText(id, &error);
+    if (text.isEmpty())
+    {
+        QMessageBox::warning(this, tr("License"), error);
+        return;
+    }
+    QMessageBox box(this);
+    box.setWindowTitle(tr("License"));
+    box.setText(QString::fromUtf8("%1 - %2\n%3\n%4").arg(entry.name, entry.vendor,
+                                                         entry.license, entry.licenseUrl));
+    box.setDetailedText(text);
+    box.exec();
+}
+
+//----------------------------------------------
+
+void SettingsPage::sltLocalProgress(QString id, int percent)
+{
+    QLabel *state = _localModelState.value(id, 0);
+    QProgressBar *bar = _localModelBar.value(id, 0);
+    if (percent < 0)
+    {
+        refreshLocalModels();
+        return;
+    }
+    if (state)
+        state->setText(tr("Downloading %1 %").arg(percent));
+    if (bar)
+    {
+        bar->setVisible(true);
+        bar->setValue(percent);
+    }
+}
+
+//----------------------------------------------
+
+void SettingsPage::sltLocalFinished(QString id, bool ok, QString error)
+{
+    if (!ok)
+    {
+        QMessageBox::warning(this, tr("Local models"),
+                             tr("The download of %1 failed: %2").arg(id, error));
+        refreshLocalModels();
+        return;
+    }
+    ensureLocalProfile(id);
+    // The new profile must appear at once in the list of the settings page, the
+    // same way it already appears in the profile combos.
+    loadProfiles();
+    refreshLocalModels();
+}
+
+//----------------------------------------------
+// Autocomplete of the request: the profile turns the feature on (an empty
+// choice means it is off), the length and the delay tune the hint.
+
+QWidget *SettingsPage::buildAutocompleteBox()
+{
+    _autocompleteBox = new QGroupBox(tr("Request autocomplete"), this);
+    QVBoxLayout *lay = new QVBoxLayout(_autocompleteBox);
+    lay->setContentsMargins(8, 8, 8, 8);
+    lay->setSpacing(6);
+
+    _acForm = new QFormLayout();
+    QFormLayout *form = _acForm;
+    form->setContentsMargins(0, 0, 0, 0);
+
+    _acProfileCombo = new QComboBox(_autocompleteBox);
+    form->addRow(tr("Model profile"), _acProfileCombo);
+
+    _acMaxTokensSpin = new QSpinBox(_autocompleteBox);
+    _acMaxTokensSpin->setRange(4, 200);
+    _acMaxTokensSpin->setSuffix(tr(" tokens"));
+    form->addRow(tr("Hint length"), _acMaxTokensSpin);
+
+    _acDelaySpin = new QSpinBox(_autocompleteBox);
+    _acDelaySpin->setRange(100, 10000);
+    _acDelaySpin->setSingleStep(100);
+    _acDelaySpin->setSuffix(tr(" ms"));
+    form->addRow(tr("Delay after typing"), _acDelaySpin);
+
+    _acContextSpin = new QSpinBox(_autocompleteBox);
+    _acContextSpin->setRange(0, 20000);
+    _acContextSpin->setSingleStep(100);
+    _acContextSpin->setSuffix(tr(" chars"));
+    _acContextSpin->setToolTip(
+        tr("How many last characters of the main worker conversation are sent to the "
+           "model before the instruction, so the hint follows the talk. "
+           "The fragment is cut at a message or word boundary. 0 — do not send any."));
+    form->addRow(tr("Conversation context size"), _acContextSpin);
+    lay->addLayout(form);
+
+    _acMaxTokensSpin->setValue(AppSettings::instance()->autocompleteMaxTokens());
+    _acDelaySpin->setValue(AppSettings::instance()->autocompleteDelayMs());
+    _acContextSpin->setValue(AppSettings::instance()->autocompleteContextChars());
+    fillAutocompleteProfiles();
+
+    connect(_acProfileCombo, SIGNAL(currentIndexChanged(int)),
+            this, SLOT(sltAcProfileChanged(int)));
+    connect(_acMaxTokensSpin, SIGNAL(valueChanged(int)),
+            this, SLOT(sltAcMaxTokensChanged(int)));
+    connect(_acDelaySpin, SIGNAL(valueChanged(int)),
+            this, SLOT(sltAcDelayChanged(int)));
+    connect(_acContextSpin, SIGNAL(valueChanged(int)),
+            this, SLOT(sltAcContextCharsChanged(int)));
+    connect(AppSettings::instance(), SIGNAL(profilesChanged()),
+            this, SLOT(fillAutocompleteProfiles()));
+    return _autocompleteBox;
+}
+
+//----------------------------------------------
+
+void SettingsPage::fillAutocompleteProfiles()
+{
+    if (!_acProfileCombo)
+        return;
+    const QString current = AppSettings::instance()->autocompleteProfileId();
+    _acProfileCombo->blockSignals(true);
+    _acProfileCombo->clear();
+    _acProfileCombo->addItem(tr("Disabled"), QString());
+    const QList<LlmProfile> profiles = AppSettings::instance()->profiles();
+    int chosen = 0;
+    for (int i = 0; i < profiles.size(); ++i)
+    {
+        const LlmProfile &profile = profiles.at(i);
+        QString label = profile.name.trimmed();
+        if (label.isEmpty())
+            label = profile.id;
+        if (!profile.model.trimmed().isEmpty())
+            label += QString::fromUtf8(" (") + profile.model.trimmed() + QString::fromUtf8(")");
+        _acProfileCombo->addItem(label, profile.id);
+        if (profile.id == current)
+            chosen = _acProfileCombo->count() - 1;
+    }
+    _acProfileCombo->setCurrentIndex(chosen);
+    _acProfileCombo->blockSignals(false);
+}
+
+//----------------------------------------------
+
+void SettingsPage::sltAcProfileChanged(int index)
+{
+    if (!_acProfileCombo || index < 0)
+        return;
+    AppSettings::instance()->setAutocompleteProfileId(_acProfileCombo->itemData(index).toString());
+}
+
+void SettingsPage::sltAcMaxTokensChanged(int value)
+{
+    AppSettings::instance()->setAutocompleteMaxTokens(value);
+}
+
+void SettingsPage::sltAcDelayChanged(int value)
+{
+    AppSettings::instance()->setAutocompleteDelayMs(value);
+}
+
+void SettingsPage::sltAcContextCharsChanged(int value)
+{
+    AppSettings::instance()->setAutocompleteContextChars(value);
+}
+

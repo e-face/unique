@@ -3,6 +3,7 @@
 #include "agent.h"
 #include "openaicompatibleclient.h"
 #include "worker.h"
+#include "workermanager.h"
 #include "workertypes.h"
 //----------------------------------------------
 #include <QDir>
@@ -126,6 +127,49 @@ void ChatSession::finishWithLastText()
     if (_agent)
         _agent->requestStopAfterTools();
     worker->complete(text, true);
+}
+
+//----------------------------------------------
+
+void ChatSession::answerInterruption(bool continueWork, WorkerManager *workers)
+{
+    if (!_agent)
+        return;
+    QPointer<Worker> worker = _worker;
+    const bool waiting = worker
+            && worker->state() == WorkerStateWaitingContinuation;
+    // A worker that waits for its permission is stuck in the permission loop: the
+    // only way out is to answer that request. A bare continueChat leaves it waiting.
+    const bool approval = worker && worker->state() == WorkerStateWaitingApproval;
+    if (continueWork)
+    {
+        // The user answered the question: silent attempts start over from zero.
+        _agent->resetUnplannedStopAttempts();
+        if (approval)
+            worker->resolvePermission(true, false, QString());
+        else if (waiting)
+            // A worker waiting for exactly this decision goes back to Running: the
+            // status changes and it sends the model the "continue" turn itself. A
+            // bare continueChat leaves the worker in WaitingContinuation for good.
+            worker->resolveContinuation(true);
+        else
+            _agent->continueChat();
+        return;
+    }
+    // Finish stops this task only: the program, the chat and its history stay.
+    // Completing the worker with its last text would send a success report up and
+    // the parent would simply go on, so the whole task tree is stopped instead:
+    // every worker of the tree is marked stopped, the agents abort without asking
+    // again, the children report STOPPED and the parent ignores them.
+    _agent->requestStopAfterTools();
+    if (workers && worker)
+        workers->stopBranch(worker);
+    else if (!worker)
+        // The main chat may run without a worker: finish it by aborting the agent
+        // silently instead of leaving the request running.
+        _agent->abort(tr("the task was finished by the user"), false);
+    else
+        scheduleFinishWithLastText();
 }
 
 //----------------------------------------------

@@ -80,6 +80,12 @@ struct LlmProfile
      *        when the caller did not set them. Empty — nothing.
      */
     QString extraBody;
+    /**
+     * @brief Local model of the catalog (models.ini) this profile runs.
+     *        Non-empty: the program starts the bundled llama.cpp server for it
+     *        before a request. Empty — an ordinary remote profile.
+     */
+    QString localModelId;
     /** Maximum function calls per worker turn with this profile. */
     int maxToolIterations;
     /**
@@ -224,6 +230,11 @@ public:
      * @brief Path to config/settings.ini (defaults and appearance).
      */
     static QString settingsFilePath();
+    /**
+     * @brief Path to the tool call counters:
+     *        <app data>/report/toolstatistic.ini, the report directory is created.
+     */
+    static QString toolStatisticsPath();
 
     void load();
     void save() const;
@@ -325,7 +336,23 @@ public:
      * @brief Show context forwarded between workers in chats and the journal.
      */
     bool showForwardedContext() const;
+
+    /**
+     * @brief The debug window shows the requests of the autocomplete too.
+     */
+    bool inspectAutoRequests() const;
+    /**
+     * @brief The debug window shows the answers of the autocomplete too.
+     */
+    bool inspectAutoResponses() const;
+
+public slots:
+    /** Switches of the debug window: slots, the checkboxes are connected to them. */
     void setShowForwardedContext(bool enabled);
+    void setInspectAutoRequests(bool enabled);
+    void setInspectAutoResponses(bool enabled);
+
+public:
 
     /**
      * @brief Approve model confirmation requests without a dialog.
@@ -353,6 +380,21 @@ public:
 
     QString uiLanguage() const;
     void setUiLanguage(QString code);
+    /** Profile used to complete the typed request; empty — autocomplete is off. */
+    QString autocompleteProfileId() const;
+    int     autocompleteMaxTokens() const;
+    int     autocompleteDelayMs() const;
+    /** How many last characters of the main conversation go into the prompt of
+        the autocomplete as a fragment. 0 — no fragment at all. */
+    int     autocompleteContextChars() const;
+    void    setAutocompleteContextChars(int chars);
+    void    setAutocompleteProfileId(QString profileId);
+    void    setAutocompleteMaxTokens(int tokens);
+    void    setAutocompleteDelayMs(int delayMs);
+    /** How the bundled llama.cpp server of the local models is started: "auto"
+        (GPU when the Vulkan build and a video card are found), "cpu" or "gpu". */
+    QString localLaunchMode() const;
+    void    setLocalLaunchMode(QString mode);
     void persistUiLanguage(QString code);
 
     /**
@@ -463,6 +505,43 @@ public:
     QString addProfile(LlmProfile profile);
     void updateProfile(const LlmProfile &profile);
     void removeProfile(QString id);
+    /** Profiles of local models the user deleted by hand: they are not created
+        again behind the user's back until the model is downloaded once more. */
+    QStringList localRemovedProfiles() const;
+    /**
+     * One call of a model tool: the counter of @p id grows by one and is saved
+     * to <app data>/report/toolstatistic.ini (kept over restarts).
+     */
+    void noteToolCall(const QString &id);
+    /** Calls of every tool over all time, by tool id. */
+    QMap<QString, qint64> toolCallCounts() const;
+    /**
+     * Text of the bubble shown by #7.DEBUG.tool.statistic: one line per tool
+     * from @p knownIds (a tool never called is listed with 0), sorted by the
+     * count descending and then by the name, with the total sum at the end.
+     */
+    QString toolStatisticsText(const QStringList &knownIds) const;
+    /** Writes the tool counters at once (they are also flushed by the timer). */
+    void flushToolStats();
+    /** Allows the profile of @p profileId again (a fresh download of the model). */
+    void forgetLocalRemovedProfile(const QString &profileId);
+    /**
+     * Built-in MCP server ids the user deleted in the MCP settings: Unique does
+     * not add such a server to mcp.ini again behind the user's back.
+     */
+    QStringList mcpRemovedServers() const;
+    /** Remember that the server @p serverId was deleted by the user. */
+    void noteMcpRemovedServer(const QString &serverId);
+    /** Allows the server @p serverId again (the user added it back). */
+    void forgetMcpRemovedServer(const QString &serverId);
+    /**
+     * Gives every downloaded local model its profile local-<id>: a missing one
+     * is created from the catalog, an existing one follows the catalog (address,
+     * alias, extra request fields, model id) without ever being duplicated, and
+     * a profile deleted by the user is left alone. Returns the number of the
+     * profiles created here.
+     */
+    int ensureLocalModelProfiles();
     static int normalizeProfileContextCap(int tokens);
 
     QList<WorkerPreset> workerPresets() const;
@@ -523,6 +602,10 @@ signals:
     /** The answer language of the model changed: prompts must be refreshed. */
     void modelLanguageChanged(const QString &code);
     void alwaysCommandsChanged();
+    /** A profile, the length or the delay of the autocomplete was changed. */
+    void autocompleteSettingsChanged();
+    /** Launch mode of the local models (cpu/gpu/auto) was changed. */
+    void localModelSettingsChanged();
     void controlFlagsChanged();
     void profilesChanged();
     void workerPresetsChanged();
@@ -551,6 +634,11 @@ private:
     void maybeSeedGlobalUsage();
     void loadUsage(QSettings *settings, UsageStats *stats);
     void saveUsage(QSettings *settings, const UsageStats &stats) const;
+    void loadToolCalls();
+    void saveToolCalls() const;
+    void migrateLegacyToolCalls();
+    static QString encodeToolKey(QString id);
+    static QString decodeToolKey(QString key);
     void saveRoleStats(QSettings *settings, const UsageStats &stats) const;
     static QString normalizeKey(QString key);
     void migrateLegacyCommands(WorkspaceSettings *ws, const QStringList &keys);
@@ -610,6 +698,8 @@ private:
     QString                _themeName;
     UsageStats             _globalUsage;
     UsageStats             _projectUsage;
+    /** Model tool calls over all time, by tool id (report/toolstatistic.ini). */
+    QMap<QString, qint64>  _toolCalls;
     QMap<int, qint64>      _openWork;
     int                    _nextWorkId;
     QTimer                *_statsTimer;
@@ -620,11 +710,18 @@ private:
     bool                   _persistDefaultsPending;
     bool                   _persistProjectPending;
     bool                   _showForwardedContext;
+    bool                   _inspectAutoRequests;
+    bool                   _inspectAutoResponses;
     bool                   _autoApprovePermissions;
     bool                   _reasoningEnabled;
     bool                   _dropLargeContextFiles;
     int                    _largeContextFileKb;
     QString                _uiLanguage;
+    QString                _autocompleteProfileId;
+    int                    _autocompleteMaxTokens;
+    int                    _autocompleteDelayMs;
+    int                    _autocompleteContextChars;
+    QString                _localLaunchMode;
     QString                _modelLanguage;
     QByteArray             _mainWindowGeometry;
     QByteArray             _mainWindowState;

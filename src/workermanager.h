@@ -210,6 +210,12 @@ public:
     void refreshPrompt(Worker *worker);
     void refreshAllPrompts();
     void stopAll();
+    /**
+     * Stops the whole task of the worker: the top worker of its tree and every
+     * descendant. The workers do not report to the parent as a success, the
+     * parent does not continue and no question comes back.
+     */
+    void stopBranch(Worker *worker);
     void clear();
     Worker *workerById(QString id) const;
     QList<Worker *> workers() const;

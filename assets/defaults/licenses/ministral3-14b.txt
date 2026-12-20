@@ -1,0 +1,19 @@
+Ministral 3 14B — Q4_K_M GGUF
+
+Model: Ministral-3-14B-Instruct-2512 (c) Mistral AI.
+Quantization: mistralai/Ministral-3-14B-Instruct-2512-GGUF (https://huggingface.co/mistralai/Ministral-3-14B-Instruct-2512-GGUF)
+Source files: Ministral-3-14B-Instruct-2512-Q4_K_M.gguf, sha256 824e0f3373e69b84f2cae46fdcb9bd1ebc6ab3bfc7acc125d818b7b8178cc613
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use these files except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+Modifications: the weights were converted to GGUF and quantized to Q4_K_M by Mistral AI.

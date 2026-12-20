@@ -137,6 +137,16 @@ Continue working or finish the task?</source>
       <source>Preset not found.</source>
       <translation>未找到预设。</translation>
     </message>
+    <message>
+      <location filename="../src/appsettings.cpp" line="2360" />
+      <source>Tool call statistics</source>
+      <translation>工具调用统计</translation>
+    </message>
+    <message>
+      <location filename="../src/appsettings.cpp" line="2362" />
+      <source>Total calls: %1</source>
+      <translation>总调用次数：%1</translation>
+    </message>
   </context>
   <context>
     <name>BalanceDialog</name>
@@ -266,6 +276,11 @@ Continue working or finish the task?</source>
       <location filename="../src/chatsession.cpp" line="103" />
       <source>Work stopped: the function call limit is exhausted.</source>
       <translation>工作已停止：函数调用次数上限已用尽。</translation>
+    </message>
+    <message>
+      <location filename="../src/chatsession.cpp" line="141" />
+      <source>the task was finished by the user</source>
+      <translation>任务由用户结束</translation>
     </message>
   </context>
   <context>
@@ -2162,6 +2177,18 @@ References: %1</source>
       <source>Project settings</source>
       <translation>项目设置</translation>
     </message>
+    <message>
+      <source>Local models</source>
+      <translation>本地模型</translation>
+    </message>
+    <message>
+      <source>Autocomplete request</source>
+      <translation>自动补全请求</translation>
+    </message>
+    <message>
+      <source>Autocomplete response</source>
+      <translation>自动补全响应</translation>
+    </message>
   </context>
   <context>
     <name>McpHub</name>
@@ -2943,6 +2970,102 @@ Why: %1</source>
   </context>
   <context>
     <name>SettingsPage</name>
+    <message>
+      <source>Request autocomplete</source>
+      <translation>请求自动补全</translation>
+    </message>
+    <message>
+      <source>Model profile</source>
+      <translation>模型配置文件</translation>
+    </message>
+    <message>
+      <source>Hint length</source>
+      <translation>提示长度</translation>
+    </message>
+    <message>
+      <source> tokens</source>
+      <translation> 令牌</translation>
+    </message>
+    <message>
+      <source>Delay after typing</source>
+      <translation>输入后延迟</translation>
+    </message>
+    <message>
+      <source>Conversation context size</source>
+      <translation>预置上下文大小（字符）</translation>
+    </message>
+    <message>
+      <source> chars</source>
+      <translation> 字符</translation>
+    </message>
+    <message>
+      <source>How many last characters of the main worker conversation are sent to the model before the instruction, so the hint follows the talk. The fragment is cut at a message or word boundary. 0 — do not send any.</source>
+      <translation>发送给模型的主工作器对话末尾字符数，放在指令之前，使提示延续当前对话。片段按消息或单词边界截断。0 — 不发送。</translation>
+    </message>
+    <message>
+      <source> ms</source>
+      <translation> 毫秒</translation>
+    </message>
+    <message>
+      <source>Disabled</source>
+      <translation>已禁用</translation>
+    </message>
+    <message>
+      <source>Local models</source>
+      <translation>本地模型</translation>
+    </message>
+    <message>
+      <source>The model catalog config/models.ini is missing or empty.</source>
+      <translation>模型目录 config/models.ini 缺失或为空。</translation>
+    </message>
+    <message>
+      <source>Download</source>
+      <translation>下载</translation>
+    </message>
+    <message>
+      <source>Delete</source>
+      <translation>删除</translation>
+    </message>
+    <message>
+      <source>License</source>
+      <translation>许可证</translation>
+    </message>
+    <message>
+      <source>Downloading %1 %</source>
+      <translation>正在下载 %1 %</translation>
+    </message>
+    <message>
+      <source>Downloaded</source>
+      <translation>已下载</translation>
+    </message>
+    <message>
+      <source>Not downloaded</source>
+      <translation>未下载</translation>
+    </message>
+    <message>
+      <source>Profile %1</source>
+      <translation>配置文件 %1</translation>
+    </message>
+    <message>
+      <source>Local model on this computer</source>
+      <translation>本机本地模型</translation>
+    </message>
+    <message>
+      <source>Delete model</source>
+      <translation>删除模型</translation>
+    </message>
+    <message>
+      <source>Remove the downloaded weights of %1? The profile local-%2 stays.</source>
+      <translation>删除已下载的 %1 权重？配置文件 local-%2 会保留。</translation>
+    </message>
+    <message>
+      <source>The download of %1 failed: %2</source>
+      <translation>下载 %1 失败：%2</translation>
+    </message>
+    <message>
+      <source>%1 - %2 (port %3)</source>
+      <translation>%1 - %2 (端口 %3)</translation>
+    </message>
     <message>
       <location filename="../src/settingspage.cpp" line="231" />
       <location filename="../src/settingspage.cpp" line="418" />
@@ -4167,6 +4290,123 @@ The last profile cannot be deleted.</source>
       <source>Yes — “%1” gets the combination and the input goes on with “%2”.</source>
       <translation>是——“%1”获得该组合键，随后继续为“%2”输入。</translation>
     </message>
+    <message>
+      <source>Local launch</source>
+      <translation>本地模型启动方式</translation>
+    </message>
+    <message>
+      <source>Auto (GPU when available)</source>
+      <translation>自动（可用时使用 GPU）</translation>
+    </message>
+    <message>
+      <source>Processor only</source>
+      <translation>仅处理器</translation>
+    </message>
+    <message>
+      <source>GPU only</source>
+      <translation>仅 GPU</translation>
+    </message>
+    <message>
+      <source>Auto uses the GPU build of llama.cpp when a Vulkan video card is found and the model fits into its video memory; otherwise the model runs on the processor. GPU only reports the reason when the GPU cannot be used.</source>
+      <translation>自动：找到支持 Vulkan 的显卡且模型能放入其显存时使用 llama.cpp 的 GPU 版本；否则在处理器上运行。仅 GPU：无法使用 GPU 时报告原因。</translation>
+    </message>
+    <message>
+      <source>GPU build: not installed</source>
+      <translation>GPU 版本：未安装</translation>
+    </message>
+    <message>
+      <source>GPU: not found</source>
+      <translation>GPU：未找到</translation>
+    </message>
+    <message>
+      <source>GPU: ready, video memory %1 MB</source>
+      <translation>GPU：就绪，显存 %1 MB</translation>
+    </message>
+    <message>
+      <source>unknown</source>
+      <translation>未知</translation>
+    </message>
+    <message>
+      <source>%1
+
+%2
+
+License: %3
+%4
+
+Accept the license and download the model?</source>
+      <translation>%1
+
+%2
+
+许可证：%3
+%4
+
+接受许可证并下载模型？</translation>
+    </message>
+  </context>
+  <context>
+    <name>ModelStore</name>
+    <message>
+      <source>The license text of the model %1 is missing (looked in config/licenses).</source>
+      <translation>模型 %1 的许可证文本缺失（已在 config/licenses 中查找）。</translation>
+    </message>
+    <message>
+      <source>The model is not downloaded yet.</source>
+      <translation>模型尚未下载。</translation>
+    </message>
+    <message>
+      <source>Unknown local model: %1</source>
+      <translation>未知的本地模型：%1</translation>
+    </message>
+    <message>
+      <source>The model %1 is already being downloaded.</source>
+      <translation>模型 %1 已在下载中。</translation>
+    </message>
+    <message>
+      <source>The model %1 is already downloaded.</source>
+      <translation>模型 %1 已下载。</translation>
+    </message>
+    <message>
+      <source>Cannot create the model folder: %1</source>
+      <translation>无法创建模型文件夹：%1</translation>
+    </message>
+    <message>
+      <source>the server answered with status %1</source>
+      <translation>服务器返回状态 %1</translation>
+    </message>
+    <message>
+      <source>the file is %1 bytes, expected %2</source>
+      <translation>文件为 %1 字节，预期 %2</translation>
+    </message>
+    <message>
+      <source>cannot read %1</source>
+      <translation>无法读取 %1</translation>
+    </message>
+    <message>
+      <source>cannot hash %1</source>
+      <translation>无法计算 %1 的哈希</translation>
+    </message>
+    <message>
+      <source>sha256 mismatch: got %1, expected %2</source>
+      <translation>sha256 不匹配：得到 %1，预期 %2</translation>
+    </message>
+    <message>
+      <source>cannot rename %1 to %2</source>
+      <translation>无法将 %1 重命名为 %2</translation>
+    </message>
+    <message>
+      <source>The model %1 is still being downloaded.</source>
+      <translation>模型 %1 仍在下载中。</translation>
+    </message>
+    <message>
+      <source>The model %1 is not downloaded.</source>
+      <translation>模型 %1 未下载。</translation>
+    </message>
+    <message>
+      <source>Cannot remove the model folder: %1</source>
+      <translation>无法删除模型文件夹：%1</translation>
+    </message>
   </context>
   <context>
     <name>SpeechInput</name>
@@ -5102,8 +5342,8 @@ Continue working or finish the task?</source>
       <translation>文件内替换</translation>
     </message>
     <message>
-      <source>Replaces an exact fragment in one project file. If the fragment occurs more than once, the file is not changed until replacing all occurrences is enabled. Empty new text deletes the fragment. If the fragment is missing, the file stays as it was.</source>
-      <translation>替换项目某个文件中的精确片段。若该片段出现多次，在未开启替换全部出现时文件不会改动。新的内容为空则删除该片段。若没有该片段，文件保持原样。</translation>
+      <source>Replaces text in one project file: an exact fragment, or a regular expression when regex=true. If the fragment occurs more than once, the file is not changed until replacing all occurrences is enabled. Empty new text deletes the fragment. With regex=true the replacement may use \1 or $1 capture groups. If the fragment is missing, the file stays as it was.</source>
+      <translation>在单个项目文件中替换文本：精确片段，或在 regex=true 时使用正则表达式。如果片段出现多次，在启用替换所有匹配项之前文件不会更改。新的文本为空时删除该片段。regex=true 时替换内容可以使用 \1 或 $1 捕获组。如果找不到片段，文件保持原样。</translation>
     </message>
     <message>
       <source>Delete file</source>
@@ -5558,10 +5798,6 @@ Continue working or finish the task?</source>
         <translation>显示工作器之间转发的上下文</translation>
     </message>
     <message>
-        <source>View requests and responses</source>
-        <translation>查看请求与响应</translation>
-    </message>
-    <message>
         <source>Worker</source>
         <translation>工作器</translation>
     </message>
@@ -5612,6 +5848,26 @@ Continue working or finish the task?</source>
     <message>
         <source>The worker task is empty.</source>
         <translation>工作器任务为空。</translation>
+    </message>
+    <message>
+        <source>View worker requests</source>
+        <translation>查看工作进程请求</translation>
+    </message>
+    <message>
+        <source>View worker responses</source>
+        <translation>查看工作进程响应</translation>
+    </message>
+    <message>
+        <source>View autocomplete requests</source>
+        <translation>查看自动补全请求</translation>
+    </message>
+    <message>
+        <source>View autocomplete responses</source>
+        <translation>查看自动补全响应</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>清除</translation>
     </message>
 </context>
   <context>
@@ -5853,6 +6109,33 @@ Continue working or finish the task?</source>
     <message>
       <source>Help</source>
       <translation>帮助</translation>
+    </message>
+  </context>
+  <context>
+    <name>LocalServer</name>
+    <message>
+      <source>Not enough video memory to start the local model %1 on the GPU: it needs about %2 MB and only %3 MB are available. Choose Auto or Processor only in Settings - Local models.</source>
+      <translation>显存不足，无法在 GPU 上启动本地模型 %1：需要约 %2 MB，但只有 %3 MB 可用。请在 设置 - 本地模型 中选择“自动”或“仅处理器”。</translation>
+    </message>
+    <message>
+      <source>The local model %1 did not start on the GPU (%2): it is started on the CPU.</source>
+      <translation>本地模型 %1 未能在 GPU 上启动（%2）：改为在处理器上启动。</translation>
+    </message>
+    <message>
+      <source>The GPU build of llama.cpp is not installed (%1): the local model %2 is started on the CPU. Run %3 to add it.</source>
+      <translation>未安装 llama.cpp 的 GPU 版本（%1）：本地模型 %2 改在处理器上启动。请运行 %3 添加。</translation>
+    </message>
+    <message>
+      <source>No video card usable by the Vulkan build of llama.cpp was found: the local model %1 is started on the CPU.</source>
+      <translation>未找到可供 llama.cpp Vulkan 版本使用的显卡：本地模型 %1 改在处理器上启动。</translation>
+    </message>
+    <message>
+      <source>Not enough video memory for the local model %1 (%2 MB needed, %3 MB available): it is started on the CPU.</source>
+      <translation>本地模型 %1 显存不足（需要 %2 MB，可用 %3 MB）：改为在处理器上启动。</translation>
+    </message>
+    <message>
+      <source>The llama.cpp server is missing: %1. Run %2 to download it.</source>
+      <translation>未找到 llama.cpp 服务器：%1。请运行 %2 下载。</translation>
     </message>
   </context>
 </TS>

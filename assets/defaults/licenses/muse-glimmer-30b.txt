@@ -1,0 +1,19 @@
+Muse Glimmer 30B — Q4_K_M GGUF
+
+Model: Muse-Glimmer-30B (c) Meta.
+Quantization: ggml-org/Muse-Glimmer-30B-GGUF (https://huggingface.co/ggml-org/Muse-Glimmer-30B-GGUF)
+Source files: Muse-Glimmer-30B-Q4_K_M.gguf, sha256 4d00a51abc32243c6a59253f727d9f6599936367e219f1c9dd5297d63a51b1b0
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use these files except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+Modifications: the weights were converted to GGUF and quantized to Q4_K_M by the ggml-org project.

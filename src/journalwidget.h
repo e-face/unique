@@ -71,6 +71,14 @@ public slots:
     void addTransient(const QString &author, const QString &title,
                       const QString &text, const QString &kind = QString(),
                       const QString &workerId = QString());
+    /**
+     * @brief A note about @p agent that only the journal shows.
+     *
+     * The author caption and the chat link come from the agent, the bubble is
+     * transient like any other note. Nothing goes to the agent (no signal, no
+     * history), so no chat page of the root or of a worker repeats it.
+     */
+    void addAgentNote(Agent *agent, const QString &text);
 
 private slots:
     void sltJournalUser(const QString &text);

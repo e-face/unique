@@ -3586,6 +3586,71 @@ void WorkerManager::stopAll()
 
 //----------------------------------------------
 
+void WorkerManager::stopBranch(Worker *worker)
+{
+    if (!worker)
+        return;
+    Worker *root = worker;
+    while (root->parentWorker())
+        root = root->parentWorker();
+    QList<Worker *> list;
+    foreach (Worker *w, _workers)
+    {
+        if (!w)
+            continue;
+        Worker *r = w;
+        while (r->parentWorker())
+            r = r->parentWorker();
+        if (r == root)
+            list.append(w);
+    }
+    if (list.isEmpty())
+        return;
+    McpHub::instance()->closeInstancesFor(worker->id());
+    for (int i = _startQueue.size() - 1; i >= 0; --i)
+    {
+        if (list.contains(_startQueue.at(i)))
+            _startQueue.removeAt(i);
+    }
+    // Every blocker is released first, then the agents are stopped silently and
+    // only then the workers change state: a parent that hears about a finished
+    // child must already be stopped, otherwise it continues the task.
+    foreach (Worker *w, list)
+    {
+        if (w->isTool())
+            failToolRuns(w, QString::fromUtf8("STOPPED: the user finished the task."));
+    }
+    foreach (Worker *w, list)
+        failTalksForWorker(w, QString::fromUtf8("talk_to aborted: the user finished the task."));
+    foreach (Worker *w, list)
+        failGroupAwaitsForWorker(w, QString::fromUtf8(
+            "group_await aborted: the user finished the task."));
+    saveGroupDialogues();
+    foreach (Worker *w, list)
+    {
+        _groupAwaiting.remove(w->id());
+        _groupAwaitResults.remove(w->id());
+    }
+    foreach (Worker *w, list)
+        w->beginUserStop();
+    // The children report STOPPED first, while the parent is still marked stopped:
+    // a root that is reset to Idle too early would hear "the child has answered"
+    // and simply go on with the task.
+    foreach (Worker *w, list)
+    {
+        if (!w->isRoot())
+            w->finishUserStop();
+    }
+    foreach (Worker *w, list)
+    {
+        if (w->isRoot())
+            w->finishUserStop();
+    }
+    emit treeChanged();
+}
+
+//----------------------------------------------
+
 void WorkerManager::clear()
 {
     const QList<Worker *> list = _workers;
@@ -3747,9 +3812,13 @@ static QString builtinLookupRule(const AppLocale *locale)
         "characters). A batch shares about 90000 characters, so each page is shorter "
         "when many addresses are requested. The call asks the user to confirm, the "
         "same way web_search does. Do not curl a search page.\n"
-        "replace_in_file — exact fragment replace in one file: path, old, new, "
-        "replace_all. new may be empty to delete the fragment. If old occurs more "
-        "than once and replace_all is false, the file is left unchanged. "
+        "replace_in_file — replace text in one file: path, old, new, "
+        "replace_all, regex. old is an exact fragment; with regex=true it is a "
+        "regular expression ('.' does not match a newline, write \\n) and new is a "
+        "replacement template (\\1...\\9 or $1...$9 are capture groups, \\n a "
+        "newline). new may be empty to delete. If old occurs more than once and "
+        "replace_all is false, the file is left unchanged and the lines of the "
+        "matches are reported. "
         "Do not write a patch script for this. A worker that cannot edit files "
         "does not have this tool.\n"
         "pdf_page_image — PNG of PDF pages at a resolution you set. path, dpi "

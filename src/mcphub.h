@@ -126,6 +126,13 @@ private:
     void connectServer(const QString &serverId);
     /** Close every instance started from this template. */
     void closeInstancesOfTemplate(const QString &templateId);
+    /**
+     * @brief Add the bundled agent-desktop server to mcp.ini when it is installed.
+     *
+     * The server is never started here: the model opens it with mcp_control.
+     * An entry the user deleted stays deleted (AppSettings::mcpRemovedServers).
+     */
+    void ensureBundledAgentDesktop();
 
     class McpSession;
     McpSession *findSession(const QString &serverId) const;

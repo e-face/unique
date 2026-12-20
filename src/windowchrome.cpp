@@ -25,6 +25,7 @@ static void captionLog(const QString &line)
 #include <QAbstractButton>
 #include <QAction>
 #include <QDockWidget>
+#include <QDialog>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QHash>
@@ -938,6 +939,14 @@ private:
     {
         if (!_window)
             return;
+        // A dialog is closed the way Esc closes it. QMessageBox ignores both
+        // QWidget::close() and WM_CLOSE (its buttons must be answered), so the
+        // caption cross of the license box did nothing; reject() really ends it.
+        if (QDialog *dialog = qobject_cast<QDialog *>(_window))
+        {
+            dialog->reject();
+            return;
+        }
 #ifdef Q_OS_WIN
         HWND hwnd = reinterpret_cast<HWND>(_window->winId());
         if (hwnd)

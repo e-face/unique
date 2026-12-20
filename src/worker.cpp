@@ -1452,7 +1452,7 @@ void Worker::beginUserStop()
     _pendingAuthors.clear();
     _delegatedThisBatch.clear();
     if (_session && _session->agent())
-        _session->agent()->abort(tr("worker stopped"));
+        _session->agent()->abort(tr("worker stopped"), false);
     _permissionLoopActive = false;
     _consoleInputSent = false;
     _consoleInputLoopActive = false;
@@ -2840,7 +2840,16 @@ void Worker::sltAskUserWhatToDo()
         return;
     QString reason;
     if (_state == WorkerStateWaitingApproval)
-        reason = tr("The worker is waiting for your approval to call a function.");
+    {
+        // The user has the permission card to answer: the worker must be approved
+        // or denied, not asked "continue or finish". The question card would take
+        // the permission one's place and its buttons never resolve the permission.
+        // Bring the permission card back instead and look again later.
+        _attentionAsked = false;
+        emit permissionRequested(_permissionAction);
+        QTimer::singleShot(15000, this, SLOT(sltAskUserWhatToDo()));
+        return;
+    }
     else if (_state == WorkerStateWaitingContinuation)
         reason = tr("The worker is waiting for a decision: continue after the error.");
     else if (_state == WorkerStateWaitingChildren)

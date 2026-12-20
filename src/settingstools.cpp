@@ -124,6 +124,7 @@ static QJsonObject profileToJson(const LlmProfile &p)
     o.insert(QString::fromUtf8("task_path"), p.taskPath);
     o.insert(QString::fromUtf8("catalog_url"), p.catalogUrl);
     o.insert(QString::fromUtf8("extra_body"), p.extraBody);
+    o.insert(QString::fromUtf8("local_model_id"), p.localModelId);
     o.insert(QString::fromUtf8("max_tool_iterations"), p.maxToolIterations);
     o.insert(QString::fromUtf8("context_cap"), p.contextCap);
     return o;
@@ -481,6 +482,8 @@ static QString describeProfileFields(const LlmProfile &p, const QStringList &fie
             parts << QObject::tr("model catalog=%1").arg(p.catalogUrl);
         else if (f == QString::fromUtf8("extra_body"))
             parts << QObject::tr("extra request fields=%1").arg(p.extraBody);
+        else if (f == QString::fromUtf8("local_model_id"))
+            parts << QObject::tr("local model=%1").arg(p.localModelId);
         else if (f == QString::fromUtf8("max_tool_iterations"))
             parts << QObject::tr("function call limit=%1").arg(p.maxToolIterations);
         else if (f == QString::fromUtf8("context_cap"))
@@ -705,6 +708,12 @@ static bool applyProfileFields(const QJsonObject &obj, LlmProfile *p, QStringLis
         }
         p->extraBody = text;
         *touched << QString::fromUtf8("extra_body");
+    }
+    v = fieldValue(obj, "local_model_id", "localModelId");
+    if (!v.isUndefined())
+    {
+        p->localModelId = v.toString().trimmed();
+        *touched << QString::fromUtf8("local_model_id");
     }
     v = fieldValue(obj, "max_tool_iterations", "maxToolIterations");
     if (!v.isUndefined())

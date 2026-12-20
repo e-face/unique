@@ -35,6 +35,12 @@ public:
     virtual void    setModel(QString model);
     virtual QString model() const;
     void            setIdentity(QString id, QString name);
+    /** Catalog model whose local server this client must start before a request. */
+    void            setLocalModelId(QString modelId);
+    QString         localModelId() const;
+    /** JSON object merged into every request of this profile (profile extraBody). */
+    void            setExtraBody(QString json);
+    QString         extraBody() const;
     /**
      * @brief Context-window estimate from the provider URL and the model name.
      *
@@ -68,6 +74,8 @@ private slots:
 
 private:
     QByteArray buildBody(const LlmRequest &request) const;
+    /** The local model of the profile has tools=text in the catalog (no native tool support). */
+    bool textToolMode() const;
     QJsonObject messageToJson(const LlmMessage &message) const;
     bool parseResponse(const QByteArray &data, LlmResponse *response, QString *error) const;
     QString completionsUrl() const;
@@ -93,6 +101,8 @@ private:
     QString                _apiKey;
     QString                _baseUrl;
     QString                _model;
+    QString                _localModelId;
+    QString                _extraBody;
     bool                   _busy;
     QString                _catalogKey;
     QString                _catalogUrl;

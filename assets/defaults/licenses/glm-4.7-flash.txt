@@ -1,0 +1,29 @@
+GLM-4.7-Flash — Q4_K GGUF
+
+Model: GLM-4.7-Flash (c) Z.ai.
+Quantization: ggml-org/GLM-4.7-Flash-GGUF (https://huggingface.co/ggml-org/GLM-4.7-Flash-GGUF)
+Source files: GLM-4.7-Flash-Q4_K.gguf, sha256 b6019edc5fbe37d3660d2e994d16c839a7855a6f03362c5dcf8142ba479cd0d2
+
+MIT License
+
+Copyright (c) Z.ai
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Modifications: the weights were converted to GGUF and quantized to Q4_K by the ggml-org project.

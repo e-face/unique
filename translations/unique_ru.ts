@@ -137,6 +137,16 @@ Continue working or finish the task?</source>
       <source>Preset not found.</source>
       <translation>Пресет не найден.</translation>
     </message>
+    <message>
+      <location filename="../src/appsettings.cpp" line="2360" />
+      <source>Tool call statistics</source>
+      <translation>Статистика вызовов инструментов</translation>
+    </message>
+    <message>
+      <location filename="../src/appsettings.cpp" line="2362" />
+      <source>Total calls: %1</source>
+      <translation>Всего вызовов: %1</translation>
+    </message>
   </context>
   <context>
     <name>BalanceDialog</name>
@@ -266,6 +276,11 @@ Continue working or finish the task?</source>
       <location filename="../src/chatsession.cpp" line="103" />
       <source>Work stopped: the function call limit is exhausted.</source>
       <translation>Работа остановлена: лимит вызовов функций исчерпан.</translation>
+    </message>
+    <message>
+      <location filename="../src/chatsession.cpp" line="141" />
+      <source>the task was finished by the user</source>
+      <translation>задачу завершил пользователь</translation>
     </message>
   </context>
   <context>
@@ -2157,6 +2172,18 @@ References: %1</source>
       <source>Worker</source>
       <translation>Воркер</translation>
     </message>
+    <message>
+      <source>Local models</source>
+      <translation>Локальные модели</translation>
+    </message>
+    <message>
+      <source>Autocomplete request</source>
+      <translation>Запрос автодополнения</translation>
+    </message>
+    <message>
+      <source>Autocomplete response</source>
+      <translation>Ответ автодополнения</translation>
+    </message>
   </context>
   <context>
     <name>McpHub</name>
@@ -2909,6 +2936,102 @@ Why: %1</source>
   </context>
   <context>
     <name>SettingsPage</name>
+    <message>
+      <source>Request autocomplete</source>
+      <translation>Автодополнение запроса</translation>
+    </message>
+    <message>
+      <source>Model profile</source>
+      <translation>Профиль модели</translation>
+    </message>
+    <message>
+      <source>Hint length</source>
+      <translation>Длина подсказки</translation>
+    </message>
+    <message>
+      <source> tokens</source>
+      <translation> токенов</translation>
+    </message>
+    <message>
+      <source>Delay after typing</source>
+      <translation>Задержка после ввода</translation>
+    </message>
+    <message>
+      <source>Conversation context size</source>
+      <translation>Размер предварительного контекста, символов</translation>
+    </message>
+    <message>
+      <source> chars</source>
+      <translation> симв.</translation>
+    </message>
+    <message>
+      <source>How many last characters of the main worker conversation are sent to the model before the instruction, so the hint follows the talk. The fragment is cut at a message or word boundary. 0 — do not send any.</source>
+      <translation>Сколько последних символов разговора главного воркера отправлять модели перед инструкцией, чтобы подсказка продолжала текущий разговор. Вырезка обрезается по границе реплики или слова. 0 — не отправлять.</translation>
+    </message>
+    <message>
+      <source> ms</source>
+      <translation> мс</translation>
+    </message>
+    <message>
+      <source>Disabled</source>
+      <translation>Выключено</translation>
+    </message>
+    <message>
+      <source>Local models</source>
+      <translation>Локальные модели</translation>
+    </message>
+    <message>
+      <source>The model catalog config/models.ini is missing or empty.</source>
+      <translation>Каталог моделей config/models.ini отсутствует или пуст.</translation>
+    </message>
+    <message>
+      <source>Download</source>
+      <translation>Скачать</translation>
+    </message>
+    <message>
+      <source>Delete</source>
+      <translation>Удалить</translation>
+    </message>
+    <message>
+      <source>License</source>
+      <translation>Лицензия</translation>
+    </message>
+    <message>
+      <source>Downloading %1 %</source>
+      <translation>скачивается %1 %</translation>
+    </message>
+    <message>
+      <source>Downloaded</source>
+      <translation>скачана</translation>
+    </message>
+    <message>
+      <source>Not downloaded</source>
+      <translation>не скачана</translation>
+    </message>
+    <message>
+      <source>Profile %1</source>
+      <translation>профиль %1</translation>
+    </message>
+    <message>
+      <source>Local model on this computer</source>
+      <translation>локальная модель на этом компьютере</translation>
+    </message>
+    <message>
+      <source>Delete model</source>
+      <translation>Удалить модель</translation>
+    </message>
+    <message>
+      <source>Remove the downloaded weights of %1? The profile local-%2 stays.</source>
+      <translation>Удалить скачанные веса модели %1? Профиль local-%2 останется.</translation>
+    </message>
+    <message>
+      <source>The download of %1 failed: %2</source>
+      <translation>Скачивание %1 не удалось: %2</translation>
+    </message>
+    <message>
+      <source>%1 - %2 (port %3)</source>
+      <translation>%1 - %2 (порт %3)</translation>
+    </message>
     <message>
       <location filename="../src/settingspage.cpp" line="231" />
       <location filename="../src/settingspage.cpp" line="418" />
@@ -4151,6 +4274,123 @@ The last profile cannot be deleted.</source>
       <source>Worker</source>
       <translation>Воркер</translation>
     </message>
+    <message>
+      <source>Local launch</source>
+      <translation>Запуск локальных моделей</translation>
+    </message>
+    <message>
+      <source>Auto (GPU when available)</source>
+      <translation>Авто (GPU, если доступно)</translation>
+    </message>
+    <message>
+      <source>Processor only</source>
+      <translation>Только процессор</translation>
+    </message>
+    <message>
+      <source>GPU only</source>
+      <translation>Только GPU</translation>
+    </message>
+    <message>
+      <source>Auto uses the GPU build of llama.cpp when a Vulkan video card is found and the model fits into its video memory; otherwise the model runs on the processor. GPU only reports the reason when the GPU cannot be used.</source>
+      <translation>Авто: используется GPU-сборка llama.cpp, если найдена видеокарта с Vulkan и модель помещается в её видеопамять; иначе модель считается на процессоре. Только GPU: если GPU использовать нельзя, пользователь получает причину.</translation>
+    </message>
+    <message>
+      <source>GPU build: not installed</source>
+      <translation>GPU-сборка: не установлена</translation>
+    </message>
+    <message>
+      <source>GPU: not found</source>
+      <translation>GPU: не найдена</translation>
+    </message>
+    <message>
+      <source>GPU: ready, video memory %1 MB</source>
+      <translation>GPU: готова, видеопамять %1 МБ</translation>
+    </message>
+    <message>
+      <source>unknown</source>
+      <translation>неизвестно</translation>
+    </message>
+    <message>
+      <source>%1
+
+%2
+
+License: %3
+%4
+
+Accept the license and download the model?</source>
+      <translation>%1
+
+%2
+
+Лицензия: %3
+%4
+
+Принять лицензию и скачать модель?</translation>
+    </message>
+  </context>
+  <context>
+    <name>ModelStore</name>
+    <message>
+      <source>The license text of the model %1 is missing (looked in config/licenses).</source>
+      <translation>Текст лицензии модели %1 не найден (искали в config/licenses).</translation>
+    </message>
+    <message>
+      <source>The model is not downloaded yet.</source>
+      <translation>Модель ещё не скачана.</translation>
+    </message>
+    <message>
+      <source>Unknown local model: %1</source>
+      <translation>Неизвестная локальная модель: %1</translation>
+    </message>
+    <message>
+      <source>The model %1 is already being downloaded.</source>
+      <translation>Модель %1 уже скачивается.</translation>
+    </message>
+    <message>
+      <source>The model %1 is already downloaded.</source>
+      <translation>Модель %1 уже скачана.</translation>
+    </message>
+    <message>
+      <source>Cannot create the model folder: %1</source>
+      <translation>Не удалось создать папку модели: %1</translation>
+    </message>
+    <message>
+      <source>the server answered with status %1</source>
+      <translation>сервер ответил со статусом %1</translation>
+    </message>
+    <message>
+      <source>the file is %1 bytes, expected %2</source>
+      <translation>файл имеет размер %1 байт, ожидалось %2</translation>
+    </message>
+    <message>
+      <source>cannot read %1</source>
+      <translation>не удалось прочитать %1</translation>
+    </message>
+    <message>
+      <source>cannot hash %1</source>
+      <translation>не удалось вычислить хеш %1</translation>
+    </message>
+    <message>
+      <source>sha256 mismatch: got %1, expected %2</source>
+      <translation>несовпадение sha256: получено %1, ожидалось %2</translation>
+    </message>
+    <message>
+      <source>cannot rename %1 to %2</source>
+      <translation>не удалось переименовать %1 в %2</translation>
+    </message>
+    <message>
+      <source>The model %1 is still being downloaded.</source>
+      <translation>Модель %1 ещё скачивается.</translation>
+    </message>
+    <message>
+      <source>The model %1 is not downloaded.</source>
+      <translation>Модель %1 не скачана.</translation>
+    </message>
+    <message>
+      <source>Cannot remove the model folder: %1</source>
+      <translation>Не удалось удалить папку модели: %1</translation>
+    </message>
   </context>
   <context>
     <name>SpeechInput</name>
@@ -5060,8 +5300,8 @@ Continue working or finish the task?</source>
       <translation>Замена в файле</translation>
     </message>
     <message>
-      <source>Replaces an exact fragment in one project file. If the fragment occurs more than once, the file is not changed until replacing all occurrences is enabled. Empty new text deletes the fragment. If the fragment is missing, the file stays as it was.</source>
-      <translation>Заменяет точный фрагмент в одном файле проекта. Если фрагмент встречается больше одного раза, файл не меняется, пока не включена замена всех вхождений. Пустая новая строка удаляет фрагмент. Если фрагмента нет, файл остаётся как был.</translation>
+      <source>Replaces text in one project file: an exact fragment, or a regular expression when regex=true. If the fragment occurs more than once, the file is not changed until replacing all occurrences is enabled. Empty new text deletes the fragment. With regex=true the replacement may use \1 or $1 capture groups. If the fragment is missing, the file stays as it was.</source>
+      <translation>Заменяет текст в одном файле проекта: точный фрагмент или регулярное выражение при regex=true. Если фрагмент встречается больше одного раза, файл не меняется, пока не включена замена всех вхождений. Пустая новая строка удаляет фрагмент. При regex=true в замене можно использовать группы \1 или $1. Если фрагмента нет, файл остаётся как был.</translation>
     </message>
     <message>
       <source>Delete file</source>
@@ -5408,10 +5648,6 @@ Continue working or finish the task?</source>
         <translation>Показывать пересылаемый контекст между воркерами</translation>
     </message>
     <message>
-        <source>View requests and responses</source>
-        <translation>Просмотр запросов и ответов</translation>
-    </message>
-    <message>
         <source>Worker</source>
         <translation>Воркер</translation>
     </message>
@@ -5462,6 +5698,26 @@ Continue working or finish the task?</source>
     <message>
         <source>The worker task is empty.</source>
         <translation>Задача воркера пуста.</translation>
+    </message>
+    <message>
+        <source>View worker requests</source>
+        <translation>Просмотр запросов воркеров</translation>
+    </message>
+    <message>
+        <source>View worker responses</source>
+        <translation>Просмотр ответов воркеров</translation>
+    </message>
+    <message>
+        <source>View autocomplete requests</source>
+        <translation>Просмотр запросов автодополнения</translation>
+    </message>
+    <message>
+        <source>View autocomplete responses</source>
+        <translation>Просмотр ответов автодополнения</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Очистить</translation>
     </message>
 </context>
   <context>
@@ -5703,6 +5959,33 @@ Continue working or finish the task?</source>
     <message>
       <source>Help</source>
       <translation>Справка</translation>
+    </message>
+  </context>
+  <context>
+    <name>LocalServer</name>
+    <message>
+      <source>Not enough video memory to start the local model %1 on the GPU: it needs about %2 MB and only %3 MB are available. Choose Auto or Processor only in Settings - Local models.</source>
+      <translation>Недостаточно видеопамяти для запуска локальной модели %1 на GPU: нужно около %2 МБ, а доступно только %3 МБ. Выберите «Авто» или «Только процессор» в Настройки - Локальные модели.</translation>
+    </message>
+    <message>
+      <source>The local model %1 did not start on the GPU (%2): it is started on the CPU.</source>
+      <translation>Локальная модель %1 не запустилась на GPU (%2): она запущена на процессоре.</translation>
+    </message>
+    <message>
+      <source>The GPU build of llama.cpp is not installed (%1): the local model %2 is started on the CPU. Run %3 to add it.</source>
+      <translation>GPU-сборка llama.cpp не установлена (%1): локальная модель %2 запущена на процессоре. Запустите %3, чтобы её добавить.</translation>
+    </message>
+    <message>
+      <source>No video card usable by the Vulkan build of llama.cpp was found: the local model %1 is started on the CPU.</source>
+      <translation>Видеокарта, пригодная для Vulkan-сборки llama.cpp, не найдена: локальная модель %1 запущена на процессоре.</translation>
+    </message>
+    <message>
+      <source>Not enough video memory for the local model %1 (%2 MB needed, %3 MB available): it is started on the CPU.</source>
+      <translation>Недостаточно видеопамяти для локальной модели %1 (нужно %2 МБ, доступно %3 МБ): она запущена на процессоре.</translation>
+    </message>
+    <message>
+      <source>The llama.cpp server is missing: %1. Run %2 to download it.</source>
+      <translation>Сервер llama.cpp не найден: %1. Запустите %2, чтобы скачать его.</translation>
     </message>
   </context>
 </TS>

@@ -16,6 +16,8 @@
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QPair>
+#include <QRegularExpression>
+#include <QVector>
 
 //----------------------------------------------
 
@@ -525,12 +527,21 @@ QString ReplaceInFileAgentTool::name() const
 QString ReplaceInFileAgentTool::description() const
 {
     return QString::fromUtf8(
-        "Replace an exact text fragment in one project file. Use this instead of a "
-        "python or PowerShell patch script. path is the file. old is the fragment "
-        "and must not be empty. new is the replacement; an empty new deletes the "
-        "fragment. replace_all defaults to false: if old occurs more than once, "
-        "the file is not changed and the call reports how many times it occurs. "
-        "If old is missing, the file is not changed.");
+        "Replace text in one project file. Use this instead of a python or "
+        "PowerShell patch script. path is the file. By default old is an exact "
+        "fragment and new is its replacement: old must not be empty, an empty new "
+        "deletes the fragment, replace_all defaults to false, and if old occurs "
+        "more than once the file is not changed and the call reports how many times "
+        "it occurs. With regex=true old is a regular expression instead "
+        "(QRegularExpression, Perl syntax, case sensitive): '.' does not match a "
+        "newline, write \\n for one; \\w and \\d are ASCII; in a file with CRLF "
+        "line ends write \\r?\\n. Then new is a replacement template: \\1...\\9 or "
+        "$1...$9 insert capture group 1...9, \\0 or $0 the whole match, \\n and \\t "
+        "a newline and a tab, \\\\ a backslash, $$ a dollar sign; an empty new "
+        "deletes every match. An invalid expression is reported with its character "
+        "offset and the file is not changed. With regex=true and replace_all=false "
+        "the call names the lines of several matches. If old is missing, the file "
+        "is not changed.");
 }
 
 //----------------------------------------------
@@ -545,23 +556,35 @@ QJsonObject ReplaceInFileAgentTool::parametersSchema() const
     QJsonObject oldText;
     oldText.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
     oldText.insert(QString::fromUtf8("description"),
-                   QString::fromUtf8("Exact fragment to find. Must not be empty."));
+                   QString::fromUtf8("Fragment to find; must not be empty. With "
+                                     "regex=true it is a regular expression."));
 
     QJsonObject newText;
     newText.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
     newText.insert(QString::fromUtf8("description"),
-                   QString::fromUtf8("Replacement text. Empty deletes the fragment."));
+                   QString::fromUtf8("Replacement text; empty deletes the fragment. "
+                                     "With regex=true it is a replacement template: "
+                                     "\\1...\\9 or $1...$9 are capture groups, \\n a "
+                                     "newline."));
 
     QJsonObject replaceAll;
     replaceAll.insert(QString::fromUtf8("type"), QString::fromUtf8("boolean"));
     replaceAll.insert(QString::fromUtf8("description"),
                       QString::fromUtf8("Replace every occurrence. Default false."));
 
+    QJsonObject regex;
+    regex.insert(QString::fromUtf8("type"), QString::fromUtf8("boolean"));
+    regex.insert(QString::fromUtf8("description"),
+                 QString::fromUtf8("Treat old as a regular expression and new as a "
+                                   "replacement template. Default false (exact "
+                                   "fragment)."));
+
     QJsonObject properties;
     properties.insert(QString::fromUtf8("path"), path);
     properties.insert(QString::fromUtf8("old"), oldText);
     properties.insert(QString::fromUtf8("new"), newText);
     properties.insert(QString::fromUtf8("replace_all"), replaceAll);
+    properties.insert(QString::fromUtf8("regex"), regex);
 
     QJsonArray required;
     required.append(QString::fromUtf8("path"));
@@ -592,6 +615,104 @@ static int countFragments(const QString &text, const QString &fragment)
         from = at + fragment.size();
     }
     return count;
+}
+
+//----------------------------------------------
+
+// Line number (1-based) of a character offset in the text.
+static int lineNumberAt(const QString &text, int offset)
+{
+    int line = 1;
+    const int limit = qMin(offset, text.size());
+    for (int i = 0; i < limit; ++i)
+    {
+        if (text.at(i) == QChar('\n'))
+            ++line;
+    }
+    return line;
+}
+
+// "3, 7, 12" for the first twelve matches, "..." when there are more.
+static QString matchLinesText(const QString &text, const QVector<int> &offsets)
+{
+    QStringList parts;
+    for (int i = 0; i < offsets.size() && i < 12; ++i)
+        parts << QString::number(lineNumberAt(text, offsets.at(i)));
+    if (offsets.size() > 12)
+        parts << QString::fromUtf8("...");
+    return parts.join(QString::fromUtf8(", "));
+}
+
+// Expands the replacement template of regex mode for one match. Both forms of a
+// back reference work: \1...\9 and $1...$9 are capture groups, \0 and $0 the whole
+// match. \n, \t and \r are a newline, a tab and a carriage return, \\ a backslash,
+// $$ a dollar sign. Any other character after a backslash stands for itself.
+static QString expandRegexReplacement(const QString &replacement,
+                                      const QRegularExpressionMatch &match)
+{
+    QString out;
+    const int size = replacement.size();
+    for (int i = 0; i < size; ++i)
+    {
+        const QChar c = replacement.at(i);
+        if (c == QChar('\\') && i + 1 < size)
+        {
+            const QChar next = replacement.at(i + 1);
+            if (next >= QChar('0') && next <= QChar('9'))
+            {
+                const int group = next.digitValue();
+                out += (group == 0) ? match.captured(0) : match.captured(group);
+                ++i;
+                continue;
+            }
+            if (next == QChar('n'))
+            {
+                out += QChar('\n');
+                ++i;
+                continue;
+            }
+            if (next == QChar('t'))
+            {
+                out += QChar('\t');
+                ++i;
+                continue;
+            }
+            if (next == QChar('r'))
+            {
+                out += QChar('\r');
+                ++i;
+                continue;
+            }
+            out += next;
+            ++i;
+            continue;
+        }
+        if (c == QChar('$') && i + 1 < size)
+        {
+            const QChar next = replacement.at(i + 1);
+            if (next >= QChar('0') && next <= QChar('9'))
+            {
+                const int group = next.digitValue();
+                out += (group == 0) ? match.captured(0) : match.captured(group);
+                ++i;
+                continue;
+            }
+            if (next == QChar('&'))
+            {
+                out += match.captured(0);
+                ++i;
+                continue;
+            }
+            if (next == QChar('$'))
+            {
+                out += QChar('$');
+                ++i;
+                continue;
+            }
+        }
+        out += c;
+    }
+    return out;
 }
 
 //----------------------------------------------
@@ -668,32 +789,91 @@ QString ReplaceInFileAgentTool::invoke(QString argumentsJson, bool *ok)
     }
 
     const QString previous = ProjectWorkspace::decodeText(raw);
-    QString needle = fragment;
-    int count = countFragments(previous, needle);
-    if (count == 0 && needle.contains(QChar('\n')) && previous.contains(QString::fromUtf8("\r\n")))
+    const bool useRegex = args.value(QString::fromUtf8("regex")).toBool(false);
+    QString updated;
+    int count = 0;
+    if (useRegex)
     {
-        needle.replace(QChar('\n'), QString::fromUtf8("\r\n"));
-        replacement.replace(QChar('\n'), QString::fromUtf8("\r\n"));
+        QRegularExpression expression(fragment);
+        if (!expression.isValid())
+        {
+            if (ok)
+                *ok = false;
+            return QString::fromUtf8("Invalid regular expression at offset %1: %2")
+                .arg(expression.patternErrorOffset())
+                .arg(expression.errorString());
+        }
+        QVector<int> starts;
+        QRegularExpressionMatchIterator scan = expression.globalMatch(previous);
+        while (scan.hasNext())
+        {
+            const QRegularExpressionMatch match = scan.next();
+            starts.append(match.capturedStart());
+        }
+        count = starts.size();
+        if (count == 0)
+        {
+            if (ok)
+                *ok = true;
+            return QString::fromUtf8(
+                "No match for the regular expression. File unchanged.");
+        }
+        if (count > 1 && !replaceAll)
+        {
+            if (ok)
+                *ok = true;
+            return QString::fromUtf8(
+                "Regular expression occurs %1 times (lines %2). File unchanged. "
+                "Pass a more specific expression, or set replace_all=true.")
+                .arg(count)
+                .arg(matchLinesText(previous, starts));
+        }
+        // A file with CRLF line ends keeps them: a newline made by the template
+        // becomes CRLF, as the exact mode does with a multi-line replacement.
+        const bool crlf = previous.contains(QString::fromUtf8("\r\n"));
+        int last = 0;
+        QRegularExpressionMatchIterator it = expression.globalMatch(previous);
+        while (it.hasNext())
+        {
+            const QRegularExpressionMatch match = it.next();
+            updated += previous.mid(last, match.capturedStart() - last);
+            QString piece = expandRegexReplacement(replacement, match);
+            if (crlf)
+                piece.replace(QChar('\n'), QString::fromUtf8("\r\n"));
+            updated += piece;
+            last = match.capturedEnd();
+        }
+        updated += previous.mid(last);
+    }
+    else
+    {
+        QString needle = fragment;
         count = countFragments(previous, needle);
-    }
-    if (count == 0)
-    {
-        if (ok)
-            *ok = true;
-        return QString::fromUtf8("Fragment not found. File unchanged.");
-    }
-    if (count > 1 && !replaceAll)
-    {
-        if (ok)
-            *ok = true;
-        return QString::fromUtf8(
-            "Fragment occurs %1 times. File unchanged. "
-            "Pass a longer old fragment, or set replace_all=true.")
-            .arg(count);
-    }
+        if (count == 0 && needle.contains(QChar('\n')) && previous.contains(QString::fromUtf8("\r\n")))
+        {
+            needle.replace(QChar('\n'), QString::fromUtf8("\r\n"));
+            replacement.replace(QChar('\n'), QString::fromUtf8("\r\n"));
+            count = countFragments(previous, needle);
+        }
+        if (count == 0)
+        {
+            if (ok)
+                *ok = true;
+            return QString::fromUtf8("Fragment not found. File unchanged.");
+        }
+        if (count > 1 && !replaceAll)
+        {
+            if (ok)
+                *ok = true;
+            return QString::fromUtf8(
+                "Fragment occurs %1 times. File unchanged. "
+                "Pass a longer old fragment, or set replace_all=true.")
+                .arg(count);
+        }
 
-    QString updated = previous;
-    updated.replace(needle, replacement);
+        updated = previous;
+        updated.replace(needle, replacement);
+    }
     if (updated.toUtf8().size() > ProjectWorkspace::maxWriteBytes())
     {
         if (ok)

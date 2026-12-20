@@ -9,6 +9,7 @@
 #include "applocale.h"
 #include "appicons.h"
 #include "appsettings.h"
+#include "autocomplete.h"
 #include "speechinput.h"
 //----------------------------------------------
 #include <QApplication>
@@ -18,6 +19,7 @@
 #include <QComboBox>
 #include <QFontMetrics>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QDragEnterEvent>
 #include <QDragLeaveEvent>
 #include <QDragMoveEvent>
@@ -46,6 +48,7 @@
 #include <QStyleOption>
 #include <QTextBlock>
 #include <QTextCursor>
+#include <QTimer>
 #include <QTextLayout>
 #include <QTextLine>
 #include <QToolButton>
@@ -60,6 +63,99 @@
 /** Text from the clipboard longer than this is attached as a file, not inserted into the query. */
 static const int kPasteAsFileChars = 2000;
 static const int kPasteAsFileLines = 40;
+
+/** A Tab held this long or longer inserts the whole hint, a shorter one a word. */
+static const int kHintWordHoldMs = 500;
+
+/** The mark drawn after the ghost text: what Tab does. It is a label of the
+    ghost only and never goes into the field. */
+static const char kHintTabMark[] = "[<Tab>, <Tab...>]";
+
+/** The text drawn for a ghost hint: the hint itself plus the Tab mark at its
+    end. The hint keeps its own text for every calculation (the accepted part,
+    the echo cut, the position of the caret). */
+static QString ghostWithMark(const QString &ghost)
+{
+    if (ghost.isEmpty())
+        return ghost;
+    if (ghost.endsWith(QChar(' ')))
+        return ghost + QLatin1String(kHintTabMark);
+    return ghost + QString::fromUtf8(" ") + QLatin1String(kHintTabMark);
+}
+
+/** The part of the hint up to the end of its first word plus the blanks right
+    after it; @p rest receives what is left of the hint. */
+static QString hintFirstWord(const QString &hint, QString *rest)
+{
+    int i = 0;
+    while (i < hint.size() && hint.at(i).isSpace())
+        ++i;
+    while (i < hint.size() && !hint.at(i).isSpace())
+        ++i;
+    while (i < hint.size() && hint.at(i).isSpace())
+        ++i;
+    if (rest)
+        *rest = hint.mid(i);
+    return hint.left(i);
+}
+
+/** The hint broken into the lines it is drawn in: a word that does not fit the
+    width goes to the next line whole, a word longer than the line is cut by
+    characters. The first line is narrower (it starts at the caret), the rest
+    get @p nextWidth. Nothing is wider than its limit. */
+static QStringList wrapHint(const QString &hint, const QFontMetrics &metrics,
+                            int firstWidth, int nextWidth)
+{
+    QStringList lines;
+    int pos = 0;
+    int limit = qMax(16, firstWidth);
+    while (pos < hint.size())
+    {
+        const QString rest = hint.mid(pos);
+        if (metrics.width(rest) <= limit)
+        {
+            lines.append(rest);
+            break;
+        }
+        // The longest piece of the rest that fits the width.
+        int fit = 0;
+        int low = 1;
+        int high = rest.size();
+        while (low <= high)
+        {
+            const int middle = (low + high) / 2;
+            if (metrics.width(rest.left(middle)) <= limit)
+            {
+                fit = middle;
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+        if (fit < 1)
+            fit = 1;                    // not even one character fits: take it anyway
+        int cut = fit;
+        if (fit < rest.size() && !rest.at(fit).isSpace())
+        {
+            // The cut falls inside a word: end the line before the previous
+            // blank. One word longer than the line is cut by characters.
+            const int blank = rest.lastIndexOf(QChar(' '), fit - 1);
+            if (blank > 0)
+                cut = blank;
+        }
+        QString line = rest.left(cut);
+        while (line.endsWith(QChar(' ')))
+            line.chop(1);
+        lines.append(line);
+        pos += cut;
+        while (pos < hint.size() && hint.at(pos).isSpace())
+            ++pos;
+        limit = qMax(16, nextWidth);
+    }
+    return lines;
+}
 
 //----------------------------------------------
 
@@ -87,8 +183,37 @@ public:
     ComposerEditor(ComposerInput *owner, QWidget *parent)
         : QPlainTextEdit(parent)
         , _owner(owner)
+        , _hintInserting(false)
+        , _tabDown(false)
+        , _tabDone(false)
+        , _tabConsumedUntilRelease(false)
+        , _tabTimer(0)
     {
+        // Held Tab puts the whole hint in after the hold time, without waiting for
+        // the release of the key.
+        _tabTimer = new QTimer(this);
+        _tabTimer->setSingleShot(true);
+        QObject::connect(_tabTimer, &QTimer::timeout, [this]() { tabHoldElapsed(); });
     }
+
+    /** Ghost text shown in grey after the cursor; empty — nothing is shown. */
+    void setGhost(const QString &text)
+    {
+        const QString next = text.trimmed().isEmpty() ? QString() : text;
+        if (_ghost == next)
+            return;
+        _ghost = next;
+        viewport()->update();
+    }
+    QString ghost() const { return _ghost; }
+
+    /** What is drawn for the hint: the hint itself plus the Tab mark at its end.
+        The mark is only a label of the ghost; the hint text stays untouched. */
+    QString ghostShown() const { return ghostWithMark(_ghost); }
+
+    /** True while the hint itself is being put into the field by Tab: that text
+        is not typing of the user, so the ghost must not be dropped. */
+    bool isHintInserting() const { return _hintInserting; }
 
 protected:
     virtual bool canInsertFromMimeData(const QMimeData *source) const
@@ -105,8 +230,159 @@ protected:
         QPlainTextEdit::insertFromMimeData(source);
     }
 
+    virtual void keyPressEvent(QKeyEvent *event)
+    {
+        // The held Tab has already put the whole hint in: the repeats of that same
+        // press must add nothing (no tabs, no blanks) until the key is released.
+        if (event && event->key() == Qt::Key_Tab && _tabConsumedUntilRelease)
+        {
+            event->accept();
+            return;
+        }
+        if (!_ghost.isEmpty() && event)
+        {
+            if (event->key() == Qt::Key_Tab && event->modifiers() == 0)
+            {
+                // The press only remembers the moment: the word or the whole
+                // hint is inserted on the release, so a held Tab is told from a
+                // short one. The repeats of a held key change nothing.
+                if (!event->isAutoRepeat())
+                {
+                    _tabDown = true;
+                    _tabDone = false;
+                    _tabClock.start();
+                    _tabTimer->start(kHintWordHoldMs);
+                }
+                event->accept();
+                return;
+            }
+            if (event->key() == Qt::Key_Escape)
+            {
+                _ghost.clear();
+                viewport()->update();
+                event->accept();
+                return;
+            }
+        }
+        QPlainTextEdit::keyPressEvent(event);
+    }
+
+    virtual void keyReleaseEvent(QKeyEvent *event)
+    {
+        // The physical release of Tab ends the suppression of its repeats.
+        if (event && event->key() == Qt::Key_Tab && !event->isAutoRepeat())
+            _tabConsumedUntilRelease = false;
+        if (event && event->key() == Qt::Key_Tab && event->modifiers() == 0
+            && !event->isAutoRepeat())
+        {
+            const bool wasDown = _tabDown;
+            const qint64 heldMs = _tabClock.isValid() ? _tabClock.elapsed() : 0;
+            _tabDown = false;
+            _tabTimer->stop();
+            if (wasDown && _tabDone)
+            {
+                // The held Tab has already put the whole hint in: the release
+                // adds nothing.
+                _tabDone = false;
+                event->accept();
+                return;
+            }
+            if (wasDown && !_ghost.isEmpty())
+            {
+                if (heldMs >= kHintWordHoldMs)
+                {
+                    // Held Tab: the whole hint goes in and the ghost is gone.
+                    insertHint(_ghost);
+                    setGhost(QString());
+                }
+                else
+                {
+                    // A short Tab: one word of the hint with the blanks after it,
+                    // the rest stays in the ghost.
+                    QString rest;
+                    const QString word = hintFirstWord(_ghost, &rest);
+                    insertHint(word);
+                    setGhost(rest);
+                }
+                event->accept();
+                return;
+            }
+        }
+        QPlainTextEdit::keyReleaseEvent(event);
+    }
+
+    virtual void paintEvent(QPaintEvent *event)
+    {
+        QPlainTextEdit::paintEvent(event);
+        if (_ghost.isEmpty() || isReadOnly())
+            return;
+        QPainter painter(viewport());
+        QColor color = palette().color(QPalette::Text);
+        color.setAlpha(110);
+        painter.setPen(color);
+        painter.setFont(font());
+        const QFontMetrics metrics = fontMetrics();
+        const QRect caret = cursorRect();
+        const int right = viewport()->width() - 4;
+        const int firstX = caret.left() + 1;
+        if (right - firstX <= 8)
+            return;
+        // The text of the document begins further left than the caret: the
+        // wrapped lines return to that left edge instead of hanging under it.
+        const int leftX = qMin(int(contentOffset().x()) + 1, firstX);
+        const QString shown = ghostShown();
+        const QStringList lines = wrapHint(shown, metrics, right - firstX, right - leftX);
+        if (lines.isEmpty())
+            return;
+        const int lineHeight = metrics.lineSpacing();
+        const int bottom = viewport()->height() - 2;
+        int baseline = caret.top() + (caret.height() - metrics.height()) / 2
+                       + metrics.ascent();
+        painter.setClipRect(viewport()->rect());
+        for (int i = 0; i < lines.size(); ++i)
+        {
+            if (baseline + metrics.descent() > bottom)
+                break;              // no room for another line: the text stops here
+            painter.drawText(i == 0 ? firstX : leftX, baseline, lines.at(i));
+            baseline += lineHeight;
+        }
+    }
+
 private:
+    /** Tab is still held after kHintWordHoldMs: the whole hint goes in at once
+        and the release (and any repeat) adds nothing. */
+    void tabHoldElapsed()
+    {
+        if (!_tabDown || _ghost.isEmpty())
+            return;
+        _tabDone = true;
+        // The whole hint is in; the key is still held. Every repeat up to the real
+        // release is swallowed.
+        _tabConsumedUntilRelease = true;
+        insertHint(_ghost);
+        setGhost(QString());
+    }
+
+    /** Puts the text of the hint into the field. The flag tells the contents
+        handler that this is not typing: the ghost and the timer stay as they are. */
+    void insertHint(const QString &text)
+    {
+        if (text.isEmpty())
+            return;
+        _hintInserting = true;
+        insertPlainText(text);
+        _hintInserting = false;
+        viewport()->update();
+    }
+
     ComposerInput *_owner;
+    QString       _ghost;
+    bool          _hintInserting;
+    bool          _tabDown;
+    bool          _tabDone;
+    bool          _tabConsumedUntilRelease;
+    QElapsedTimer _tabClock;
+    QTimer       *_tabTimer;
 };
 
 //----------------------------------------------
@@ -286,6 +562,16 @@ ComposerInput::ComposerInput(QWidget *parent)
     _editor->viewport()->installEventFilter(this);
     connect(_editor->document(), SIGNAL(contentsChanged()),
             this, SLOT(sltComposerContentsChanged()));
+    connect(_editor, SIGNAL(cursorPositionChanged()),
+            this, SLOT(sltComposerCursorMoved()));
+
+    _autoTimer = new QTimer(this);
+    _autoTimer->setSingleShot(true);
+    connect(_autoTimer, SIGNAL(timeout()), this, SLOT(sltAutoTimeout()));
+    connect(AutocompleteProvider::instance(), SIGNAL(completed(QString)),
+            this, SLOT(sltAutoCompleted(QString)));
+    connect(AppSettings::instance(), SIGNAL(autocompleteSettingsChanged()),
+            this, SLOT(refreshAutocompleteSettings()));
 
     _contextMeter = new QProgressBar(this);
     _contextMeter->setObjectName(QString::fromUtf8("composerContext"));
@@ -1166,8 +1452,92 @@ void ComposerInput::moveEvent(QMoveEvent *event)
 
 void ComposerInput::sltComposerContentsChanged()
 {
+    // The hint moved into the field by Tab is not typing: the ghost and the
+    // delay timer must stay as they are.
+    ComposerEditor *hintEditor = static_cast<ComposerEditor *>(_editor);
+    if (hintEditor && hintEditor->isHintInserting())
+        return;
     // Typing, pasting, dropping and voice input all end here.
     hideHistoryList();
+    scheduleAutocomplete();
+}
+
+void ComposerInput::sltComposerCursorMoved()
+{
+    // The hint follows the caret: a moved caret (arrows, Home, End, a click)
+    // leaves it behind. The insert of the hint moves the caret itself, so that
+    // one is skipped.
+    ComposerEditor *editor = static_cast<ComposerEditor *>(_editor);
+    if (!editor || editor->isHintInserting())
+        return;
+    if (!editor->ghost().isEmpty())
+        editor->setGhost(QString());
+}
+
+//----------------------------------------------
+// Autocomplete: a ghost continuation of the request after the cursor.
+
+void ComposerInput::setAutocompleteContext(const QString &context)
+{
+    _autoContext = context.trimmed();
+}
+
+void ComposerInput::refreshAutocompleteSettings()
+{
+    scheduleAutocomplete();
+}
+
+void ComposerInput::scheduleAutocomplete()
+{
+    ComposerEditor *editor = static_cast<ComposerEditor *>(_editor);
+    if (editor)
+        editor->setGhost(QString());
+    AutocompleteProvider *provider = AutocompleteProvider::instance();
+    provider->cancel();
+    if (!_autoTimer)
+        return;
+    _autoTimer->stop();
+    if (!editor || editor->isReadOnly())
+        return;
+    if (!provider->enabled())
+        return;
+    // The server of a local profile starts on the first key press rather than on
+    // the first request: the weights load while the user is still typing.
+    provider->warmUp();
+    const QString typed = _editor->toPlainText();
+    if (typed.trimmed().isEmpty())
+        return;
+    // The hint follows the caret: only the text before it is continued.
+    const QTextCursor cursor = _editor->textCursor();
+    if (!cursor.atEnd())
+        return;
+    _autoTimer->start(AppSettings::instance()->autocompleteDelayMs());
+}
+
+void ComposerInput::sltAutoTimeout()
+{
+    ComposerEditor *editor = static_cast<ComposerEditor *>(_editor);
+    if (!editor || editor->isReadOnly())
+        return;
+    const QString typed = _editor->toPlainText();
+    if (typed.trimmed().isEmpty())
+        return;
+    AutocompleteProvider *provider = AutocompleteProvider::instance();
+    if (!provider->enabled())
+        return;
+    // The text before the cursor completes: a long draft keeps only its tail.
+    QString before = typed;
+    if (before.size() > 1500)
+        before = before.right(1500);
+    provider->request(_autoContext, before, AppSettings::instance()->autocompleteMaxTokens());
+}
+
+void ComposerInput::sltAutoCompleted(QString suggestion)
+{
+    ComposerEditor *editor = static_cast<ComposerEditor *>(_editor);
+    if (!editor || editor->isReadOnly())
+        return;
+    editor->setGhost(suggestion);
 }
 
 //----------------------------------------------

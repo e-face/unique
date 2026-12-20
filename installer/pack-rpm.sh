@@ -32,7 +32,7 @@ Summary: Workspace for AI agents
 License: MIT
 BuildArch: x86_64
 AutoReqProv: no
-Requires: libGL.so.1()(64bit), libQt5Core.so.5()(64bit), libQt5Gui.so.5()(64bit), libQt5Network.so.5()(64bit), libQt5Widgets.so.5()(64bit), libc.so.6()(64bit), libgcc_s.so.1()(64bit), libm.so.6()(64bit), libstdc++.so.6()(64bit)
+Requires: libGL.so.1()(64bit), libQt5Core.so.5()(64bit), libQt5Gui.so.5()(64bit), libQt5Network.so.5()(64bit), libQt5WebSockets.so.5()(64bit), libQt5Widgets.so.5()(64bit), libc.so.6()(64bit), libgcc_s.so.1()(64bit), libm.so.6()(64bit), libstdc++.so.6()(64bit)
 %description
 Unique runs a team of AI workers on a project directory.
 Qt libraries come from the distribution. Settings are created on first launch
@@ -62,6 +62,16 @@ SPEC
 rm -f "$PKG/opt/unique/config/settings.ini"
 rm -f "$PKG/opt/unique/config/mcp.ini"
 rm -rf "$PKG/opt/unique/config/ai"
+# Без сервера llama.cpp локальные модели в пакете не работают.
+if [ ! -x "$PKG/opt/unique/llm/llama-server" ]; then
+    echo "Ошибка: в поставке нет сервера llama.cpp: $PKG/opt/unique/llm/llama-server. Пересоберите stage через installer/pack-deb.sh после tools/fetch-llama.sh." >&2
+    exit 1
+fi
+# Без сервера agent-desktop (MCP-автоматизация рабочего стола) пакет не собираем.
+if [ ! -f "$PKG/opt/unique/agent-desktop/agent-desktop" ]; then
+    echo "Ошибка: в поставке нет сервера agent-desktop: $PKG/opt/unique/agent-desktop/agent-desktop. Пересоберите stage через installer/pack-deb.sh после tools/fetch-agent-desktop.sh." >&2
+    exit 1
+fi
 find "$PKG" -name "*.prev" -delete
 chmod -R u+rwX "$PKG"
 cp "$ROOT/installer/update/redhat.ini" "$PKG/opt/unique/config/update.ini"

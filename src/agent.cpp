@@ -290,7 +290,8 @@ Agent::Agent(QObject *parent)
     , _busy(false)
     , _compactThenChat(false)
     , _overflowRetried(false)
-    , _inspectIo(false)
+    , _inspectRequests(false)
+    , _inspectResponses(false)
     , _useReasoning(true)
     , _stopAfterTools(false)
     , _heldForExternal(false)
@@ -448,6 +449,8 @@ QString Agent::invokeTool(QString name, QString argumentsJson, bool *ok)
     }
     QString arguments = argumentsJson;
     const QString forUser = takeForUser(&arguments);
+    // The call counters of the tools: every call the model asked for counts.
+    AppSettings::instance()->noteToolCall(tool->name());
     // finish_task is the report itself: its call is not a step the user has to
     // see, so it leaves no "Функция — finish_task" card behind the report.
     const bool silentCall = (name == QString::fromUtf8("finish_task")
@@ -1069,16 +1072,17 @@ bool Agent::historyIsOnlySystem() const
 
 //----------------------------------------------
 
-void Agent::setInspectIo(bool enabled)
+void Agent::setInspectIo(bool requests, bool responses)
 {
-    _inspectIo = enabled;
+    _inspectRequests = requests;
+    _inspectResponses = responses;
 }
 
 //----------------------------------------------
 
 bool Agent::inspectIo() const
 {
-    return _inspectIo;
+    return _inspectRequests || _inspectResponses;
 }
 
 //----------------------------------------------
@@ -1490,7 +1494,7 @@ void Agent::askContinueOrFinish(const QString &reason)
 
 //----------------------------------------------
 
-void Agent::abort(const QString &reason)
+void Agent::abort(const QString &reason, bool askUser)
 {
     const QString why = reason.trimmed().isEmpty()
             ? tr("stopped by the user")
@@ -1502,8 +1506,11 @@ void Agent::abort(const QString &reason)
     {
         postNotice(tr("The dialog with the model was forcibly interrupted: %1. "
                       "The task was not completed by the model.").arg(why));
-        emit interruptionQuestion(tr("The dialog with the model was interrupted: %1.\n"
-                                     "Continue working or finish the task?").arg(why));
+        // A stop that comes from a button (worker stopped, task finished) must not
+        // ask the user again: the question would return right after the answer.
+        if (askUser)
+            emit interruptionQuestion(tr("The dialog with the model was interrupted: %1.\n"
+                                         "Continue working or finish the task?").arg(why));
     }
     _heldForExternal = false;
     _waitingToolBudget = false;
@@ -1580,8 +1587,8 @@ void Agent::sltResponseReceived(const LlmResponse &response)
                       response.usage.totalTokens,
                       response.usage.cachedPromptTokens);
 
-    if (_inspectIo)
-        gateInspect(tr("Model response"), responseAsText(response));
+    if (_inspectResponses)
+        gateInspect(tr("Model response"), responseAsText(response), true);
     if (!self)
         return;
 
@@ -1945,8 +1952,8 @@ void Agent::requestNextSummaryChunk()
     _lastEstimated = _optimizer.estimatePrompt(request.messages, QList<LlmTool>());
     // Do not call requestAsText() while Inspect is off: the argument is built
     // before the gateInspect check, and multimodal base64 blows memory up to OOM.
-    if (_inspectIo)
-        gateInspect(tr("Summary request"), requestAsText(request));
+    if (_inspectRequests)
+        gateInspect(tr("Summary request"), requestAsText(request), false);
     if (!_client)
         return;
     beginModelWork();
@@ -2336,8 +2343,8 @@ void Agent::requestCompletion()
         emit contextUsageChanged(_lastEstimated, contextLimit());
     }
     // See requestNextSummaryChunk: requestAsText only when Inspect is on.
-    if (_inspectIo)
-        gateInspect(tr("Request"), requestAsText(request));
+    if (_inspectRequests)
+        gateInspect(tr("Request"), requestAsText(request), false);
     if (!_client)
         return;
     beginModelWork();
@@ -2551,6 +2558,7 @@ void Agent::handleToolCalls(LlmMessage message)
             const bool nested = (call.name == QString::fromUtf8("delegate_task")
                                  || call.name == QString::fromUtf8("run_tool"));
             const int span = nested ? 0 : AppSettings::instance()->beginWork();
+            AppSettings::instance()->noteToolCall(tool->name());
             QElapsedTimer t;
             t.start();
             result = tool->invoke(arguments, &ok);
@@ -2640,11 +2648,11 @@ void Agent::handleToolCalls(LlmMessage message)
 
 //----------------------------------------------
 
-void Agent::gateInspect(QString title, QString text)
+void Agent::gateInspect(QString title, QString text, bool isResponse)
 {
-    if (!_inspectIo)
+    if (isResponse ? !_inspectResponses : !_inspectRequests)
         return;
-    emit inspectRequested(title, text);
+    emit inspectRequested(title, text, isResponse);
 }
 
 //----------------------------------------------

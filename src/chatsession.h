@@ -15,6 +15,7 @@ class Agent;
 class LlmClient;
 class QWidget;
 class Worker;
+class WorkerManager;
 
 //----------------------------------------------
 
@@ -120,6 +121,13 @@ public:
      */
     void scheduleFinishWithLastText();
 
+    /**
+     * The user answered "continue working or finish the task?". Continue puts a
+     * waiting worker back to Running (its status changes and it repeats the request);
+     * finish stops the whole task tree, so no parent goes on and the question cannot
+     * come back.
+     */
+    void answerInterruption(bool continueWork, WorkerManager *workers);
 private slots:
     void sltMarkDirty();
     void sltToolBudgetStop();

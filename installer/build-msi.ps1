@@ -286,6 +286,24 @@ function Copy-StagePayload([string] $stage, [string] $archId)
             Write-Output 'warning: 3rdparty\vosk\win64 not found — the 64-bit package has no speech library'
         }
     }
+    # The llama.cpp server runs the local models. It is not in git: tools\fetch-llama.cmd
+    # puts it into 3rdparty\llama\win-x64. A package without it must not be built.
+    $llama = Join-Path $repo '3rdparty\llama\win-x64'
+    if (-not (Test-Path -LiteralPath (Join-Path $llama 'llama-server.exe')))
+    {
+        throw "Нет сервера llama.cpp: $llama\llama-server.exe. Запустите tools\fetch-llama.cmd перед упаковкой."
+    }
+    Copy-Item -LiteralPath $llama -Destination (Join-Path $stage 'llm') -Recurse -Force
+    # agent-desktop (MCP desktop automation) is not in git either:
+    # tools\fetch-agent-desktop.cmd puts it into 3rdparty\agent-desktop\win-x64.
+    # The whole folder travels (agent-desktop.exe + LICENSE), and a package
+    # without the server must not be built.
+    $agentDesktop = Join-Path $repo '3rdparty\agent-desktop\win-x64'
+    if (-not (Test-Path -LiteralPath (Join-Path $agentDesktop 'agent-desktop.exe')))
+    {
+        throw "Нет сервера agent-desktop: $agentDesktop\agent-desktop.exe. Запустите tools\fetch-agent-desktop.cmd перед упаковкой."
+    }
+    Copy-Item -LiteralPath $agentDesktop -Destination (Join-Path $stage 'agent-desktop') -Recurse -Force
     foreach ($name in $keep)
     {
         Copy-Item -LiteralPath (Join-Path $keepDir $name) -Destination (Join-Path $stage $name) -Recurse -Force

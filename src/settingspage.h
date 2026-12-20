@@ -6,6 +6,7 @@
 #include "workertypes.h"
 //----------------------------------------------
 #include <QColor>
+#include <QHash>
 #include <QKeySequence>
 #include <QScrollArea>
 
@@ -20,6 +21,8 @@ class QListWidgetItem;
 class QTextEdit;
 class QFormLayout;
 class QPushButton;
+class QProgressBar;
+class QSpinBox;
 class QSpinBox;
 class QTimer;
 class QTreeWidget;
@@ -70,6 +73,13 @@ signals:
 
 private slots:
     void sltProjectSettingsChanged();
+    void fillAutocompleteProfiles();
+    void sltAcProfileChanged(int index);
+    void sltAcMaxTokensChanged(int value);
+    void sltAcDelayChanged(int value);
+    void sltAcContextCharsChanged(int value);
+    void sltLocalLaunchModeChanged(int index);
+    void refreshLocalLaunchMode();
     void sltPickTextColor();
     void sltPickWindowColor();
     void sltPickPanelColor();
@@ -115,6 +125,12 @@ private slots:
     void sltHotkeyChange();
     void sltHotkeyReset();
     void sltHotkeyResetAll();
+    void sltLocalDownload();
+    void sltLocalRemove();
+    void sltLocalLicense();
+    void sltLocalProgress(QString id, int percent);
+    void sltLocalFinished(QString id, bool ok, QString error);
+    void refreshLocalModels();
 
 protected:
     /** Keys pressed while a combination is being captured. */
@@ -232,7 +248,7 @@ private:
     QCheckBox   *_systemSettingsControlCheck;
     QListWidget *_permissionsList;
     QSpinBox    *_fontSpin;
-    QComboBox   *_themeCombo;
+    QComboBox   *_themeCombo = 0;
     QPushButton *_textColorButton;
     QPushButton *_windowColorButton;
     QPushButton *_panelColorButton;
@@ -258,6 +274,33 @@ private:
     QStringList  _hotkeyChain;
     /** Combinations of the window actions, taken away while keys are captured. */
     QList<QPair<QAction *, QKeySequence> > _hotkeySavedShortcuts;
+
+    // Section "Local models": one row per catalog entry.
+    QWidget *buildLocalModelsBox();
+    /** Section "Request autocomplete": profile, length and delay of the hint. */
+    QWidget *buildAutocompleteBox();
+    QGroupBox   *_autocompleteBox = 0;
+    QFormLayout *_acForm = 0;             // labels of the autocomplete section
+    QComboBox   *_acProfileCombo = 0;
+    QSpinBox    *_acMaxTokensSpin = 0;
+    QSpinBox    *_acDelaySpin = 0;
+    QSpinBox    *_acContextSpin = 0;
+    QComboBox   *_localLaunchCombo = 0;
+    QLabel      *_localLaunchLabel = 0;
+    QLabel      *_localModelsMissing = 0;
+    QLabel      *_localGpuLabel = 0;
+    QGroupBox   *_localModelsBox = 0;
+    QScrollArea *_localModelsScroll = 0;
+    /** Ids of the local model rows in the order they are shown (by size). */
+    QStringList  _localModelOrder;
+    QHash<QString, QLabel *>       _localModelState;
+    QHash<QString, QLabel *>       _localModelProfile;
+    QHash<QString, QProgressBar *> _localModelBar;
+    QHash<QString, QPushButton *>  _localModelDownload;
+    QHash<QString, QPushButton *>  _localModelRemove;
+    QHash<QString, QPushButton *>  _localModelLicenseButton;
+    /** Creates the profile of a downloaded model once and keeps it in step. */
+    void ensureLocalProfile(const QString &id);
 };
 
 #endif // SETTINGSPAGE_H

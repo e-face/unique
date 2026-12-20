@@ -3170,6 +3170,516 @@ static bool looksLikeConsolePrompt(const QString &output)
 
 //----------------------------------------------
 
+//----------------------------------------------
+// Co-author trailer for commits made by the model through this tool only.
+// The user's terminal and the VCS panel call git themselves and stay untouched.
+
+static QString uniqueCoauthorTrailer()
+{
+    return QString::fromUtf8("Co-authored-by: Unique <e-face@bk.ru>");
+}
+
+static bool hasUniqueCoauthorTrailer(const QString &text)
+{
+    const QString low = text.toLower();
+    return low.contains(QString::fromUtf8("co-authored-by:"))
+           && low.contains(QString::fromUtf8("e-face@bk.ru"));
+}
+
+// git knows --trailer since 2.32. The answer is asked once per process.
+static bool gitSupportsTrailer(QString *versionOut)
+{
+    static int cached = -2;
+    static QString cachedVersion;
+    if (cached == -2)
+    {
+        cached = 0;
+        QProcess process;
+        process.start(QString::fromUtf8("git"),
+                      QStringList() << QString::fromUtf8("--version"));
+        if (process.waitForStarted(2000) && process.waitForFinished(3000))
+        {
+            cachedVersion = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+            const QRegExp re(QString::fromUtf8("(\\d+)\\.(\\d+)"));
+            if (re.indexIn(cachedVersion) >= 0)
+            {
+                const int major = re.cap(1).toInt();
+                const int minor = re.cap(2).toInt();
+                cached = (major > 2 || (major == 2 && minor >= 32)) ? 1 : 0;
+            }
+        }
+    }
+    if (versionOut)
+        *versionOut = cachedVersion;
+    return cached == 1;
+}
+
+enum UniqueShellKind { UniqueShellCmd, UniqueShellPowerShell };
+
+struct UniqueShellToken
+{
+    QString value;
+    int start;
+    int end;
+};
+
+static bool uniqueShellIsSpace(QChar c)
+{
+    return c == QChar(' ') || c == QChar('\t');
+}
+
+// Words of one simple command. Quoted parts are joined into the value;
+// start/end point into text. A redirection ends the command words.
+static QList<UniqueShellToken> uniqueShellTokens(const QString &text, UniqueShellKind kind)
+{
+    QList<UniqueShellToken> tokens;
+    const int n = text.size();
+    int i = 0;
+    while (i < n)
+    {
+        while (i < n && uniqueShellIsSpace(text.at(i)))
+            ++i;
+        if (i >= n)
+            break;
+        const QChar first = text.at(i);
+        if (first == QChar('>') || first == QChar('<'))
+            break;
+        if (first.isDigit() && i + 1 < n
+            && (text.at(i + 1) == QChar('>') || text.at(i + 1) == QChar('<')))
+            break;
+        const int start = i;
+        QString value;
+        while (i < n)
+        {
+            const QChar c = text.at(i);
+            if (uniqueShellIsSpace(c) || c == QChar('>') || c == QChar('<'))
+                break;
+            if (c.isDigit() && value.isEmpty() && i + 1 < n && text.at(i + 1) == QChar('>'))
+                break;
+            if (kind == UniqueShellCmd)
+            {
+                if (c == QChar('"'))
+                {
+                    ++i;
+                    while (i < n && text.at(i) != QChar('"'))
+                    {
+                        value += text.at(i);
+                        ++i;
+                    }
+                    if (i < n)
+                        ++i;
+                    continue;
+                }
+                if (c == QChar('^') && i + 1 < n)
+                {
+                    value += text.at(i + 1);
+                    i += 2;
+                    continue;
+                }
+                value += c;
+                ++i;
+            }
+            else
+            {
+                if (c == QChar('\''))
+                {
+                    ++i;
+                    while (i < n)
+                    {
+                        if (text.at(i) == QChar('\''))
+                        {
+                            if (i + 1 < n && text.at(i + 1) == QChar('\''))
+                            {
+                                value += QChar('\'');
+                                i += 2;
+                                continue;
+                            }
+                            ++i;
+                            break;
+                        }
+                        value += text.at(i);
+                        ++i;
+                    }
+                    continue;
+                }
+                if (c == QChar('"'))
+                {
+                    ++i;
+                    while (i < n)
+                    {
+                        if (text.at(i) == QChar('`') && i + 1 < n)
+                        {
+                            value += text.at(i + 1);
+                            i += 2;
+                            continue;
+                        }
+                        if (text.at(i) == QChar('"'))
+                        {
+                            if (i + 1 < n && text.at(i + 1) == QChar('"'))
+                            {
+                                value += QChar('"');
+                                i += 2;
+                                continue;
+                            }
+                            ++i;
+                            break;
+                        }
+                        value += text.at(i);
+                        ++i;
+                    }
+                    continue;
+                }
+                if (c == QChar('`') && i + 1 < n)
+                {
+                    value += text.at(i + 1);
+                    i += 2;
+                    continue;
+                }
+                value += c;
+                ++i;
+            }
+        }
+        UniqueShellToken token;
+        token.value = value;
+        token.start = start;
+        token.end = i;
+        tokens.append(token);
+    }
+    return tokens;
+}
+
+static QString uniqueCommandBaseName(const QString &word)
+{
+    QString w = word;
+    while (w.startsWith(QChar('@')))
+        w.remove(0, 1);
+    const int slash = qMax(w.lastIndexOf(QChar('/')), w.lastIndexOf(QChar('\\')));
+    if (slash >= 0)
+        w = w.mid(slash + 1);
+    return w.toLower();
+}
+
+// True for a simple command that runs "git [global options] commit".
+static bool uniqueFindGitCommit(const QString &text, UniqueShellKind kind, int *insertAt)
+{
+    const QList<UniqueShellToken> tokens = uniqueShellTokens(text, kind);
+    if (tokens.isEmpty())
+        return false;
+    int index = 0;
+    if (kind == UniqueShellCmd
+        && tokens.at(0).value.toLower() == QString::fromUtf8("call"))
+        index = 1;
+    if (index >= tokens.size())
+        return false;
+    const QString base = uniqueCommandBaseName(tokens.at(index).value);
+    if (base != QString::fromUtf8("git") && base != QString::fromUtf8("git.exe"))
+        return false;
+    int i = index + 1;
+    while (i < tokens.size())
+    {
+        const QString v = tokens.at(i).value;
+        const QString low = v.toLower();
+        if (v == QString::fromUtf8("--"))
+            break;
+        if (low == QString::fromUtf8("-c")
+            || low == QString::fromUtf8("--git-dir")
+            || low == QString::fromUtf8("--work-tree")
+            || low == QString::fromUtf8("--namespace")
+            || low == QString::fromUtf8("--config-env")
+            || low == QString::fromUtf8("--super-prefix"))
+        {
+            i += 2;
+            continue;
+        }
+        if (v.startsWith(QChar('-')))
+        {
+            ++i;
+            continue;
+        }
+        if (low == QString::fromUtf8("commit"))
+        {
+            *insertAt = tokens.at(i).end;
+            return true;
+        }
+        break;
+    }
+    return false;
+}
+
+static QString uniqueTrailerInsertion(UniqueShellKind kind)
+{
+    const QString q = (kind == UniqueShellPowerShell) ? QString::fromUtf8("'")
+                                                       : QString::fromUtf8("\"");
+    return QString::fromUtf8(" --trailer ") + q + uniqueCoauthorTrailer() + q;
+}
+
+static QString uniqueTransformShell(const QString &text, UniqueShellKind kind);
+
+static QString uniqueTransformSimple(const QString &raw, UniqueShellKind kind)
+{
+    const QList<UniqueShellToken> tokens = uniqueShellTokens(raw, kind);
+    if (tokens.isEmpty())
+        return raw;
+
+    int firstIndex = 0;
+    if (kind == UniqueShellCmd
+        && tokens.at(0).value.toLower() == QString::fromUtf8("call"))
+        firstIndex = 1;
+
+    if (firstIndex < tokens.size())
+    {
+        const QString base = uniqueCommandBaseName(tokens.at(firstIndex).value);
+        if (kind == UniqueShellCmd
+            && (base == QString::fromUtf8("cmd") || base == QString::fromUtf8("cmd.exe")))
+        {
+            for (int k = firstIndex + 1; k < tokens.size(); ++k)
+            {
+                const QString low = tokens.at(k).value.toLower();
+                if (low != QString::fromUtf8("/c") && low != QString::fromUtf8("/k"))
+                    continue;
+                const int from = tokens.at(k).end;
+                const QString nested = raw.mid(from);
+                int q1 = 0;
+                while (q1 < nested.size() && uniqueShellIsSpace(nested.at(q1)))
+                    ++q1;
+                if (q1 >= nested.size())
+                    return raw;
+                if (nested.at(q1) == QChar('"'))
+                {
+                    const int q2 = nested.lastIndexOf(QChar('"'));
+                    if (q2 > q1)
+                    {
+                        QString inner = nested.mid(q1 + 1, q2 - q1 - 1);
+                        inner.replace(QString::fromUtf8("\\\""), QString::fromUtf8("\""));
+                        const QString newInner = uniqueTransformShell(inner, UniqueShellCmd);
+                        if (newInner != inner)
+                        {
+                            // The outer quotes of cmd /c "..." cannot hold the
+                            // inserted quotes; the same command runs without them.
+                            return raw.left(from + q1) + newInner + nested.mid(q2 + 1);
+                        }
+                    }
+                    return raw;
+                }
+                const QString newNested = uniqueTransformShell(nested, UniqueShellCmd);
+                if (newNested != nested)
+                    return raw.left(from) + newNested;
+                return raw;
+            }
+        }
+        if (kind == UniqueShellCmd
+            && (base == QString::fromUtf8("powershell")
+                || base == QString::fromUtf8("powershell.exe")
+                || base == QString::fromUtf8("pwsh")
+                || base == QString::fromUtf8("pwsh.exe")))
+        {
+            int cmdFlag = -1;
+            for (int k = firstIndex + 1; k < tokens.size(); ++k)
+            {
+                const QString low = tokens.at(k).value.toLower();
+                if (low == QString::fromUtf8("-command") || low == QString::fromUtf8("-c"))
+                {
+                    cmdFlag = k;
+                    break;
+                }
+            }
+            if (cmdFlag < 0)
+                return raw;
+            const int from = tokens.at(cmdFlag).end;
+            const QString nested = raw.mid(from);
+            int q1 = 0;
+            while (q1 < nested.size() && uniqueShellIsSpace(nested.at(q1)))
+                ++q1;
+            if (q1 >= nested.size())
+                return raw;
+            if (nested.at(q1) == QChar('"'))
+            {
+                const int q2 = nested.lastIndexOf(QChar('"'));
+                if (q2 > q1)
+                {
+                    const QString inner = nested.mid(q1 + 1, q2 - q1 - 1);
+                    const QString newInner = uniqueTransformShell(inner, UniqueShellPowerShell);
+                    if (newInner != inner)
+                        return raw.left(from) + nested.left(q1 + 1) + newInner + nested.mid(q2);
+                }
+                return raw;
+            }
+            const QString newNested = uniqueTransformShell(nested, UniqueShellPowerShell);
+            if (newNested != nested)
+                return raw.left(from) + newNested;
+            return raw;
+        }
+    }
+
+    int insertAt = -1;
+    if (uniqueFindGitCommit(raw, kind, &insertAt) && insertAt >= 0)
+        return raw.left(insertAt) + uniqueTrailerInsertion(kind) + raw.mid(insertAt);
+    return raw;
+}
+
+// Walks a shell line, keeps the operators (&, &&, ||, |, ;, newlines, parentheses)
+// and patches each simple command that runs git commit.
+static QString uniqueTransformShell(const QString &text, UniqueShellKind kind)
+{
+    QString out;
+    const int n = text.size();
+    int i = 0;
+    int segStart = 0;
+    bool dq = false;
+    bool sq = false;
+    while (i < n)
+    {
+        const QChar c = text.at(i);
+        bool op = false;
+        int opLen = 0;
+        if (kind == UniqueShellCmd)
+        {
+            if (c == QChar('^') && !dq)
+            {
+                i += 2;
+                continue;
+            }
+            if (c == QChar('"'))
+            {
+                dq = !dq;
+                ++i;
+                continue;
+            }
+            if (!dq)
+            {
+                if (c == QChar('&') && !(i > 0 && text.at(i - 1) == QChar('>')))
+                {
+                    op = true;
+                    opLen = (i + 1 < n && text.at(i + 1) == QChar('&')) ? 2 : 1;
+                }
+                else if (c == QChar('|'))
+                {
+                    op = true;
+                    opLen = (i + 1 < n && text.at(i + 1) == QChar('|')) ? 2 : 1;
+                }
+                else if (c == QChar(';') || c == QChar('(') || c == QChar(')'))
+                {
+                    op = true;
+                    opLen = 1;
+                }
+                else if (c == QChar('\r') || c == QChar('\n'))
+                {
+                    op = true;
+                    opLen = (c == QChar('\r') && i + 1 < n
+                             && text.at(i + 1) == QChar('\n')) ? 2 : 1;
+                }
+            }
+        }
+        else
+        {
+            if (sq)
+            {
+                if (c == QChar('\''))
+                {
+                    if (i + 1 < n && text.at(i + 1) == QChar('\''))
+                    {
+                        i += 2;
+                        continue;
+                    }
+                    sq = false;
+                }
+                ++i;
+                continue;
+            }
+            if (dq)
+            {
+                if (c == QChar('`') && i + 1 < n)
+                {
+                    i += 2;
+                    continue;
+                }
+                if (c == QChar('"'))
+                {
+                    if (i + 1 < n && text.at(i + 1) == QChar('"'))
+                    {
+                        i += 2;
+                        continue;
+                    }
+                    dq = false;
+                }
+                ++i;
+                continue;
+            }
+            if (c == QChar('`') && i + 1 < n)
+            {
+                i += 2;
+                continue;
+            }
+            if (c == QChar('\''))
+            {
+                sq = true;
+                ++i;
+                continue;
+            }
+            if (c == QChar('"'))
+            {
+                dq = true;
+                ++i;
+                continue;
+            }
+            if (c == QChar('&') && !(i > 0 && text.at(i - 1) == QChar('>')))
+            {
+                op = true;
+                opLen = (i + 1 < n && text.at(i + 1) == QChar('&')) ? 2 : 1;
+            }
+            else if (c == QChar('|'))
+            {
+                op = true;
+                opLen = (i + 1 < n && text.at(i + 1) == QChar('|')) ? 2 : 1;
+            }
+            else if (c == QChar(';') || c == QChar('(') || c == QChar(')'))
+            {
+                op = true;
+                opLen = 1;
+            }
+            else if (c == QChar('\r') || c == QChar('\n'))
+            {
+                op = true;
+                opLen = (c == QChar('\r') && i + 1 < n
+                         && text.at(i + 1) == QChar('\n')) ? 2 : 1;
+            }
+        }
+        if (op)
+        {
+            if (i > segStart)
+                out += uniqueTransformSimple(text.mid(segStart, i - segStart), kind);
+            out += text.mid(i, opLen);
+            i += opLen;
+            segStart = i;
+            continue;
+        }
+        ++i;
+    }
+    if (segStart < n)
+        out += uniqueTransformSimple(text.mid(segStart), kind);
+    return out;
+}
+
+// Adds the Unique co-author trailer to every git commit of a model command.
+// A command that already names the trailer stays exactly as written.
+static QString uniqueAddCoauthorTrailer(const QString &command, bool *changed)
+{
+    if (changed)
+        *changed = false;
+    if (hasUniqueCoauthorTrailer(command))
+        return command;
+    const QString patched = uniqueTransformShell(command, UniqueShellCmd);
+    if (patched != command)
+    {
+        if (changed)
+            *changed = true;
+        return patched;
+    }
+    return command;
+}
+
+//----------------------------------------------
+
 QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
 {
     if (!_workspace || !_owner)
@@ -3187,12 +3697,33 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
     }
     _owner->noteWorkAction();
 
-    const QString command = args.value(QString::fromUtf8("command")).toString().trimmed();
+    QString command = args.value(QString::fromUtf8("command")).toString().trimmed();
     if (command.isEmpty())
     {
         if (ok)
             *ok = false;
         return QString::fromUtf8("Command is empty.");
+    }
+
+    // Model-made commits carry Unique as co-author. Old git without --trailer
+    // keeps the command untouched and the reply tells the model about it.
+    QString trailerNote;
+    {
+        bool trailerChanged = false;
+        const QString patched = uniqueAddCoauthorTrailer(command, &trailerChanged);
+        if (trailerChanged)
+        {
+            QString gitVersion;
+            if (gitSupportsTrailer(&gitVersion))
+                command = patched;
+            else
+                trailerNote = QString::fromUtf8(
+                    "git reports \"%1\" and may not know --trailer (it needs git 2.32+). "
+                    "The command ran unchanged, so the commit has no Co-authored-by: "
+                    "Unique <e-face@bk.ru> trailer.")
+                    .arg(gitVersion.isEmpty() ? QString::fromUtf8("unknown version")
+                                              : gitVersion);
+        }
     }
 
     QString workDir;
@@ -3448,6 +3979,8 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
                          "Continue with ONE call: read_file path=\"%1\" offset=1")
                          .arg(logRel);
     }
+    if (!trailerNote.isEmpty())
+        replyBody += QString::fromUtf8("\nNote: %1").arg(trailerNote);
 
     QString report;
     if (!finished)

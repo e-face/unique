@@ -4,6 +4,8 @@
 #include "secretbox.h"
 #include "modelcapabilities.h"
 #include "toolcatalog.h"
+#include "modelstore.h"
+#include "localserver.h"
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QJsonArray>
@@ -104,6 +106,8 @@ WorkspaceSettings::WorkspaceSettings()
 AppSettings::AppSettings(QObject *parent)
     : QObject(parent)
     , _projectOpen(false)
+    , _autocompleteMaxTokens(24)
+    , _autocompleteDelayMs(600)
     , _fontPointSize(11)
     , _textColor(QString::fromUtf8("#1a1a1a"))
     , _windowColor(QString::fromUtf8("#f7f7f8"))
@@ -121,6 +125,8 @@ AppSettings::AppSettings(QObject *parent)
     , _persistDefaultsPending(false)
     , _persistProjectPending(false)
     , _showForwardedContext(true)
+    , _inspectAutoRequests(false)
+    , _inspectAutoResponses(false)
     , _autoApprovePermissions(false)
     , _reasoningEnabled(false)
     , _dropLargeContextFiles(true)
@@ -319,6 +325,19 @@ QString AppSettings::aiProfilesDir()
 QString AppSettings::settingsFilePath()
 {
     return QDir::cleanPath(configDir() + QString::fromUtf8("/settings.ini"));
+}
+
+//----------------------------------------------
+
+QString AppSettings::toolStatisticsPath()
+{
+    // The counters of the tool calls live with the reports of the program, not
+    // in the settings: <app data>/report/toolstatistic.ini. configDir() is
+    // <app data>/config, so its parent is the data folder itself.
+    const QString data = QDir::cleanPath(configDir() + QString::fromUtf8("/.."));
+    const QString dir = QDir::cleanPath(data + QString::fromUtf8("/report"));
+    QDir().mkpath(dir);
+    return QDir::cleanPath(dir + QString::fromUtf8("/toolstatistic.ini"));
 }
 
 //----------------------------------------------
@@ -858,9 +877,14 @@ void AppSettings::load()
     if (!_themeName.isEmpty() && !applyTheme(_themeName))
         _themeName.clear();
     loadUsage(&settings, &_globalUsage);
+    loadToolCalls();
     _projectUsage.clear();
     _showForwardedContext = settings.value(QString::fromUtf8("ui/showForwardedContext"),
                                            true).toBool();
+    _inspectAutoRequests = settings.value(QString::fromUtf8("inspectAutoRequests"),
+                                          false).toBool();
+    _inspectAutoResponses = settings.value(QString::fromUtf8("inspectAutoResponses"),
+                                           false).toBool();
     _autoApprovePermissions = settings.value(QString::fromUtf8("ui/autoApprovePermissions"),
                                              false).toBool();
     _reasoningEnabled = settings.value(QString::fromUtf8("ui/reasoningEnabled"),
@@ -876,6 +900,31 @@ void AppSettings::load()
                                  QString::fromUtf8("en")).toString().trimmed().toLower();
     if (_uiLanguage.isEmpty())
         _uiLanguage = QString::fromUtf8("en");
+    // Autocomplete of the request: empty profile means the feature is off.
+    _autocompleteProfileId = settings.value(QString::fromUtf8("autocomplete/profileId"),
+                                            QString()).toString().trimmed();
+    _autocompleteMaxTokens = settings.value(QString::fromUtf8("autocomplete/maxTokens"), 24).toInt();
+    if (_autocompleteMaxTokens < 4)
+        _autocompleteMaxTokens = 4;
+    if (_autocompleteMaxTokens > 200)
+        _autocompleteMaxTokens = 200;
+    _autocompleteDelayMs = settings.value(QString::fromUtf8("autocomplete/delayMs"), 600).toInt();
+    if (_autocompleteDelayMs < 100)
+        _autocompleteDelayMs = 100;
+    if (_autocompleteDelayMs > 10000)
+        _autocompleteDelayMs = 10000;
+    // How much of the main conversation goes into the request as a fragment.
+    _autocompleteContextChars = settings.value(QString::fromUtf8("autocomplete/contextChars"),
+                                               1500).toInt();
+    if (_autocompleteContextChars < 0)
+        _autocompleteContextChars = 0;
+    if (_autocompleteContextChars > 20000)
+        _autocompleteContextChars = 20000;
+    _localLaunchMode = settings.value(QString::fromUtf8("localModels/launchMode"),
+                                      QString::fromUtf8("auto")).toString().trimmed().toLower();
+    if (_localLaunchMode != QString::fromUtf8("cpu")
+        && _localLaunchMode != QString::fromUtf8("gpu"))
+        _localLaunchMode = QString::fromUtf8("auto");
     _modelLanguage = settings.value(QString::fromUtf8("ui/modelLanguage"),
                                     QString::fromUtf8("en")).toString().trimmed().toLower();
     if (modelLanguageEnglishName(_modelLanguage).isEmpty())
@@ -910,6 +959,8 @@ void AppSettings::save() const
     settings.setValue(QString::fromUtf8("ui/chatOtherColor"), _chatOtherColor.name());
     settings.setValue(QString::fromUtf8("ui/theme"), _themeName);
     settings.setValue(QString::fromUtf8("ui/showForwardedContext"), _showForwardedContext);
+    settings.setValue(QString::fromUtf8("inspectAutoRequests"), _inspectAutoRequests);
+    settings.setValue(QString::fromUtf8("inspectAutoResponses"), _inspectAutoResponses);
     settings.setValue(QString::fromUtf8("ui/autoApprovePermissions"), _autoApprovePermissions);
     settings.setValue(QString::fromUtf8("ui/reasoningEnabled"), _reasoningEnabled);
     settings.setValue(QString::fromUtf8("ui/dropLargeContextFiles"), _dropLargeContextFiles);
@@ -1470,6 +1521,44 @@ void AppSettings::setShowForwardedContext(bool enabled)
 
 //----------------------------------------------
 
+bool AppSettings::inspectAutoRequests() const
+{
+    return _inspectAutoRequests;
+}
+
+//----------------------------------------------
+
+void AppSettings::setInspectAutoRequests(bool enabled)
+{
+    if (_inspectAutoRequests == enabled)
+        return;
+    _inspectAutoRequests = enabled;
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    settings.setValue(QString::fromUtf8("inspectAutoRequests"), _inspectAutoRequests);
+    settings.sync();
+}
+
+//----------------------------------------------
+
+bool AppSettings::inspectAutoResponses() const
+{
+    return _inspectAutoResponses;
+}
+
+//----------------------------------------------
+
+void AppSettings::setInspectAutoResponses(bool enabled)
+{
+    if (_inspectAutoResponses == enabled)
+        return;
+    _inspectAutoResponses = enabled;
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    settings.setValue(QString::fromUtf8("inspectAutoResponses"), _inspectAutoResponses);
+    settings.sync();
+}
+
+//----------------------------------------------
+
 bool AppSettings::autoApprovePermissions() const
 {
     return _autoApprovePermissions;
@@ -1582,6 +1671,96 @@ void AppSettings::persistUiLanguage(QString code)
 void AppSettings::setUiLanguage(QString code)
 {
     AppLocale::instance()->setLanguage(code);
+}
+
+//----------------------------------------------
+
+QString AppSettings::autocompleteProfileId() const
+{
+    return _autocompleteProfileId;
+}
+
+int AppSettings::autocompleteMaxTokens() const
+{
+    return _autocompleteMaxTokens;
+}
+
+int AppSettings::autocompleteDelayMs() const
+{
+    return _autocompleteDelayMs;
+}
+
+int AppSettings::autocompleteContextChars() const
+{
+    return _autocompleteContextChars;
+}
+
+void AppSettings::setAutocompleteContextChars(int chars)
+{
+    if (chars < 0)
+        chars = 0;
+    if (chars > 20000)
+        chars = 20000;
+    _autocompleteContextChars = chars;
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    settings.setValue(QString::fromUtf8("autocomplete/contextChars"),
+                      _autocompleteContextChars);
+    settings.sync();
+    emit autocompleteSettingsChanged();
+}
+
+QString AppSettings::localLaunchMode() const
+{
+    return _localLaunchMode.isEmpty() ? QString::fromUtf8("auto") : _localLaunchMode;
+}
+
+void AppSettings::setLocalLaunchMode(QString mode)
+{
+    mode = mode.trimmed().toLower();
+    if (mode != QString::fromUtf8("cpu") && mode != QString::fromUtf8("gpu"))
+        mode = QString::fromUtf8("auto");
+    if (_localLaunchMode == mode)
+        return;
+    _localLaunchMode = mode;
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    settings.setValue(QString::fromUtf8("localModels/launchMode"), _localLaunchMode);
+    settings.sync();
+    emit localModelSettingsChanged();
+}
+
+void AppSettings::setAutocompleteProfileId(QString profileId)
+{
+    _autocompleteProfileId = profileId.trimmed();
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    settings.setValue(QString::fromUtf8("autocomplete/profileId"), _autocompleteProfileId);
+    settings.sync();
+    emit autocompleteSettingsChanged();
+}
+
+void AppSettings::setAutocompleteMaxTokens(int tokens)
+{
+    if (tokens < 4)
+        tokens = 4;
+    if (tokens > 200)
+        tokens = 200;
+    _autocompleteMaxTokens = tokens;
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    settings.setValue(QString::fromUtf8("autocomplete/maxTokens"), _autocompleteMaxTokens);
+    settings.sync();
+    emit autocompleteSettingsChanged();
+}
+
+void AppSettings::setAutocompleteDelayMs(int delayMs)
+{
+    if (delayMs < 100)
+        delayMs = 100;
+    if (delayMs > 10000)
+        delayMs = 10000;
+    _autocompleteDelayMs = delayMs;
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    settings.setValue(QString::fromUtf8("autocomplete/delayMs"), _autocompleteDelayMs);
+    settings.sync();
+    emit autocompleteSettingsChanged();
 }
 
 //----------------------------------------------
@@ -2087,6 +2266,7 @@ void AppSettings::saveStats() const
     QSettings global(settingsFilePath(), QSettings::IniFormat);
     global.setValue(QString::fromUtf8("stats/initialized"), true);
     saveUsage(&global, _globalUsage);
+    saveToolCalls();
     if (!_projectOpen)
         return;
     const QString dir = projectStoreDir(_projectRoot);
@@ -2094,6 +2274,176 @@ void AppSettings::saveStats() const
         return;
     QSettings project(projectIniPath(), QSettings::IniFormat);
     saveUsage(&project, _projectUsage);
+}
+
+//----------------------------------------------
+// Calls of the model tools: one counter per tool id for the whole time the
+// program is used. The counters have their own file, report/toolstatistic.ini
+// in the application data folder; settings.ini never holds them any more.
+// Older builds kept them in settings.ini under toolStats/<id>: such keys are
+// moved once on load (summed into the file) and removed from settings.ini.
+
+QString AppSettings::encodeToolKey(QString id)
+{
+    // QSettings reads a slash as a group separator: keep the id in one key of
+    // the tools group.
+    id.replace(QString::fromUtf8("%"), QString::fromUtf8("%25"));
+    id.replace(QString::fromUtf8("/"), QString::fromUtf8("%2F"));
+    return id;
+}
+
+QString AppSettings::decodeToolKey(QString key)
+{
+    key.replace(QString::fromUtf8("%2F"), QString::fromUtf8("/"));
+    key.replace(QString::fromUtf8("%25"), QString::fromUtf8("%"));
+    return key;
+}
+
+void AppSettings::loadToolCalls()
+{
+    _toolCalls.clear();
+    QSettings file(toolStatisticsPath(), QSettings::IniFormat);
+    file.setIniCodec("UTF-8");
+    file.beginGroup(QString::fromUtf8("tools"));
+    const QStringList keys = file.childKeys();
+    for (int i = 0; i < keys.size(); ++i)
+    {
+        const QString id = decodeToolKey(keys.at(i));
+        bool ok = false;
+        const qint64 count = file.value(keys.at(i)).toLongLong(&ok);
+        if (!id.isEmpty() && ok && count > 0)
+            _toolCalls.insert(id, _toolCalls.value(id, 0) + count);
+    }
+    file.endGroup();
+    migrateLegacyToolCalls();
+}
+
+void AppSettings::saveToolCalls() const
+{
+    const QString path = toolStatisticsPath();
+    QSettings file(path, QSettings::IniFormat);
+    file.setIniCodec("UTF-8");
+    file.beginGroup(QString::fromUtf8("tools"));
+    file.remove(QString());
+    for (QMap<QString, qint64>::const_iterator it = _toolCalls.constBegin();
+         it != _toolCalls.constEnd(); ++it)
+    {
+        if (it.value() > 0)
+            file.setValue(encodeToolKey(it.key()), it.value());
+    }
+    file.endGroup();
+    file.sync();
+}
+
+//----------------------------------------------
+// One-time move of the counters of the older builds: settings.ini kept them
+// under toolStats/<id>. They are summed into the report file, then the whole
+// toolStats group leaves settings.ini; every other key there stays as it was.
+
+void AppSettings::migrateLegacyToolCalls()
+{
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    settings.setIniCodec("UTF-8");
+    settings.beginGroup(QString::fromUtf8("toolStats"));
+    const QStringList keys = settings.childKeys();
+    if (keys.isEmpty())
+    {
+        settings.endGroup();
+        return;
+    }
+    QMap<QString, qint64> legacy;
+    for (int i = 0; i < keys.size(); ++i)
+    {
+        const QString id = decodeToolKey(keys.at(i));
+        bool ok = false;
+        const qint64 count = settings.value(keys.at(i)).toLongLong(&ok);
+        if (!id.isEmpty() && ok && count > 0)
+            legacy.insert(id, legacy.value(id, 0) + count);
+    }
+    settings.endGroup();
+    settings.remove(QString::fromUtf8("toolStats"));
+    settings.sync();
+
+    if (legacy.isEmpty())
+        return;
+    for (QMap<QString, qint64>::const_iterator it = legacy.constBegin();
+         it != legacy.constEnd(); ++it)
+    {
+        _toolCalls.insert(it.key(), _toolCalls.value(it.key(), 0) + it.value());
+    }
+    saveToolCalls();
+    qWarning("Unique: %d tool counter(s) moved from settings.ini to %s",
+             legacy.size(), qPrintable(toolStatisticsPath()));
+}
+
+void AppSettings::noteToolCall(const QString &id)
+{
+    const QString name = id.trimmed();
+    if (name.isEmpty())
+        return;
+    _toolCalls.insert(name, _toolCalls.value(name, 0) + 1);
+    scheduleStatsSave();
+}
+
+QMap<QString, qint64> AppSettings::toolCallCounts() const
+{
+    return _toolCalls;
+}
+
+void AppSettings::flushToolStats()
+{
+    saveStats();
+}
+
+QString AppSettings::toolStatisticsText(const QStringList &knownIds) const
+{
+    // Every tool the model can call is listed, a tool never called with 0.
+    QStringList ids;
+    for (int i = 0; i < knownIds.size(); ++i)
+    {
+        const QString id = knownIds.at(i).trimmed();
+        if (!id.isEmpty() && !ids.contains(id))
+            ids.append(id);
+    }
+    for (QMap<QString, qint64>::const_iterator it = _toolCalls.constBegin();
+         it != _toolCalls.constEnd(); ++it)
+    {
+        if (!ids.contains(it.key()))
+            ids.append(it.key());
+    }
+    struct Row
+    {
+        QString id;
+        qint64 count;
+    };
+    QList<Row> rows;
+    qint64 total = 0;
+    for (int i = 0; i < ids.size(); ++i)
+    {
+        Row row;
+        row.id = ids.at(i);
+        row.count = _toolCalls.value(row.id, 0);
+        total += row.count;
+        rows.append(row);
+    }
+    for (int i = 1; i < rows.size(); ++i)
+    {
+        const Row key = rows.at(i);
+        int j = i - 1;
+        while (j >= 0 && (rows.at(j).count < key.count
+                          || (rows.at(j).count == key.count && rows.at(j).id > key.id)))
+        {
+            rows.replace(j + 1, rows.at(j));
+            --j;
+        }
+        rows.replace(j + 1, key);
+    }
+    QStringList lines;
+    lines << tr("Tool call statistics");
+    for (int i = 0; i < rows.size(); ++i)
+        lines << QString::fromUtf8("%1 — %2").arg(rows.at(i).id).arg(rows.at(i).count);
+    lines << tr("Total calls: %1").arg(total);
+    return lines.join(QString::fromUtf8("\n"));
 }
 
 //----------------------------------------------
@@ -2623,6 +2973,11 @@ void AppSettings::writeProfileFile(const LlmProfile &profile) const
     const QString path = profileFilePath(profile.id);
     if (path.isEmpty())
         return;
+    // An old build named the file after the raw id: drop that stray copy.
+    const QString raw = QDir::cleanPath(aiProfilesDir() + QChar('/') + profile.id.trimmed()
+                                        + QString::fromUtf8(".ini"));
+    if (raw != path)
+        QFile::remove(raw);
     QSettings file(path, QSettings::IniFormat);
     file.setIniCodec("UTF-8");
     file.setValue(QString::fromUtf8("id"), profile.id);
@@ -2646,6 +3001,7 @@ void AppSettings::writeProfileFile(const LlmProfile &profile) const
     file.setValue(QString::fromUtf8("taskPath"), profile.taskPath);
     file.setValue(QString::fromUtf8("catalogUrl"), profile.catalogUrl);
     file.setValue(QString::fromUtf8("extraBody"), profile.extraBody);
+    file.setValue(QString::fromUtf8("localModelId"), profile.localModelId);
     file.setValue(QString::fromUtf8("maxToolIterations"), profile.maxToolIterations);
     file.setValue(QString::fromUtf8("contextCap"), profile.contextCap);
     file.sync();
@@ -2661,6 +3017,12 @@ void AppSettings::removeProfileFile(QString id) const
     if (path.isEmpty())
         return;
     QFile::remove(path);
+    // An old build named the file after the raw id: remove that copy as well,
+    // otherwise the profile comes back on the next start.
+    const QString raw = QDir::cleanPath(aiProfilesDir() + QChar('/') + id.trimmed()
+                                        + QString::fromUtf8(".ini"));
+    if (raw != path)
+        QFile::remove(raw);
 }
 
 //----------------------------------------------
@@ -2797,6 +3159,7 @@ void AppSettings::loadProfiles()
             profile.taskPath = file.value(QString::fromUtf8("taskPath")).toString();
             profile.catalogUrl = file.value(QString::fromUtf8("catalogUrl")).toString();
             profile.extraBody = file.value(QString::fromUtf8("extraBody")).toString();
+            profile.localModelId = file.value(QString::fromUtf8("localModelId")).toString();
             profile.maxToolIterations =
                 qBound(kMinRoleToolIterations,
                        file.value(QString::fromUtf8("maxToolIterations"),
@@ -2815,6 +3178,37 @@ void AppSettings::loadProfiles()
             if (wasPlain && !profile.apiKey.isEmpty())
                 resealIds.append(profile.id);
             _defaults.profiles.append(profile);
+        }
+        // One profile must be listed once. An old build wrote the file under the
+        // raw id (the dots stayed dots) next to the canonical file (the dots
+        // become underscores), so the same profile was read from two files: the
+        // canonical file wins and the stray copy is deleted from the disk.
+        QHash<QString, int> keepIndex;
+        for (int i = 0; i < _defaults.profiles.size(); ++i)
+        {
+            const QString id = _defaults.profiles.at(i).id;
+            const bool canonical = (files.value(i)
+                                    == sanitizeProfileFileStem(id) + QString::fromUtf8(".ini"));
+            if (!keepIndex.contains(id))
+            {
+                keepIndex.insert(id, i);
+                continue;
+            }
+            const int previous = keepIndex.value(id);
+            const bool previousCanonical =
+                (files.at(previous) == sanitizeProfileFileStem(id) + QString::fromUtf8(".ini"));
+            if (canonical && !previousCanonical)
+                keepIndex.insert(id, i);
+        }
+        for (int i = _defaults.profiles.size() - 1; i >= 0; --i)
+        {
+            const QString id = _defaults.profiles.at(i).id;
+            if (keepIndex.value(id) == i)
+                continue;
+            const QString stray = dir.filePath(files.value(i));
+            qWarning("Unique: duplicate profile file removed: %s", qPrintable(stray));
+            QFile::remove(stray);
+            _defaults.profiles.removeAt(i);
         }
         for (int i = 0; i < resealIds.size(); ++i)
         {
@@ -2991,6 +3385,21 @@ void AppSettings::removeProfile(QString id)
         return;
     removeProfileFile(id);
     _defaults.profiles.removeAt(index);
+    // A local profile the user deleted by hand is remembered: it is not created
+    // again behind the user's back, only a new download of the model brings it
+    // back (SettingsPage::ensureLocalProfile calls forgetLocalRemovedProfile).
+    if (id.startsWith(QString::fromUtf8("local-")))
+    {
+        QStringList removed = localRemovedProfiles();
+        if (!removed.contains(id))
+        {
+            removed.append(id);
+            QSettings settings(settingsFilePath(), QSettings::IniFormat);
+            settings.setIniCodec("UTF-8");
+            settings.setValue(QString::fromUtf8("localModels/removedProfiles"), removed);
+            settings.sync();
+        }
+    }
     ensureWorkerProfileIds(&_defaults);
     if (_projectOpen)
         ensureWorkerProfileIds(&_project);
@@ -2998,6 +3407,129 @@ void AppSettings::removeProfile(QString id)
     if (_projectOpen)
         saveProjectWorkspace();
     emit profilesChanged();
+}
+
+//----------------------------------------------
+
+QStringList AppSettings::localRemovedProfiles() const
+{
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    settings.setIniCodec("UTF-8");
+    return settings.value(QString::fromUtf8("localModels/removedProfiles")).toStringList();
+}
+
+//----------------------------------------------
+
+void AppSettings::forgetLocalRemovedProfile(const QString &profileId)
+{
+    QStringList removed = localRemovedProfiles();
+    if (!removed.contains(profileId))
+        return;
+    removed.removeAll(profileId);
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    settings.setIniCodec("UTF-8");
+    settings.setValue(QString::fromUtf8("localModels/removedProfiles"), removed);
+    settings.sync();
+}
+
+//----------------------------------------------
+
+QStringList AppSettings::mcpRemovedServers() const
+{
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    settings.setIniCodec("UTF-8");
+    return settings.value(QString::fromUtf8("mcp/removedServers")).toStringList();
+}
+
+void AppSettings::noteMcpRemovedServer(const QString &serverId)
+{
+    const QString id = serverId.trimmed();
+    if (id.isEmpty())
+        return;
+    QStringList removed = mcpRemovedServers();
+    if (removed.contains(id))
+        return;
+    removed.append(id);
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    settings.setIniCodec("UTF-8");
+    settings.setValue(QString::fromUtf8("mcp/removedServers"), removed);
+    settings.sync();
+}
+
+void AppSettings::forgetMcpRemovedServer(const QString &serverId)
+{
+    const QString id = serverId.trimmed();
+    QStringList removed = mcpRemovedServers();
+    if (!removed.contains(id))
+        return;
+    removed.removeAll(id);
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    settings.setIniCodec("UTF-8");
+    settings.setValue(QString::fromUtf8("mcp/removedServers"), removed);
+    settings.sync();
+}
+
+//----------------------------------------------
+
+int AppSettings::ensureLocalModelProfiles()
+{
+    // The profile creation ends in addProfile/updateProfile, which save the
+    // settings; the guard keeps that from calling back into this function.
+    static bool busy = false;
+    if (busy)
+        return 0;
+    busy = true;
+    int created = 0;
+    const QStringList removed = localRemovedProfiles();
+    const QList<LocalModel> models = ModelStore::instance()->models();
+    for (int i = 0; i < models.size(); ++i)
+    {
+        const LocalModel &entry = models.at(i);
+        if (!ModelStore::instance()->installed(entry.id))
+            continue;
+        const QString profileId = QString::fromUtf8("local-") + entry.id;
+        if (removed.contains(profileId))
+            continue;
+        LlmProfile profile = profileById(profileId);
+        const QString baseUrl = LocalServer::instance()->baseUrl(entry.id);
+        if (profile.id.isEmpty())
+        {
+            LlmProfile fresh;
+            fresh.id = profileId;
+            fresh.name = entry.name;
+            fresh.baseUrl = baseUrl;
+            fresh.model = entry.alias;
+            fresh.apiKey = QString::fromUtf8("local");
+            fresh.modality = WorkerTaskKindLlm;
+            fresh.purpose = QCoreApplication::translate(
+                "SettingsPage", "Local model on this computer");
+            fresh.extraBody = entry.extraBody;
+            fresh.localModelId = entry.id;
+            fresh.contextCap = entry.ctx > 0 ? entry.ctx : 0;
+            if (fresh.maxToolIterations <= 0)
+                fresh.maxToolIterations = 25;
+            addProfile(fresh);
+            ++created;
+            qWarning("Unique: profile %s created for the downloaded local model %s",
+                     qPrintable(profileId), qPrintable(entry.id));
+            continue;
+        }
+        // The profile follows the catalog: the address, the alias, the extra
+        // request fields (a profile saved before the catalog was read correctly
+        // carries broken JSON there), the model id and the context window of the
+        // model. The name stays as it is.
+        LlmProfile next = profile;
+        next.baseUrl = baseUrl;
+        next.model = entry.alias;
+        next.localModelId = entry.id;
+        if (entry.ctx > 0)
+            next.contextCap = entry.ctx;
+        if (!QJsonDocument::fromJson(profile.extraBody.trimmed().toUtf8()).isObject())
+            next.extraBody = entry.extraBody;
+        updateProfile(next);
+    }
+    busy = false;
+    return created;
 }
 
 //----------------------------------------------

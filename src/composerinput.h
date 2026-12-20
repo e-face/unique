@@ -64,6 +64,10 @@ public:
     void applyTheme(QString panel, QString input, QString text, QString border,
                     QString muted, QString accent);
     void retranslateUi();
+    /** Recent chat text sent to the model along with the typed request. */
+    void setAutocompleteContext(const QString &context);
+    /** Restarts the completion timer after a settings change. */
+    void refreshAutocompleteSettings();
     /** Finish voice input and keep the recognized words in the editor. */
     void commitSpeech();
 
@@ -109,6 +113,12 @@ private slots:
     void sltSpeechListening(bool on);
     /** Typing, pasting and undo drop the list of the history. */
     void sltComposerContentsChanged();
+    /** A moved caret leaves the ghost behind. */
+    void sltComposerCursorMoved();
+    /** The delay after the last keystroke has passed: ask the model. */
+    void sltAutoTimeout();
+    /** The model answered: show the continuation as a ghost text. */
+    void sltAutoCompleted(QString suggestion);
 
 private:
     friend class ComposerEditor;
@@ -123,6 +133,7 @@ private:
     void applySpeechText(const QString &said);
     void updateMicAppearance();
     void refreshContextMeter();
+    void scheduleAutocomplete();
     //--- list of the repository actions of the "Actions" combo
     void styleVcsActions();
     //--- history of the sent requests (the panel above the field)
@@ -166,6 +177,9 @@ private:
     QStringList     _attachmentPaths;
     //--- history of the sent requests
     QListWidget             *_historyPanel;
+    //--- autocomplete of the request
+    class QTimer           *_autoTimer;
+    QString                 _autoContext;
     QList<RequestHistoryItem> _historyItems;
     int                      _historyIndex;
     int                      _historyRowHeight;

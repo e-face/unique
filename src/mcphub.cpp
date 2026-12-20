@@ -1123,8 +1123,53 @@ void McpHub::load()
     }
     settings.endArray();
     }
+    ensureBundledAgentDesktop();
     if (reseal)
         save();
+}
+
+//----------------------------------------------
+// agent-desktop (desktop automation over MCP) ships next to Unique:
+//   Windows: <program dir>/agent-desktop/agent-desktop.exe
+//   Linux:   <program dir>/agent-desktop/agent-desktop
+// Its settings entry is written to mcp.ini once, with the full path of the
+// program and the argument "mcp". Nothing is started here: Unique never starts
+// an MCP server on its own, the model opens it with the mcp_control tool. A
+// server entry the user has deleted (settings.ini, mcp/removedServers) is not
+// offered again.
+
+void McpHub::ensureBundledAgentDesktop()
+{
+    const QString id = QString::fromUtf8("agent-desktop");
+    for (int i = 0; i < _servers.size(); ++i)
+    {
+        if (_servers.at(i).id.compare(id, Qt::CaseInsensitive) == 0
+            || _servers.at(i).name.compare(id, Qt::CaseInsensitive) == 0)
+            return;
+    }
+#ifdef Q_OS_WIN
+    const QString exeName = QString::fromUtf8("agent-desktop.exe");
+#else
+    const QString exeName = QString::fromUtf8("agent-desktop");
+#endif
+    const QString dir = QDir::cleanPath(QCoreApplication::applicationDirPath()
+                                        + QString::fromUtf8("/agent-desktop"));
+    const QString exe = QDir(dir).filePath(exeName);
+    const QFileInfo info(exe);
+    if (!info.isFile() || !info.isExecutable())
+        return;
+    AppSettings *settings = AppSettings::instance();
+    if (settings && settings->mcpRemovedServers().contains(id))
+        return;
+    McpServerConfig config;
+    config.id = id;
+    config.name = id;
+    config.transport = QString::fromUtf8("stdio");
+    config.command = QDir::toNativeSeparators(info.absoluteFilePath());
+    config.arguments = QString::fromUtf8("mcp");
+    config.enabled = true;
+    _servers.append(config);
+    save();
 }
 
 //----------------------------------------------
@@ -1213,6 +1258,9 @@ QString McpHub::addServer(McpServerConfig config)
     config.name = config.name.trimmed();
     _servers.append(config);
     save();
+    // The user added the server back: it may be offered again after a removal.
+    if (config.id.compare(QString::fromUtf8("agent-desktop"), Qt::CaseInsensitive) == 0)
+        AppSettings::instance()->forgetMcpRemovedServer(QString::fromUtf8("agent-desktop"));
     connectServer(config.id);
     return config.id;
 }
@@ -1236,11 +1284,21 @@ void McpHub::updateServer(const McpServerConfig &config)
 
 void McpHub::removeServer(const QString &serverId)
 {
+    bool removedBundled = false;
     for (int i = _servers.size() - 1; i >= 0; --i)
     {
         if (_servers.at(i).id == serverId)
+        {
+            if (_servers.at(i).id.compare(QString::fromUtf8("agent-desktop"),
+                                          Qt::CaseInsensitive) == 0)
+                removedBundled = true;
             _servers.removeAt(i);
+        }
     }
+    // The bundled agent-desktop stays deleted: it is not written into mcp.ini
+    // again on the next start.
+    if (removedBundled)
+        AppSettings::instance()->noteMcpRemovedServer(QString::fromUtf8("agent-desktop"));
     save();
     connectServer(serverId);
 }

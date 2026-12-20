@@ -101,7 +101,9 @@ private slots:
     void sltNewChat();
     void sltChatUserMessage(const QString &text);
     void sltInspectToggled(bool enabled);
-    void sltInspectRequested(const QString &title, const QString &text);
+    void sltInspectRequested(const QString &title, const QString &text, bool isResponse);
+    void sltAutoInspectRequest(const QString &text);
+    void sltAutoInspectResponse(const QString &text);
     void sltForwardedContext(const QString &title, const QString &text);
     void sltWorkerCreated(Worker *worker);
     void sltWorkerFinished();
@@ -123,6 +125,7 @@ private slots:
     void sltSubtreeBudgetAnswered(bool granted);
     void sltToolBudgetExhausted(int chunk);
     void sltContinuationRequested(const QString &error);
+    void sltLocalServerNotice(const QString &text);
     void sltContinuationAnswered(bool retry);
     void sltInterruptionAnswered(bool continueWork);
     void sltInterruptionRaised(const QString &reason);
@@ -275,6 +278,16 @@ private:
     void announceProjectLoaded();
     /** Show the non-modal debug window (hidden request #7.DEBUG.window). */
     void showDebugWindow();
+public:
+    /** True for the exact text of the hidden requests the window answers itself. */
+    static bool isHiddenRequest(const QString &text);
+private:
+    /**
+     * @brief Hidden request #7.DEBUG.tool.statistic: a bubble with the call
+     *        counters of the tools in the chat feed of @p session. Never sent
+     *        to the worker.
+     */
+    void showToolStatistics(ChatSession *session);
     /**
      * @brief One table of the targets help links may point at.
      *
@@ -360,6 +373,8 @@ private:
     void updatePermissionHighlights();
     void updateWorkerMenu();
     void refreshContextMeter();
+    /** Feeds the autocomplete with the talk of the main worker. */
+    void updateAutocompleteContext();
 
     ProjectWorkspace    *_workspace;
     WorkerManager       *_workers;
@@ -423,7 +438,8 @@ private:
     QAction             *_vcsNewBranchAction;
     QAction             *_vcsSwitchBranchAction;
     QAction             *_vcsAddAction;
-    QCheckBox           *_inspectCheck;
+    QCheckBox           *_inspectRequestsCheck;
+    QCheckBox           *_inspectResponsesCheck;
     DebugWindow         *_debugWindow;
     HelpWindow          *_helpWindow;
     ComposerInput       *_composerBar;

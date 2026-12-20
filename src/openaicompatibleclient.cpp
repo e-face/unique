@@ -2,6 +2,8 @@
 //----------------------------------------------
 #include "appsettings.h"
 #include "llmnetworkworker.h"
+#include "localserver.h"
+#include "modelstore.h"
 //----------------------------------------------
 #include <QHash>
 #include <QJsonArray>
@@ -94,6 +96,8 @@ OpenAiCompatibleClient::OpenAiCompatibleClient(QString defaultBaseUrl, QString d
 
 OpenAiCompatibleClient::~OpenAiCompatibleClient()
 {
+    if (_busy && !_localModelId.isEmpty())
+        LocalServer::instance()->endRequest(_localModelId);
     if (_activeRequestId > 0)
         LlmNetworkWorker::instance()->abortRequest(_activeRequestId);
     if (_catalogRequestId > 0)
@@ -171,6 +175,28 @@ void OpenAiCompatibleClient::setBaseUrl(QString url)
 QString OpenAiCompatibleClient::baseUrl() const
 {
     return _baseUrl;
+}
+
+//----------------------------------------------
+
+void OpenAiCompatibleClient::setLocalModelId(QString modelId)
+{
+    _localModelId = modelId.trimmed();
+}
+
+QString OpenAiCompatibleClient::localModelId() const
+{
+    return _localModelId;
+}
+
+void OpenAiCompatibleClient::setExtraBody(QString json)
+{
+    _extraBody = json.trimmed();
+}
+
+QString OpenAiCompatibleClient::extraBody() const
+{
+    return _extraBody;
 }
 
 //----------------------------------------------
@@ -419,6 +445,22 @@ void OpenAiCompatibleClient::decorateRequestBody(QJsonObject *root, const LlmReq
         root->insert(QString::fromUtf8("reasoning_effort"),
                      request.reasoning ? QString::fromUtf8("medium")
                                        : QString::fromUtf8("none"));
+    // The profile may carry its own fields (for example chat_template_kwargs
+    // of a local model). They are merged last and win over the defaults above.
+    if (!_extraBody.isEmpty())
+    {
+        QJsonParseError extraError;
+        const QJsonDocument extraDoc = QJsonDocument::fromJson(_extraBody.toUtf8(), &extraError);
+        if (extraError.error == QJsonParseError::NoError && extraDoc.isObject())
+        {
+            const QJsonObject extra = extraDoc.object();
+            for (QJsonObject::const_iterator it = extra.constBegin();
+                 it != extra.constEnd(); ++it)
+            {
+                root->insert(it.key(), it.value());
+            }
+        }
+    }
 }
 
 //----------------------------------------------
@@ -429,6 +471,32 @@ void OpenAiCompatibleClient::send(const LlmRequest &request)
     {
         emit failed(tr("The client is busy with a previous request."));
         return;
+    }
+    if (_localModelId.isEmpty())
+    {
+        // A profile of a local model may have been created outside the settings
+        // page: find the catalog entry by the port of the base URL.
+        const QList<LocalModel> models = ModelStore::instance()->models();
+        for (int i = 0; i < models.size(); ++i)
+        {
+            if (_baseUrl.contains(QString::fromUtf8(":%1/").arg(models.at(i).port)))
+            {
+                _localModelId = models.at(i).id;
+                break;
+            }
+        }
+    }
+    if (!_localModelId.isEmpty())
+    {
+        QString serverError;
+        if (!LocalServer::instance()->ensureRunning(_localModelId, &serverError))
+        {
+            emit failed(serverError.isEmpty()
+                            ? tr("The local model server is not available.")
+                            : serverError);
+            return;
+        }
+        LocalServer::instance()->touch(_localModelId);
     }
     if (_apiKey.isEmpty())
     {
@@ -917,6 +985,184 @@ static void applyDeepSeekReasoning(QJsonArray *messages, bool thinking, bool has
 
 //----------------------------------------------
 
+bool OpenAiCompatibleClient::textToolMode() const
+{
+    if (_localModelId.isEmpty())
+        return false;
+    return ModelStore::instance()->model(_localModelId).toolMode
+           == QString::fromUtf8("text");
+}
+
+//----------------------------------------------
+
+/**
+ * Tool schema as text for a local model whose chat template knows no tools.
+ * The model answers with a JSON object {"name": ..., "arguments": {...}}.
+ */
+static QString toolSchemaText(const QList<LlmTool> &tools)
+{
+    QStringList lines;
+    lines << QString::fromUtf8(
+                 "You can call the tools listed below. To call one, write ONLY one JSON "
+                 "object as the very last thing of your reply, in exactly this form:\n"
+                 "{\"name\": \"<tool name>\", \"arguments\": {<arguments as a JSON object>}}\n"
+                 "Call one tool per reply. Its result comes back in the next user message.");
+    lines << QString::fromUtf8("Tools:");
+    for (int i = 0; i < tools.size(); ++i)
+    {
+        const LlmTool &tool = tools.at(i);
+        const QString schema = QString::fromUtf8(
+            QJsonDocument(tool.parameters).toJson(QJsonDocument::Compact));
+        lines << QString::fromUtf8("- %1: %2\n  arguments JSON schema: %3")
+                     .arg(tool.name, tool.description.simplified(), schema);
+    }
+    return lines.join(QString::fromUtf8("\n"));
+}
+
+//----------------------------------------------
+
+static QString jsonMessageText(const QJsonObject &message)
+{
+    const QJsonValue value = message.value(QString::fromUtf8("content"));
+    if (value.isString())
+        return value.toString();
+    return QString();
+}
+
+/**
+ * Strict chat templates (Gemma 3) take only user and assistant turns in strict
+ * alternation. Tool results become user turns and equal neighbours are merged.
+ */
+static QJsonArray textToolMessages(const QJsonArray &messages)
+{
+    QJsonArray out;
+    for (int i = 0; i < messages.size(); ++i)
+    {
+        QJsonObject message = messages.at(i).toObject();
+        const QString role = message.value(QString::fromUtf8("role")).toString();
+        if (role == QString::fromUtf8("tool"))
+        {
+            message.insert(QString::fromUtf8("role"), QString::fromUtf8("user"));
+            message.remove(QString::fromUtf8("tool_call_id"));
+            message.insert(QString::fromUtf8("content"),
+                           QString::fromUtf8("[Tool result]\n") + jsonMessageText(message));
+        }
+        else if (role == QString::fromUtf8("assistant"))
+        {
+            const QJsonArray calls = message.value(QString::fromUtf8("tool_calls")).toArray();
+            if (!calls.isEmpty())
+            {
+                QString text = jsonMessageText(message).trimmed();
+                if (text.isEmpty())
+                {
+                    for (int c = 0; c < calls.size(); ++c)
+                    {
+                        const QJsonObject function =
+                            calls.at(c).toObject().value(QString::fromUtf8("function")).toObject();
+                        text += QString::fromUtf8("{\"name\": \"%1\", \"arguments\": %2}")
+                                    .arg(function.value(QString::fromUtf8("name")).toString(),
+                                         function.value(QString::fromUtf8("arguments")).toString());
+                    }
+                }
+                message.insert(QString::fromUtf8("content"), text);
+                message.remove(QString::fromUtf8("tool_calls"));
+            }
+            message.remove(QString::fromUtf8("reasoning_content"));
+            if (jsonMessageText(message).trimmed().isEmpty())
+                continue;
+        }
+        const QString newRole = message.value(QString::fromUtf8("role")).toString();
+        if (!out.isEmpty()
+            && out.last().toObject().value(QString::fromUtf8("role")).toString() == newRole)
+        {
+            QJsonObject last = out.last().toObject();
+            last.insert(QString::fromUtf8("content"),
+                        jsonMessageText(last).trimmed() + QString::fromUtf8("\n\n")
+                            + jsonMessageText(message).trimmed());
+            out[out.size() - 1] = last;
+            continue;
+        }
+        out.append(message);
+    }
+    return out;
+}
+
+//----------------------------------------------
+
+/** Index of the closing brace of the JSON object that starts at @a start, or -1. */
+static int jsonObjectEnd(const QString &text, int start)
+{
+    int depth = 0;
+    bool inString = false;
+    for (int i = start; i < text.size(); ++i)
+    {
+        const QChar c = text.at(i);
+        if (inString)
+        {
+            if (c == QChar('\\'))
+                ++i;
+            else if (c == QChar('"'))
+                inString = false;
+            continue;
+        }
+        if (c == QChar('"'))
+            inString = true;
+        else if (c == QChar('{'))
+            ++depth;
+        else if (c == QChar('}'))
+        {
+            --depth;
+            if (depth == 0)
+                return i;
+        }
+    }
+    return -1;
+}
+
+/**
+ * Reads the tool call out of the plain text of a model that writes it as JSON:
+ * the last object in the reply with a "name" and an "arguments" value.
+ */
+static bool extractTextToolCall(const QString &content, LlmToolCall *call)
+{
+    if (!call || content.isEmpty())
+        return false;
+    for (int start = content.lastIndexOf(QChar('{')); start >= 0;
+         start = (start > 0) ? content.lastIndexOf(QChar('{'), start - 1) : -1)
+    {
+        const int end = jsonObjectEnd(content, start);
+        if (end < 0)
+            continue;
+        QJsonParseError parseError;
+        const QJsonDocument document =
+            QJsonDocument::fromJson(content.mid(start, end - start + 1).toUtf8(), &parseError);
+        if (parseError.error != QJsonParseError::NoError || !document.isObject())
+            continue;
+        const QJsonObject object = document.object();
+        const QString name = object.value(QString::fromUtf8("name")).toString().trimmed();
+        if (name.isEmpty())
+            continue;
+        const QJsonValue args = object.value(QString::fromUtf8("arguments"));
+        if (args.isObject())
+            call->arguments = QString::fromUtf8(
+                QJsonDocument(args.toObject()).toJson(QJsonDocument::Compact));
+        else if (args.isString())
+            call->arguments = args.toString();
+        else
+            call->arguments = QString::fromUtf8("{}");
+        call->name = name;
+        if (call->id.isEmpty())
+        {
+            static int serial = 0;
+            call->id = QString::fromUtf8("call_text_%1").arg(++serial);
+        }
+        return true;
+    }
+    return false;
+}
+
+//----------------------------------------------
+
 QByteArray OpenAiCompatibleClient::buildBody(const LlmRequest &request) const
 {
     QJsonObject root;
@@ -937,9 +1183,32 @@ QByteArray OpenAiCompatibleClient::buildBody(const LlmRequest &request) const
         messages.append(messageToJson(message));
     if (isDeepSeekEndpoint(_baseUrl, request.model.isEmpty() ? _model : request.model))
         applyDeepSeekReasoning(&messages, request.reasoning, !request.tools.isEmpty());
+    const bool textTools = textToolMode() && !request.tools.isEmpty();
+    if (textTools)
+    {
+        messages = textToolMessages(messages);
+        // The schema goes into the system turn: the template of this model has no tools.
+        const QString schema = toolSchemaText(request.tools);
+        if (!messages.isEmpty()
+            && messages.at(0).toObject().value(QString::fromUtf8("role")).toString()
+                   == QString::fromUtf8("system"))
+        {
+            QJsonObject system = messages.at(0).toObject();
+            system.insert(QString::fromUtf8("content"),
+                          jsonMessageText(system) + QString::fromUtf8("\n\n") + schema);
+            messages[0] = system;
+        }
+        else
+        {
+            QJsonObject system;
+            system.insert(QString::fromUtf8("role"), QString::fromUtf8("system"));
+            system.insert(QString::fromUtf8("content"), schema);
+            messages.prepend(system);
+        }
+    }
     root.insert(QString::fromUtf8("messages"), messages);
 
-    if (!request.tools.isEmpty())
+    if (!request.tools.isEmpty() && !textTools)
     {
         QJsonArray tools;
         foreach (const LlmTool &tool, request.tools)
@@ -1166,6 +1435,17 @@ bool OpenAiCompatibleClient::parseResponse(const QByteArray &data, LlmResponse *
         call.arguments = function.value(QString::fromUtf8("arguments")).toString();
         response->message.toolCalls.append(call);
     }
+    if (textToolMode() && response->message.toolCalls.isEmpty())
+    {
+        LlmToolCall call;
+        if (extractTextToolCall(response->message.content, &call))
+        {
+            response->message.toolCalls.append(call);
+            if (response->finishReason.isEmpty()
+                || response->finishReason == QString::fromUtf8("stop"))
+                response->finishReason = QString::fromUtf8("tool_calls");
+        }
+    }
 
     const QJsonObject usage = root.value(QString::fromUtf8("usage")).toObject();
     response->usage.promptTokens = usage.value(QString::fromUtf8("prompt_tokens")).toInt();
@@ -1348,5 +1628,14 @@ void OpenAiCompatibleClient::setBusy(bool busy)
     if (_busy == busy)
         return;
     _busy = busy;
+    // A request in flight keeps the server busy: generation is work, not idleness.
+    // Its end is the moment the idle time of the local server counts from.
+    if (!_localModelId.isEmpty())
+    {
+        if (_busy)
+            LocalServer::instance()->beginRequest(_localModelId);
+        else
+            LocalServer::instance()->endRequest(_localModelId);
+    }
     emit busyChanged(_busy);
 }

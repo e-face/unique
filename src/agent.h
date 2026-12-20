@@ -90,10 +90,10 @@ public:
     QString taskAnchor() const;
 
     /**
-     * @brief When enabled, each request and each reply is shown via
+     * @brief When enabled, each request / each reply is shown via
      *        inspectRequested() before the exchange with the model continues.
      */
-    void setInspectIo(bool enabled);
+    void setInspectIo(bool requests, bool responses);
     bool inspectIo() const;
     /**
      * @brief When false, this agent does not ask the model to reason.
@@ -192,7 +192,7 @@ public slots:
      * @brief Stop the model dialogue from outside. The reason is written into the
      *        worker chat, because the task is not finished by the model itself.
      */
-    void abort(const QString &reason = QString());
+    void abort(const QString &reason = QString(), bool askUser = true);
     /** Show the reason in the chat and ask the user: continue the run or finish. */
     void askContinueOrFinish(const QString &reason);
     void clearHistory();
@@ -219,7 +219,7 @@ signals:
     void contextUsageChanged(int usedTokens, int limitTokens);
     void usageUpdated(int promptTokens, int completionTokens, int totalTokens,
                       int cachedPromptTokens);
-    void inspectRequested(const QString &title, const QString &text);
+    void inspectRequested(const QString &title, const QString &text, bool isResponse);
     void toolBatchFinished();
     /**
      * @brief Function-call limit reached: ask to continue (+chunk) or stop.
@@ -285,7 +285,7 @@ private:
     QString effectiveSystemPrompt() const;
     bool historyIsOnlySystem() const;
     QList<LlmTool> toolsForRequest() const;
-    void gateInspect(QString title, QString text);
+    void gateInspect(QString title, QString text, bool isResponse);
     void beginModelWork();
     void endModelWork();
     QString requestAsText(const LlmRequest &request) const;
@@ -320,7 +320,8 @@ private:
     bool               _busy;
     bool               _compactThenChat;
     bool               _overflowRetried;
-    bool               _inspectIo;
+    bool               _inspectRequests;
+    bool               _inspectResponses;
     bool               _useReasoning;
     bool               _stopAfterTools;
     bool               _heldForExternal;

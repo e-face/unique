@@ -68,6 +68,11 @@ HEADERS += \
     src/logoactivity.h \
     src/llmclient.h \
     src/llmnetworkworker.h \
+    src/autocomplete.h \
+    src/autocompleteprefix.h \
+    src/autocompleteclean.h \
+    src/localserver.h \
+    src/modelstore.h \
     src/llmtypes.h \
     src/lookuptools.h \
     src/inflate.h \
@@ -154,6 +159,9 @@ SOURCES += \
     src/pdftext.cpp \
     src/pdfpage.cpp \
     src/llmnetworkworker.cpp \
+    src/autocomplete.cpp \
+    src/localserver.cpp \
+    src/modelstore.cpp \
     src/main.cpp \
     src/mcphub.cpp \
     src/mcpcontroltool.cpp \

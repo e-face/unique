@@ -2,9 +2,11 @@
 #include "logoactivity.h"
 //----------------------------------------------
 #include "agent.h"
+#include "toolcatalog.h"
 #include "applocale.h"
 #include "appicons.h"
 #include "appsettings.h"
+#include "autocomplete.h"
 #include "appversion.h"
 #include "aboutdialog.h"
 #include "licensedialog.h"
@@ -20,12 +22,15 @@
 #include "graphthumb.h"
 #include "filechangestore.h"
 #include "journalwidget.h"
+#include "localserver.h"
+#include "modelstore.h"
 #include "knowledgestore.h"
 #include "llmclient.h"
 #include "modelcapabilities.h"
 #include "openaicompatibleclient.h"
 #include "projecttreedock.h"
 #include "projectworkspace.h"
+#include "recentprojects.h"
 #include "requesthistory.h"
 #include "settingspage.h"
 #include "terminalwindow.h"
@@ -707,7 +712,8 @@ MainWindow::MainWindow(QWidget *parent)
     , _vcsNewBranchAction(0)
     , _vcsSwitchBranchAction(0)
     , _vcsAddAction(0)
-    , _inspectCheck(0)
+    , _inspectRequestsCheck(0)
+    , _inspectResponsesCheck(0)
     , _debugWindow(0)
     , _helpWindow(0)
     , _composerBar(0)
@@ -789,6 +795,10 @@ MainWindow::MainWindow(QWidget *parent)
             this, SLOT(sltRefreshProjectMeters()));
     loadSettings();
     applyProjectDirectory();
+    // Every downloaded local model has its profile: a missing one (for example
+    // after a lost settings file) is created here, once per start. Profiles the
+    // user deleted by hand are remembered and left alone.
+    AppSettings::instance()->ensureLocalModelProfiles();
 
     sltBusyChanged(false);
     statusBar()->showMessage(tr("Open or create a project"));
@@ -1185,6 +1195,53 @@ void MainWindow::showDebugWindow()
     _debugWindow->show();
     _debugWindow->raise();
     _debugWindow->activateWindow();
+}
+
+//----------------------------------------------
+// The exact texts the chat answers itself (case-insensitive, spaces around are
+// trimmed before the call): they never reach the worker and cost no tokens.
+
+bool MainWindow::isHiddenRequest(const QString &text)
+{
+    const QString trimmed = text.trimmed();
+    return trimmed.compare(QString::fromUtf8("#7.DEBUG.window"), Qt::CaseInsensitive) == 0
+           || trimmed.compare(QString::fromUtf8("#7.DEBUG.tool.statistic"),
+                              Qt::CaseInsensitive) == 0;
+}
+
+//----------------------------------------------
+// #7.DEBUG.tool.statistic: the bubble with the call counters goes to the chat
+// feed. The list of the tools is what the model can call here: the catalog
+// (built-in tools and tool libraries of plugins/) plus the tools installed on
+// the agent of the open chat (that includes the MCP tools of the session).
+
+void MainWindow::showToolStatistics(ChatSession *session)
+{
+    QStringList known;
+    ToolCatalog *catalog = ToolCatalog::instance();
+    if (catalog)
+    {
+        catalog->ensureLoaded();
+        const QList<ToolOffer> offers = catalog->offers();
+        for (int i = 0; i < offers.size(); ++i)
+            known << offers.at(i).id;
+    }
+    Agent *agent = session ? session->agent() : 0;
+    if (agent)
+        known << agent->toolNames();
+    const QString text = AppSettings::instance()->toolStatisticsText(known);
+    // The statistics note belongs to the journal only. It is written straight
+    // into the journal page and does not travel as Agent::notice: no chat page
+    // (the main chat or the chat of any worker) shows it, no worker tab is
+    // touched and no agent history or model request gets the text.
+    createJournalWindow();
+    if (!_journal)
+        return;
+    if (agent)
+        _journal->addAgentNote(agent, text);
+    else
+        _journal->addTransient(JournalWidget::tr("Chat"), JournalWidget::tr("Note"), text,
+                               QString::fromUtf8("noticeMsg"));
 }
 
 //----------------------------------------------
@@ -1793,10 +1850,15 @@ void MainWindow::sendRootComposerMessage(QString text, QJsonArray contentParts)
 
     // Service commands are handled before anything else: while the agent is busy the
     // text would otherwise become a clarification and reach the model.
-    if (text.trimmed().compare(QString::fromUtf8("#7.DEBUG.window"),
-                               Qt::CaseInsensitive) == 0)
+    // Hidden requests are answered here: the text never becomes a worker task.
+    if (isHiddenRequest(text.trimmed()))
     {
-        showDebugWindow();
+        const QString trimmed = text.trimmed();
+        if (trimmed.compare(QString::fromUtf8("#7.DEBUG.window"),
+                            Qt::CaseInsensitive) == 0)
+            showDebugWindow();
+        else
+            showToolStatistics(session);
         return;
     }
     // The agent is busy: the text is a clarification, not a new task. It only
@@ -1895,6 +1957,7 @@ void MainWindow::sendRootComposerMessage(QString text, QJsonArray contentParts)
         session->agent()->setTurnAuthor(tr("User"));
         session->agent()->sendUserMessage(text);
     }
+    updateAutocompleteContext();
     updateComposerState();
 }
 
@@ -1932,8 +1995,82 @@ void MainWindow::updateWorkerMenu()
 
 //----------------------------------------------
 
+/**
+ * The autocomplete context of every profile: the previous user request sent to
+ * the main (root) worker in this chat and the whole text of its last report
+ * (see acMainReportFromHistory). Both go into the system message as they are.
+ */
+void MainWindow::updateAutocompleteContext()
+{
+    if (!_composerBar)
+        return;
+    ChatSession *rootTab = rootSession();
+    Agent *rootAgent = rootTab ? rootTab->agent() : 0;
+    AutocompleteProvider *provider = AutocompleteProvider::instance();
+    provider->setMainReport(rootAgent ? acMainReportFromHistory(rootAgent->history())
+                                      : QString());
+    // The last user message that went to the model of the main worker. A hidden
+    // user note is service context, and the note about the answered child
+    // workers ("All child workers have answered...") is not a request of the user.
+    QString previousRequest;
+    if (rootAgent)
+    {
+        const QList<LlmMessage> history = rootAgent->history();
+        for (int i = history.size() - 1; i >= 0; --i)
+        {
+            const LlmMessage &message = history.at(i);
+            if (message.role != LlmRoleUser || message.hideInUi)
+                continue;
+            const QString text = message.content.trimmed();
+            if (text.isEmpty())
+                continue;
+            if (text.startsWith(QString::fromUtf8("All child workers have answered")))
+                continue;
+            previousRequest = text;
+            break;
+        }
+    }
+    provider->setPreviousRequest(previousRequest);
+    ChatSession *session = _tabs ? sessionByTabWidget(_tabs->currentWidget()) : 0;
+    if (!session)
+        session = rootSession();
+    Agent *agent = session ? session->agent() : 0;
+    if (!agent)
+    {
+        _composerBar->setAutocompleteContext(QString());
+        return;
+    }
+    // The talk of the main worker in chronological order: the lines of the user
+    // and the answers. The autocomplete no longer puts this tail into the system
+    // message (it takes the previous request and the report instead); the text
+    // stays as the composer context of the current chat.
+    const QList<LlmMessage> history = agent->history();
+    QStringList lines;
+    int total = 0;
+    for (int i = history.size() - 1; i >= 0; --i)
+    {
+        const LlmMessage &message = history.at(i);
+        if (message.hideInUi)
+            continue;
+        if (message.role != LlmRoleUser && message.role != LlmRoleAssistant)
+            continue;
+        const QString text = message.content.trimmed();
+        if (text.isEmpty())
+            continue;
+        QString line = (message.role == LlmRoleUser ? QString::fromUtf8("User: ")
+                                                    : QString::fromUtf8("Assistant: "));
+        line += text;
+        lines.prepend(line);
+        total += line.size() + 1;
+        if (total > 20000)      // the largest value of the setting
+            break;
+    }
+    _composerBar->setAutocompleteContext(lines.join(QString::fromUtf8("\n")));
+}
+
 void MainWindow::refreshContextMeter()
 {
+    updateAutocompleteContext();
     if (!_composerBar)
         return;
     ChatSession *session = _tabs ? sessionByTabWidget(_tabs->currentWidget()) : 0;
@@ -2088,8 +2225,10 @@ void MainWindow::sltSaveSettings()
         settings.setValue(QString::fromUtf8("projectDir"),
                           QDir::toNativeSeparators(_recentProjects.first()));
     settings.setValue(QString::fromUtf8("recentProjects"), _recentProjects);
-    if (_inspectCheck)
-        settings.setValue(QString::fromUtf8("inspectIo"), _inspectCheck->isChecked());
+    settings.setValue(QString::fromUtf8("inspectRequests"),
+                      _inspectRequestsCheck && _inspectRequestsCheck->isChecked());
+    settings.setValue(QString::fromUtf8("inspectResponses"),
+                      _inspectResponsesCheck && _inspectResponsesCheck->isChecked());
 }
 
 //----------------------------------------------
@@ -2211,13 +2350,39 @@ void MainWindow::sltInspectToggled(bool)
 
 //----------------------------------------------
 
-void MainWindow::sltInspectRequested(const QString &title, const QString &text)
+void MainWindow::sltInspectRequested(const QString &title, const QString &text, bool isResponse)
 {
     // Requests and responses go to the debug window: no modal dialog, and the agent
     // only waits when the user asked for confirmation in that window.
     if (!_debugWindow)
         _debugWindow = new DebugWindow(_workers, this);
-    _debugWindow->showInspect(title, text);
+    _debugWindow->showInspect(title, text,
+                              isResponse ? DebugWindow::WorkerResponse
+                                         : DebugWindow::WorkerRequest);
+}
+
+//----------------------------------------------
+
+void MainWindow::sltAutoInspectRequest(const QString &text)
+{
+    // The autocomplete has its own switches: without them nothing is shown and
+    // the window is not even created for this.
+    if (!AppSettings::instance()->inspectAutoRequests())
+        return;
+    if (!_debugWindow)
+        _debugWindow = new DebugWindow(_workers, this);
+    _debugWindow->showInspect(tr("Autocomplete request"), text, DebugWindow::AutoRequest);
+}
+
+//----------------------------------------------
+
+void MainWindow::sltAutoInspectResponse(const QString &text)
+{
+    if (!AppSettings::instance()->inspectAutoResponses())
+        return;
+    if (!_debugWindow)
+        _debugWindow = new DebugWindow(_workers, this);
+    _debugWindow->showInspect(tr("Autocomplete response"), text, DebugWindow::AutoResponse);
 }
 
 //----------------------------------------------
@@ -2228,7 +2393,7 @@ void MainWindow::sltForwardedContext(const QString &title, const QString &text)
     // the window open for a forwarded text is not wanted.
     if (!_debugWindow)
         return;
-    _debugWindow->showInspect(title, text);
+    _debugWindow->showInspect(title, text, DebugWindow::ForwardedContext);
 }
 
 //----------------------------------------------
@@ -2430,8 +2595,10 @@ void MainWindow::sltWorkerCreated(Worker *worker)
     applyClientToSession(worker->session());
     if (worker->session() && worker->session()->agent())
         worker->session()->agent()->setProjectDirectory(_workspace->root());
-    if (_inspectCheck && worker->session() && worker->session()->agent())
-        worker->session()->agent()->setInspectIo(_inspectCheck->isChecked());
+    if (worker->session() && worker->session()->agent())
+        worker->session()->agent()->setInspectIo(
+            _inspectRequestsCheck && _inspectRequestsCheck->isChecked(),
+            _inspectResponsesCheck && _inspectResponsesCheck->isChecked());
     applyWorkerUi(worker);
 
     connect(worker, SIGNAL(stateChanged()),
@@ -2914,7 +3081,16 @@ void MainWindow::sltContinuationAnswered(bool retry)
                                 "the chat was not found."));
         return;
     }
-    session->worker()->resolveContinuation(retry);
+    if (!retry && _workers)
+    {
+        // Finish stops the whole task, not just this worker: a child that reports
+        // FAILED to its parent lets the parent go on and the task never ends.
+        if (widget)
+            widget->hidePermissionRequest();
+        session->answerInterruption(false, _workers);
+    }
+    else
+        session->worker()->resolveContinuation(retry);
     updatePermissionHighlights();
     QTimer::singleShot(0, this, SLOT(sltAdvanceConfirmation()));
 }
@@ -2951,23 +3127,11 @@ void MainWindow::sltInterruptionAnswered(bool continueWork)
                                 "the chat was not found."));
         return;
     }
-    if (continueWork)
-    {
-        // The user answered the question: the count of silent attempts starts over.
-        session->agent()->resetUnplannedStopAttempts();
-        session->agent()->continueChat();
-    }
-    else
-    {
-        // The question goes away first: a second click must not answer it twice.
-        if (widget)
-            widget->hidePermissionRequest();
-        // Finishing ends this task only: the program, the chat and its history stay.
-        // It runs in the next event-loop iteration: the click may sit inside the
-        // nested loop of a running tool, and finishing right there continues the
-        // agent of an already completed worker.
-        session->scheduleFinishWithLastText();
-    }
+    // The question goes away first: the click must be visible at once and a second
+    // click must not answer it twice.
+    if (widget)
+        widget->hidePermissionRequest();
+    session->answerInterruption(continueWork, _workers);
     updatePermissionHighlights();
     QTimer::singleShot(0, this, SLOT(sltAdvanceConfirmation()));
 }
@@ -4858,11 +5022,21 @@ void MainWindow::setupUi()
     _projectSettingsPage->setWorkerManager(_workers);
     if (!_debugWindow)
         _debugWindow = new DebugWindow(_workers, this);
-    _inspectCheck = _debugWindow->inspectCheck();
+    _inspectRequestsCheck = _debugWindow->requestsCheck();
+    _inspectResponsesCheck = _debugWindow->responsesCheck();
 
-    if (_inspectCheck)
-        connect(_inspectCheck, SIGNAL(toggled(bool)),
+    if (_inspectRequestsCheck)
+        connect(_inspectRequestsCheck, SIGNAL(toggled(bool)),
                 this, SLOT(sltInspectToggled(bool)));
+    if (_inspectResponsesCheck)
+        connect(_inspectResponsesCheck, SIGNAL(toggled(bool)),
+                this, SLOT(sltInspectToggled(bool)));
+    // The autocomplete switches are stored in AppSettings by the debug window
+    // itself; the provider asks the settings before it builds or shows anything.
+    connect(AutocompleteProvider::instance(), SIGNAL(inspectRequest(QString)),
+            this, SLOT(sltAutoInspectRequest(QString)), Qt::UniqueConnection);
+    connect(AutocompleteProvider::instance(), SIGNAL(inspectResponse(QString)),
+            this, SLOT(sltAutoInspectResponse(QString)), Qt::UniqueConnection);
     connect(_settingsPage, SIGNAL(appearanceApplied()),
             this, SLOT(sltAppearanceApplied()));
     connect(_settingsPage, SIGNAL(hotkeysChanged()),
@@ -4872,6 +5046,10 @@ void MainWindow::setupUi()
     // One channel: AppSettings already debounces profilesChanged.
     connect(AppSettings::instance(), SIGNAL(profilesChanged()),
             this, SLOT(sltProfilesChanged()));
+    // The bundled llama.cpp server tells here why a model runs on the CPU: the
+    // user must see it, not only the program log.
+    connect(LocalServer::instance(), SIGNAL(notice(QString)),
+            this, SLOT(sltLocalServerNotice(QString)));
 
     QToolBar *toolbar = addToolBar(tr("Panel"));
     toolbar->setObjectName(QString::fromUtf8("mainToolBar"));
@@ -6188,8 +6366,9 @@ ChatSession *MainWindow::createSession(QString id, QString title)
         attachSessionUi(session);
     applyClientToSession(session);
     session->agent()->setProjectDirectory(_workspace->root());
-    if (_inspectCheck)
-        session->agent()->setInspectIo(_inspectCheck->isChecked());
+    session->agent()->setInspectIo(
+        _inspectRequestsCheck && _inspectRequestsCheck->isChecked(),
+        _inspectResponsesCheck && _inspectResponsesCheck->isChecked());
     _sessions.append(session);
     return session;
 }
@@ -6229,8 +6408,8 @@ void MainWindow::attachSessionUi(ChatSession *session)
             this, SLOT(sltUsageUpdated(int,int,int,int)), Qt::UniqueConnection);
     connect(session->agent(), SIGNAL(userMessage(QString)),
             this, SLOT(sltChatUserMessage(QString)), Qt::UniqueConnection);
-    connect(session->agent(), SIGNAL(inspectRequested(QString,QString)),
-            this, SLOT(sltInspectRequested(QString,QString)), Qt::UniqueConnection);
+    connect(session->agent(), SIGNAL(inspectRequested(QString,QString,bool)),
+            this, SLOT(sltInspectRequested(QString,QString,bool)), Qt::UniqueConnection);
     connect(chat, SIGNAL(permissionAnswered(bool,bool,QString)),
             this, SLOT(sltPermissionAnswered(bool,bool,QString)));
     connect(chat, SIGNAL(consoleInputAnswered(QString,bool)),
@@ -6269,6 +6448,23 @@ void MainWindow::applyClientToSession(ChatSession *session)
     session->client()->setBaseUrl(profile.baseUrl);
     session->client()->setModel(profile.model);
     session->client()->setApiKey(profile.apiKey);
+    if (OpenAiCompatibleClient *localClient = qobject_cast<OpenAiCompatibleClient *>(session->client()))
+    {
+        localClient->setLocalModelId(profile.localModelId);
+        // A profile saved before the catalog was read correctly carries a broken
+        // extraBody ({chat_template_kwargs:{...}} without quotes): the value of
+        // the model in the catalog wins then.
+        QString extraBody = profile.extraBody.trimmed();
+        if (!profile.localModelId.trimmed().isEmpty()
+            && !QJsonDocument::fromJson(extraBody.toUtf8()).isObject())
+        {
+            const QString fromCatalog =
+                ModelStore::instance()->model(profile.localModelId).extraBody.trimmed();
+            if (!fromCatalog.isEmpty())
+                extraBody = fromCatalog;
+        }
+        localClient->setExtraBody(extraBody);
+    }
     session->agent()->applyProfileLimits(profile);
 
     if (session->agent()->isBusy())
@@ -6364,6 +6560,19 @@ ChatSession *MainWindow::sessionForPromptWidget(ConversationWidget *widget) cons
 }
 
 //----------------------------------------------
+
+void MainWindow::sltLocalServerNotice(const QString &text)
+{
+    if (text.trimmed().isEmpty())
+        return;
+    // Shown in the status bar and in the journal: the message explains why the
+    // local model runs on the CPU.
+    if (statusBar())
+        statusBar()->showMessage(text, 15000);
+    if (_journal)
+        _journal->addTransient(tr("Unique"), tr("Local models"), text,
+                               QString::fromUtf8("noticeMsg"), QString());
+}
 
 void MainWindow::notePromptAnswerLost(const QString &text)
 {
@@ -7195,10 +7404,20 @@ void MainWindow::loadSettings()
     pruneRecentProjects();
     rebuildRecentProjectsMenu();
 
-    if (_inspectCheck)
     {
-        const QSignalBlocker blocker(_inspectCheck);
-        _inspectCheck->setChecked(settings.value(QString::fromUtf8("inspectIo"), false).toBool());
+        const bool legacy = settings.value(QString::fromUtf8("inspectIo"), false).toBool();
+        const bool requests = settings.value(QString::fromUtf8("inspectRequests"), legacy).toBool();
+        const bool responses = settings.value(QString::fromUtf8("inspectResponses"), legacy).toBool();
+        if (_inspectRequestsCheck)
+        {
+            const QSignalBlocker blocker(_inspectRequestsCheck);
+            _inspectRequestsCheck->setChecked(requests);
+        }
+        if (_inspectResponsesCheck)
+        {
+            const QSignalBlocker blocker(_inspectResponsesCheck);
+            _inspectResponsesCheck->setChecked(responses);
+        }
     }
     applyInspectToAllSessions();
     updateProjectActions();
@@ -7311,14 +7530,9 @@ void MainWindow::rememberRecentProject(QString root)
     const QString path = QDir::cleanPath(root.trimmed());
     if (path.isEmpty() || !QDir(path).exists())
         return;
-    for (int i = _recentProjects.size() - 1; i >= 0; --i)
-    {
-        if (_recentProjects.at(i).compare(path, Qt::CaseInsensitive) == 0)
-            _recentProjects.removeAt(i);
-    }
-    _recentProjects.prepend(path);
-    while (_recentProjects.size() > 16)
-        _recentProjects.removeLast();
+    // A project that is already in the list moves to the newest place: the old
+    // entry is removed, so the list has no repeats (see recentprojects.h).
+    RecentProjects::remember(&_recentProjects, path);
     rebuildRecentProjectsMenu();
     updateProjectActions();
 }
@@ -7327,41 +7541,16 @@ void MainWindow::rememberRecentProject(QString root)
 
 void MainWindow::forgetRecentProject(QString root)
 {
-    const QString path = QDir::cleanPath(root.trimmed());
-    if (path.isEmpty())
-        return;
-    for (int i = _recentProjects.size() - 1; i >= 0; --i)
-    {
-        if (_recentProjects.at(i).compare(path, Qt::CaseInsensitive) == 0)
-            _recentProjects.removeAt(i);
-    }
+    RecentProjects::forget(&_recentProjects, root);
 }
 
 //----------------------------------------------
 
 void MainWindow::pruneRecentProjects()
 {
-    QStringList kept;
-    foreach (const QString &item, _recentProjects)
-    {
-        const QString path = QDir::cleanPath(item.trimmed());
-        if (path.isEmpty())
-            continue;
-        bool duplicate = false;
-        foreach (const QString &have, kept)
-        {
-            if (have.compare(path, Qt::CaseInsensitive) == 0)
-            {
-                duplicate = true;
-                break;
-            }
-        }
-        if (!duplicate)
-            kept.append(path);
-    }
-    while (kept.size() > 16)
-        kept.removeLast();
-    _recentProjects = kept;
+    // Stored lists of older versions may hold the same folder several times or
+    // in another spelling of its path: keep the newest occurrence of each one.
+    RecentProjects::prune(&_recentProjects);
 }
 
 //----------------------------------------------
@@ -7643,6 +7832,9 @@ void MainWindow::applyAppStyle()
         "QScrollArea#settingsPage { background:%CHAT%; border:none; }"
         "QScrollArea#settingsPage > QWidget { background:%CHAT%; }"
         "QWidget#settingsHost { background:%CHAT%; }"
+        "QScrollArea#localModelsScroll { background:%CHAT%; border:none; }"
+        "QScrollArea#localModelsScroll > QWidget { background:%CHAT%; }"
+        "QWidget#localModelsRows { background:%CHAT%; }"
         "QScrollArea#statsScroll { background:%CHAT%; border:none; }"
         "QScrollArea#statsScroll > QWidget { background:%CHAT%; }"
         "QWidget#statsHost { background:%CHAT%; }"
@@ -8059,11 +8251,12 @@ bool MainWindow::anySessionBusy() const
 
 void MainWindow::applyInspectToAllSessions()
 {
-    const bool enabled = _inspectCheck && _inspectCheck->isChecked();
+    const bool requests = _inspectRequestsCheck && _inspectRequestsCheck->isChecked();
+    const bool responses = _inspectResponsesCheck && _inspectResponsesCheck->isChecked();
     foreach (ChatSession *session, _sessions)
     {
         if (session->agent())
-            session->agent()->setInspectIo(enabled);
+            session->agent()->setInspectIo(requests, responses);
     }
 }
 

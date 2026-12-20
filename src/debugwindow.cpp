@@ -24,17 +24,28 @@ DebugWindow::DebugWindow(WorkerManager *manager, QWidget *parent)
     : QWidget(parent, Qt::Window)
     , _manager(manager)
     , _forwardedCheck(0)
-    , _inspectCheck(0)
+    , _requestsCheck(0)
+    , _responsesCheck(0)
+    , _autoRequestsCheck(0)
+    , _autoResponsesCheck(0)
     , _workersBox(0)
     , _showButton(0)
     , _lengthLabel(0)
     , _prefixView(0)
+    , _clearButton(0)
     , _confirmCheck(0)
     , _continueButton(0)
     , _waiting(false)
 {
     setWindowTitle(tr("Debug window"));
     resize(760, 560);
+    // The window only shows what the workers send: it must never take the keyboard
+    // focus from the request field of the main window. The attribute alone shows
+    // it without activation; the window stays an ordinary Qt::Window (no custom
+    // flags), so WindowChrome gives it the usual Unique title bar. Qt::Tool is
+    // NOT set: the chrome is skipped for tool windows and the native Windows
+    // frame came back. A click on the window still gives it the focus.
+    setAttribute(Qt::WA_ShowWithoutActivating, true);
 
     QVBoxLayout *root = new QVBoxLayout(this);
     root->setContentsMargins(12, 12, 12, 12);
@@ -46,8 +57,31 @@ DebugWindow::DebugWindow(WorkerManager *manager, QWidget *parent)
             AppSettings::instance(), SLOT(setShowForwardedContext(bool)));
     root->addWidget(_forwardedCheck);
 
-    _inspectCheck = new QCheckBox(tr("View requests and responses"), this);
-    root->addWidget(_inspectCheck);
+    // The worker part: requests (what is sent to the model, the prefix included)
+    // and responses (the answers of the model), each with its own switch.
+    _requestsCheck = new QCheckBox(tr("View worker requests"), this);
+    connect(_requestsCheck, SIGNAL(toggled(bool)), this, SLOT(sltChecksToggled()));
+    root->addWidget(_requestsCheck);
+
+    _responsesCheck = new QCheckBox(tr("View worker responses"), this);
+    connect(_responsesCheck, SIGNAL(toggled(bool)), this, SLOT(sltChecksToggled()));
+    root->addWidget(_responsesCheck);
+
+    // The autocomplete part: its own requests and answers, kept in the same
+    // journal with their own captions.
+    _autoRequestsCheck = new QCheckBox(tr("View autocomplete requests"), this);
+    _autoRequestsCheck->setChecked(AppSettings::instance()->inspectAutoRequests());
+    connect(_autoRequestsCheck, SIGNAL(toggled(bool)),
+            AppSettings::instance(), SLOT(setInspectAutoRequests(bool)));
+    connect(_autoRequestsCheck, SIGNAL(toggled(bool)), this, SLOT(sltChecksToggled()));
+    root->addWidget(_autoRequestsCheck);
+
+    _autoResponsesCheck = new QCheckBox(tr("View autocomplete responses"), this);
+    _autoResponsesCheck->setChecked(AppSettings::instance()->inspectAutoResponses());
+    connect(_autoResponsesCheck, SIGNAL(toggled(bool)),
+            AppSettings::instance(), SLOT(setInspectAutoResponses(bool)));
+    connect(_autoResponsesCheck, SIGNAL(toggled(bool)), this, SLOT(sltChecksToggled()));
+    root->addWidget(_autoResponsesCheck);
 
     QHBoxLayout *row = new QHBoxLayout();
     row->setSpacing(8);
@@ -68,6 +102,11 @@ DebugWindow::DebugWindow(WorkerManager *manager, QWidget *parent)
     caption->addWidget(prefixLabel);
     caption->addWidget(_lengthLabel);
     caption->addStretch(1);
+    // Empties the text field and the journal behind it: old entries must not
+    // come back when a switch is toggled.
+    _clearButton = new QPushButton(tr("Clear"), this);
+    connect(_clearButton, SIGNAL(clicked()), this, SLOT(sltClearJournal()));
+    caption->addWidget(_clearButton);
     root->addLayout(caption);
 
     _prefixView = new QPlainTextEdit(this);
@@ -81,15 +120,17 @@ DebugWindow::DebugWindow(WorkerManager *manager, QWidget *parent)
     connect(_confirmCheck, &QCheckBox::toggled, this, [](bool on) {
         QSettings().setValue(QString::fromUtf8("ui/inspectConfirm"), on);
     });
-    root->addWidget(_confirmCheck);
 
     _continueButton = new QPushButton(tr("Continue"), this);
     _continueButton->setEnabled(false);
     connect(_continueButton, SIGNAL(clicked()), this, SIGNAL(continuePressed()));
+    // One row: the checkbox on the left, the button on the right, both centred
+    // vertically. The stretch between them keeps the button at the right edge.
     QHBoxLayout *bottom = new QHBoxLayout();
     bottom->setSpacing(8);
+    bottom->addWidget(_confirmCheck, 0, Qt::AlignVCenter);
     bottom->addStretch(1);
-    bottom->addWidget(_continueButton);
+    bottom->addWidget(_continueButton, 0, Qt::AlignVCenter);
     root->addLayout(bottom);
 
     refreshWorkers();
@@ -126,18 +167,102 @@ void DebugWindow::applyTheme()
 
 //----------------------------------------------
 
-void DebugWindow::showInspect(const QString &title, const QString &text)
+// The journal keeps the last entries only: the window is a look at the recent
+// exchange with the models, not an endless log (the big texts are requests).
+static const int kMaxInspectEntries = 60;
+static const int kMaxInspectChars = 300000;
+
+bool DebugWindow::kindShown(int kind) const
+{
+    switch (kind)
+    {
+    case WorkerRequest:
+        return _requestsCheck && _requestsCheck->isChecked();
+    case WorkerResponse:
+        return _responsesCheck && _responsesCheck->isChecked();
+    case AutoRequest:
+        return _autoRequestsCheck && _autoRequestsCheck->isChecked();
+    case AutoResponse:
+        return _autoResponsesCheck && _autoResponsesCheck->isChecked();
+    default:
+        // Forwarded context between workers and the worker prefix: always shown,
+        // they have their own switch (the forwarded one) or are asked directly.
+        return true;
+    }
+}
+
+void DebugWindow::sltChecksToggled()
+{
+    rebuildView();
+}
+
+//----------------------------------------------
+
+void DebugWindow::sltClearJournal()
+{
+    // Both the text field and the journal behind it: nothing comes back when a
+    // switch changes. The switches themselves stay as they are.
+    _entries.clear();
+    rebuildView();
+}
+
+void DebugWindow::appendEntry(int kind, const QString &title, const QString &text)
+{
+    InspectEntry entry;
+    entry.kind = kind;
+    entry.title = title;
+    entry.text = text;
+    _entries.append(entry);
+    while (_entries.size() > kMaxInspectEntries)
+        _entries.removeFirst();
+    int total = 0;
+    for (int i = 0; i < _entries.size(); ++i)
+        total += _entries.at(i).title.size() + _entries.at(i).text.size();
+    while (total > kMaxInspectChars && _entries.size() > 1)
+    {
+        total -= _entries.first().title.size() + _entries.first().text.size();
+        _entries.removeFirst();
+    }
+}
+
+void DebugWindow::rebuildView()
+{
+    if (!_prefixView)
+        return;
+    QStringList blocks;
+    for (int i = 0; i < _entries.size(); ++i)
+    {
+        const InspectEntry &entry = _entries.at(i);
+        if (!kindShown(entry.kind))
+            continue;
+        blocks.append(QString::fromUtf8("=== %1 ===").arg(entry.title)
+                      + QString::fromUtf8("\n\n") + entry.text);
+    }
+    const QString body = blocks.join(QString::fromUtf8("\n\n"));
+    _prefixView->setPlainText(body);
+    _lengthLabel->setText(QString::number(body.size()));
+}
+
+//----------------------------------------------
+
+void DebugWindow::showInspect(const QString &title, const QString &text, int kind)
 {
     if (!_prefixView)
         return;
     refreshWorkers();
-    const QString body = QString::fromUtf8("=== %1 ===").arg(title)
-        + QString::fromUtf8("\n\n") + text;
-    _prefixView->setPlainText(body);
-    _lengthLabel->setText(QString::number(body.size()));
-    show();
-    raise();
-    activateWindow();
+    // A kind switched off is dropped at once: the agent does not even build its
+    // text then, and nothing of it must stay in the journal.
+    if (!kindShown(kind))
+        return;
+    appendEntry(kind, title, text);
+    rebuildView();
+    // Shown without activation when it was hidden; an already open window only
+    // gets the new text. Never raise()/activateWindow() here: the user is typing.
+    if (!isVisible())
+        show();
+    // The autocomplete never waits for a human: that would hang the typing.
+    if (kind == AutoRequest || kind == AutoResponse)
+        return;
     // Without the switch the text is just shown: nothing waits and the button stays off.
     if (!_confirmCheck || !_confirmCheck->isChecked())
         return;
@@ -169,6 +294,20 @@ void DebugWindow::closeEvent(QCloseEvent *event)
 
 //----------------------------------------------
 
+QString DebugWindow::workerLabel(const QString &name, const QString &task, const QString &id)
+{
+    const QString cleanName = name.trimmed();
+    if (!cleanName.isEmpty() && !task.isEmpty())
+        return QString::fromUtf8("%1 — %2 (%3)").arg(cleanName, task, id);
+    if (!cleanName.isEmpty())
+        return QString::fromUtf8("%1 (%2)").arg(cleanName, id);
+    if (!task.isEmpty())
+        return QString::fromUtf8("%1 (%2)").arg(task, id);
+    return id;
+}
+
+//----------------------------------------------
+
 void DebugWindow::refreshWorkers()
 {
     if (!_workersBox)
@@ -189,8 +328,9 @@ void DebugWindow::refreshWorkers()
     {
         if (!worker)
             continue;
-        _workersBox->addItem(QString::fromUtf8("%1 (%2)")
-                                 .arg(worker->title(), worker->id()), worker->id());
+        // The name of the worker comes first; the task title and the id follow.
+        _workersBox->addItem(workerLabel(worker->personName(), worker->title(), worker->id()),
+                             worker->id());
     }
     if (!previous.isEmpty())
     {
@@ -246,6 +386,6 @@ void DebugWindow::sltShowPrefix()
     const QString prefix = worker->composeStartPrefix();
     parts.append(prefix.trimmed().isEmpty() ? tr("The worker prefix is empty.") : prefix);
     const QString text = parts.join(QString::fromUtf8("\n\n"));
-    _prefixView->setPlainText(text);
-    _lengthLabel->setText(QString::number(text.size()));
+    appendEntry(PrefixEntry, tr("Worker prefix"), text);
+    rebuildView();
 }

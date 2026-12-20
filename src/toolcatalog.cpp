@@ -282,8 +282,10 @@ const BuiltinRow kBuiltins[] = {
       "Several files in one call. A path outside the project needs confirmation.",
       false },
     { "replace_in_file", "Replace in file",
-      "Replaces an exact fragment in one project file. If the fragment occurs more than once, "
-      "the file is not changed until replacing all occurrences is enabled. Empty new text deletes the fragment. "
+      "Replaces text in one project file: an exact fragment, or a regular expression "
+      "when regex=true. If the fragment occurs more than once, the file is not changed "
+      "until replacing all occurrences is enabled. Empty new text deletes the fragment. "
+      "With regex=true the replacement may use \\1 or $1 capture groups. "
       "If the fragment is missing, the file stays as it was.",
       false },
     { "delete_file", "Delete file",

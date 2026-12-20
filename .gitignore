@@ -47,6 +47,7 @@ Thumbs.db
 # tree-sitter runtime and grammars for the file_schema plugin: cloned, not tracked.
 # How to fetch them is written in plugins/treesitter/README.md.
 3rdparty/tree-sitter/
+3rdparty/llama/
 build64/
 bin64/
  

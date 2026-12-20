@@ -1,0 +1,12 @@
+Gemma 3 1B — Q4_K_M GGUF
+
+Model: Gemma 3 1B (c) Google LLC. All rights reserved.
+Quantization: unsloth/gemma-3-1b-it-GGUF (https://huggingface.co/unsloth/gemma-3-1b-it-GGUF)
+Source files: gemma-3-1b-it-Q4_K_M.gguf, sha256 8270790f3ab69fdfe860b7b64008d9a19986d8df7e407bb018184caa08798ebd
+
+Your use of this model is governed by the Gemma Terms of Use
+(https://ai.google.dev/gemma/terms) and the Gemma Prohibited Use Policy
+(https://ai.google.dev/gemma/prohibited_use_policy).
+By downloading and using the model you accept those terms.
+
+Modifications: the weights were converted to GGUF and quantized to Q4_K_M by Unsloth.

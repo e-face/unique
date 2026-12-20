@@ -958,6 +958,16 @@ void JournalWidget::addTransient(const QString &author, const QString &title,
 
 //----------------------------------------------
 
+void JournalWidget::addAgentNote(Agent *agent, const QString &text)
+{
+    if (!agent || text.trimmed().isEmpty())
+        return;
+    addTransient(labelFor(agent), tr("Note"), text, QString::fromUtf8("noticeMsg"),
+                 workerIdFor(agent));
+}
+
+//----------------------------------------------
+
 void JournalWidget::sltJournalUser(const QString &text)
 {
     Agent *agent = qobject_cast<Agent *>(sender());

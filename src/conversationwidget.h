@@ -188,6 +188,8 @@ public slots:
     void retranslateUi();
     void sltBusyChanged(bool busy);
     void sltCompactingChanged(bool compacting);
+    /** Bubble with the tool call counters (#7.DEBUG.tool.statistic). */
+    void showToolStatistics(const QString &text);
 
 protected:
     virtual bool eventFilter(QObject *watched, QEvent *event);

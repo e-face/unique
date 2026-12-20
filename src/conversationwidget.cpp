@@ -2587,6 +2587,18 @@ void ConversationWidget::sltNotice(const QString &text)
 
 //----------------------------------------------
 
+void ConversationWidget::showToolStatistics(const QString &text)
+{
+    // Same look as a note, but no dedupe: the numbers may repeat unchanged.
+    const QString kind = QString::fromUtf8("notice");
+    const QString title = titleForKind(kind);
+    recordDisplay(kind, title, text, kind);
+    addPlainBubble(title, text, QString::fromUtf8("toolStatsMsg"), false,
+                   false, false, kind);
+}
+
+//----------------------------------------------
+
 void ConversationWidget::sltAutoApproveToggled(bool checked)
 {
     AppSettings::instance()->setAutoApprovePermissions(checked);
