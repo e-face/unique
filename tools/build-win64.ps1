@@ -101,6 +101,64 @@ if ($exeInfo.LastWriteTime -lt $start)
 }
 Write-Output ("binary: " + $exeInfo.LastWriteTime + " " + $exeInfo.Length)
 
+# Tool plugins are shared libraries loaded by the host from <program>\plugins,
+# so the 64-bit package needs its own 64-bit build: the 32-bit DLL from
+# bin\plugins cannot be loaded there. The tree-sitter plugin (file_schema)
+# links no Qt and is built with the same MSVC and the same qmake as the exe.
+$pluginBuild = Join-Path $build 'plugins-treesitter'
+$pluginOut = Join-Path $out 'plugins'
+$treeSitterSources = @(
+    (Join-Path $repo '3rdparty\tree-sitter\runtime\lib\src\parser.c'),
+    (Join-Path $repo '3rdparty\tree-sitter\grammars\cpp\src\parser.c')
+)
+foreach ($need in $treeSitterSources)
+{
+    if (-not (Test-Path -LiteralPath $need))
+    {
+        throw ("tree-sitter sources are missing: $need - see plugins\treesitter\README.md")
+    }
+}
+if (-not (Test-Path -LiteralPath $pluginBuild)) { New-Item -ItemType Directory -Force -Path $pluginBuild | Out-Null }
+if (-not (Test-Path -LiteralPath $pluginOut)) { New-Item -ItemType Directory -Force -Path $pluginOut | Out-Null }
+$pluginDll = Join-Path $pluginOut 'treesitter.dll'
+$pluginTmpDll = Join-Path $pluginOut 'libtreesitter.dll'
+$pluginStarted = Get-Date
+Push-Location $pluginBuild
+try
+{
+    & (Join-Path $qt64 'bin\qmake.exe') (Join-Path $repo 'plugins\treesitter\treesitter.pro') '-spec' (Join-Path $repo 'tools\mkspec-win64') 'CONFIG+=release' '-after' ('DESTDIR=' + $pluginOut) ('OBJECTS_DIR=' + (Join-Path $pluginBuild 'obj'))
+    if ($LASTEXITCODE -ne 0) { throw 'qmake of the treesitter plugin failed' }
+    & nmake.exe /nologo release
+    if ($LASTEXITCODE -ne 0) { throw 'nmake of the treesitter plugin failed' }
+}
+finally
+{
+    Pop-Location
+}
+if ((Test-Path -LiteralPath $pluginTmpDll) -and -not (Test-Path -LiteralPath $pluginDll))
+{
+    Move-Item -LiteralPath $pluginTmpDll -Destination $pluginDll -Force
+}
+if (-not (Test-Path -LiteralPath $pluginDll))
+{
+    throw ("No 64-bit treesitter plugin: " + $pluginDll)
+}
+$pluginInfo = Get-Item -LiteralPath $pluginDll
+if ($pluginInfo.LastWriteTime -lt $pluginStarted)
+{
+    $pluginInputs = @(Get-ChildItem -Path (Join-Path $repo 'plugins\treesitter') -Recurse -File |
+        Where-Object { $_.Extension -eq '.cpp' -or $_.Extension -eq '.c' -or $_.Extension -eq '.h' -or $_.Extension -eq '.pro' })
+    $newestPlugin = @($pluginInputs | Sort-Object LastWriteTime -Descending | Select-Object -First 1)
+    if ($newestPlugin.Count -gt 0 -and $newestPlugin[0].LastWriteTime -gt $pluginInfo.LastWriteTime)
+    {
+        throw ("The 64-bit treesitter plugin is stale: {0:yyyy-MM-dd HH:mm:ss}, older than {1} ({2:yyyy-MM-dd HH:mm:ss})" -f $pluginInfo.LastWriteTime, $newestPlugin[0].Name, $newestPlugin[0].LastWriteTime)
+    }
+}
+# The text catalogues are shared by both architectures; take them from git.
+if (-not (Test-Path -LiteralPath (Join-Path $pluginOut 'strings'))) { New-Item -ItemType Directory -Force -Path (Join-Path $pluginOut 'strings') | Out-Null }
+Copy-Item -Path (Join-Path $repo 'plugins\strings\*') -Destination (Join-Path $pluginOut 'strings') -Recurse -Force
+Write-Output ("plugin: " + $pluginInfo.LastWriteTime + " " + $pluginInfo.Length + " " + $pluginDll)
+
 $sharedBinAfter = Get-SharedBinState
 $touched = @()
 foreach ($key in $sharedBinAfter.Keys)
@@ -128,7 +186,7 @@ if ($touched.Count -gt 0)
 $stage = Join-Path $repo 'dist\stage-win64'
 if (-not (Test-Path -LiteralPath $stage)) { New-Item -ItemType Directory -Path $stage | Out-Null }
 Copy-Item -LiteralPath $exe -Destination (Join-Path $stage 'Unique.exe') -Force
-foreach ($name in @('*.dll', 'platforms', 'imageformats', 'iconengines', 'bearer', 'styles'))
+foreach ($name in @('*.dll', 'platforms', 'imageformats', 'iconengines', 'bearer', 'styles', 'plugins'))
 {
     foreach ($item in (Get-ChildItem -Path (Join-Path $out $name) -ErrorAction SilentlyContinue))
     {

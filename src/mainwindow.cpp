@@ -33,7 +33,6 @@
 #include "recentprojects.h"
 #include "requesthistory.h"
 #include "settingspage.h"
-#include "terminalwindow.h"
 #include "shellwindow.h"
 #include "teamschemaeditor.h"
 #include "updatechecker.h"
@@ -3910,7 +3909,7 @@ void MainWindow::sltAppearanceApplied()
         if (!top)
             continue;
         top->update();
-        if (TerminalWindow *terminal = qobject_cast<TerminalWindow *>(top))
+        if (ShellWindow *terminal = qobject_cast<ShellWindow *>(top))
             terminal->applyTheme();
         const QList<QWidget *> children = top->findChildren<QWidget *>();
         for (int j = 0; j < children.size(); ++j)

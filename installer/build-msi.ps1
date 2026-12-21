@@ -251,6 +251,59 @@ function Copy-StagePayload([string] $stage, [string] $archId)
             Copy-Item -LiteralPath $from -Destination (Join-Path $stage $dirName) -Recurse -Force
         }
     }
+    # Tool plugins travel from <bin>\plugins: bin\plugins for the 32-bit package,
+    # bin64\plugins for the 64-bit one (built by tools\build-win64.ps1). The
+    # stage must not carry backup copies and import libraries left by the plugin
+    # build, and the text catalogues are shared by both architectures, so they
+    # are copied from the source tree, not only from bin\plugins.
+    $stagePlugins = Join-Path $stage 'plugins'
+    if (-not (Test-Path -LiteralPath $stagePlugins))
+    {
+        New-Item -ItemType Directory -Force -Path $stagePlugins | Out-Null
+    }
+    $junkExtensions = @('.prev', '.a', '.lib', '.exp', '.pdb')
+    foreach ($junk in @(Get-ChildItem -LiteralPath $stagePlugins -Recurse -File |
+        Where-Object { $junkExtensions -contains $_.Extension.ToLowerInvariant() }))
+    {
+        Remove-Item -LiteralPath $junk.FullName -Force
+    }
+    $pluginStringsSource = Join-Path $repo 'plugins\strings'
+    if (Test-Path -LiteralPath $pluginStringsSource)
+    {
+        foreach ($langDir in @(Get-ChildItem -LiteralPath $pluginStringsSource -Directory))
+        {
+            $targetLang = Join-Path (Join-Path $stagePlugins 'strings') $langDir.Name
+            New-Item -ItemType Directory -Force -Path $targetLang | Out-Null
+            foreach ($txt in @(Get-ChildItem -LiteralPath $langDir.FullName -Filter '*.txt' -File))
+            {
+                Copy-Item -LiteralPath $txt.FullName -Destination $targetLang -Force
+            }
+        }
+    }
+    # file_schema is the tool of the tree-sitter plugin. A package without the
+    # library silently loses the tool, so the stage is checked before WiX runs.
+    $treeSitterDll = Join-Path $stagePlugins 'treesitter.dll'
+    if (-not (Test-Path -LiteralPath $treeSitterDll))
+    {
+        $hint = if ($archId -eq 'x64') { 'tools\build-win64.ps1' } else { 'tools\build-treesitter-plugin.cmd' }
+        throw ("В stage нет плагина file_schema: {0}. Соберите плагин ({1}) перед упаковкой." -f $treeSitterDll, $hint)
+    }
+    $peBytes = [System.IO.File]::ReadAllBytes($treeSitterDll)
+    $peOffset = [System.BitConverter]::ToInt32($peBytes, 0x3C)
+    $machine = [System.BitConverter]::ToUInt16($peBytes, $peOffset + 4)
+    $expectedMachine = if ($archId -eq 'x64') { 0x8664 } else { 0x014C }
+    if ($machine -ne $expectedMachine)
+    {
+        throw ("Плагин treesitter.dll в stage не той разрядности: 0x{0:X4}, нужен 0x{1:X4} ({2})." -f $machine, $expectedMachine, $archId)
+    }
+    foreach ($lang in @('ru', 'zh'))
+    {
+        $catalogue = Join-Path $stagePlugins ('strings\' + $lang + '\treesitter.txt')
+        if (-not (Test-Path -LiteralPath $catalogue))
+        {
+            throw ("В stage нет переводов плагина file_schema: {0}" -f $catalogue)
+        }
+    }
     # bin64\ carries the 64-bit exe and the Qt runtime only: the speech model and
     # the Vosk library are not deployed by windeployqt. The 32-bit runtime takes
     # them from bin\, the 64-bit one takes the model from bin\models (the data

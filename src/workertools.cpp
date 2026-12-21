@@ -1,9 +1,6 @@
 #include "workertools.h"
 //----------------------------------------------
 #include "agent.h"
-#include "commandrunner.h"
-#include "commandregistry.h"
-#include "commandsession.h"
 #include "appsettings.h"
 #include "chatsession.h"
 #include "knowledgestore.h"
@@ -13,6 +10,7 @@
 #include "workermanager.h"
 //----------------------------------------------
 #include <QDateTime>
+#include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -23,12 +21,15 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QEventLoop>
+#include <QPointer>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QRegExp>
+#include <QRegularExpression>
 #include <QStringList>
 #include <QTimer>
 #include <QtGlobal>
+#include "shellwindow.h"
 
 //----------------------------------------------
 
@@ -2800,9 +2801,7 @@ RunCommandAgentTool::RunCommandAgentTool(ProjectWorkspace *workspace, Worker *ow
     : AgentTool(parent)
     , _workspace(workspace)
     , _owner(owner)
-    , _runningProcess(0)
-    , _runningRunner(0)
-    , _runningSession(0)
+    , _runningShell(0)
     , _runningLoop(0)
     , _interrupted(false)
 {
@@ -2813,40 +2812,11 @@ RunCommandAgentTool::RunCommandAgentTool(ProjectWorkspace *workspace, Worker *ow
 void RunCommandAgentTool::interrupt()
 {
     _interrupted = true;
-    if (_runningSession)
-        _runningSession->kill();
+    if (_runningShell)
+        _runningShell->stopShell();
     if (_runningLoop)
         _runningLoop->quit();
 }
-
-//----------------------------------------------
-
-void RunCommandAgentTool::killProcessTree(QProcess *process)
-{
-    if (!process || process->state() == QProcess::NotRunning)
-        return;
-#ifdef Q_OS_WIN
-    // kill() stops only cmd.exe. The program itself (a compiler, a server,
-    // or a launched executable) stays alive and holds files. Kill the whole tree.
-    const qint64 pid = process->processId();
-    if (pid > 0)
-    {
-        QProcess::startDetached(QString::fromUtf8("taskkill"),
-                                QStringList()
-                                    << QString::fromUtf8("/F")
-                                    << QString::fromUtf8("/T")
-                                    << QString::fromUtf8("/PID")
-                                    << QString::number(pid));
-    }
-#endif
-    process->kill();
-}
-
-//----------------------------------------------
-
-//----------------------------------------------
-#include "shellwindow.h"
-//----------------------------------------------
 
 TerminalAgentTool::TerminalAgentTool(Mode mode, Worker *owner, QObject *parent)
     : AgentTool(parent)
@@ -2980,15 +2950,20 @@ QString RunCommandAgentTool::name() const
 QString RunCommandAgentTool::description() const
 {
     return QString::fromUtf8(
-        "Run shell command(s) (cmd). Prefer commands=[...] for several independent commands "
-        "in one call (or multiple run_command tool_calls in the same turn). Single command= "
-        "still works. User approves the program (or every time if it touches paths outside "
-        "the project). Any internet search asks the user every time, with no 'always' "
-        "option. working_directory is relative to the project; timeout_sec default %1, "
-        "max %2. If the program waits for a line (Y/N, pause, set /p), the last lines "
-        "are shown to the user and their answer is written to stdin. Do not pipe through "
-        "more. For GUI/servers set background=true. Scratch output in ___project___/tmp, "
-        "not project-root tmp/.")
+        "Run shell command(s) (cmd) in a real terminal window: the command is typed into a "
+        "shell on a pseudo terminal, the output is read and the window is closed when the "
+        "command ends. Prefer commands=[...] for several independent commands in one call "
+        "(or multiple run_command tool_calls in the same turn). Single command= still works. "
+        "User approves the program (or every time if it touches paths outside the project). "
+        "Any internet search asks the user every time, with no 'always' option. "
+        "working_directory is relative to the project; timeout_sec default %1, max %2. "
+        "filter keeps only matching output lines before file:line extraction and before any "
+        "truncation: {\"words\":[\"error\",\"warning\"]} keeps a line containing any fixed "
+        "word (case-insensitive), {\"regex\":\"^src/.*\\\\.cpp:[0-9]+\"} keeps a line matching "
+        "the regular expression. Without filter the reply is unchanged. If the program waits "
+        "for a line (Y/N, pause, set /p), the last lines are shown to the user and their "
+        "answer is written to stdin. Do not pipe through more. For GUI/servers set "
+        "background=true. Scratch output in ___project___/tmp, not project-root tmp/.")
         .arg(TOOL_LIMIT("run_command", "timeoutDefault"))
         .arg(TOOL_LIMIT("run_command", "timeoutMax"));
 }
@@ -3032,12 +3007,40 @@ QJsonObject RunCommandAgentTool::parametersSchema() const
                       QString::fromUtf8("Launch detached and return immediately (GUI apps, "
                                           "servers, watchers). Output is not captured."));
 
+    QJsonObject wordsItem;
+    wordsItem.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    QJsonObject words;
+    words.insert(QString::fromUtf8("type"), QString::fromUtf8("array"));
+    words.insert(QString::fromUtf8("items"), wordsItem);
+    words.insert(QString::fromUtf8("description"),
+                 QString::fromUtf8("Fixed words or substrings; a line is kept when it contains "
+                                   "any of them (case-insensitive)."));
+
+    QJsonObject regex;
+    regex.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    regex.insert(QString::fromUtf8("description"),
+                 QString::fromUtf8("Regular expression; a line is kept when it matches."));
+
+    QJsonObject filterProperties;
+    filterProperties.insert(QString::fromUtf8("words"), words);
+    filterProperties.insert(QString::fromUtf8("regex"), regex);
+
+    QJsonObject filter;
+    filter.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
+    filter.insert(QString::fromUtf8("description"),
+                  QString::fromUtf8("Optional output filter applied to the full command output "
+                                    "before file:line extraction and before truncation. Only "
+                                    "matching lines remain in the reply. Give words=[...] and/or "
+                                    "regex=\"...\"."));
+    filter.insert(QString::fromUtf8("properties"), filterProperties);
+
     QJsonObject properties;
     properties.insert(QString::fromUtf8("command"), command);
     properties.insert(QString::fromUtf8("commands"), commands);
     properties.insert(QString::fromUtf8("working_directory"), workingDirectory);
     properties.insert(QString::fromUtf8("timeout_sec"), timeoutSec);
     properties.insert(QString::fromUtf8("background"), background);
+    properties.insert(QString::fromUtf8("filter"), filter);
 
     QJsonObject schema;
     schema.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
@@ -3680,6 +3683,179 @@ static QString uniqueAddCoauthorTrailer(const QString &command, bool *changed)
 
 //----------------------------------------------
 
+struct RunOutputFilter
+{
+    QStringList words;
+    QString regexPattern;
+    QRegularExpression regex;
+    bool active() const { return !words.isEmpty() || !regexPattern.isEmpty(); }
+};
+
+static bool parseRunOutputFilter(const QJsonObject &args, RunOutputFilter *filter, QString *error)
+{
+    *filter = RunOutputFilter();
+    if (!args.contains(QString::fromUtf8("filter")))
+        return true;
+    const QJsonValue value = args.value(QString::fromUtf8("filter"));
+    if (value.isUndefined() || value.isNull())
+        return true;
+    if (!value.isObject())
+    {
+        if (error)
+            *error = QString::fromUtf8(
+                "filter must be an object: {\"words\":[\"...\"]} or {\"regex\":\"...\"}.");
+        return false;
+    }
+    const QJsonObject obj = value.toObject();
+    const QJsonValue wordsValue = obj.value(QString::fromUtf8("words"));
+    if (wordsValue.isArray())
+    {
+        const QJsonArray arr = wordsValue.toArray();
+        for (int i = 0; i < arr.size(); ++i)
+        {
+            const QString word = arr.at(i).toString();
+            if (!word.trimmed().isEmpty())
+                filter->words.append(word);
+        }
+    }
+    else if (wordsValue.isString())
+    {
+        const QString word = wordsValue.toString();
+        if (!word.trimmed().isEmpty())
+            filter->words.append(word);
+    }
+    filter->regexPattern = obj.value(QString::fromUtf8("regex")).toString();
+    if (!filter->regexPattern.isEmpty())
+    {
+        filter->regex = QRegularExpression(filter->regexPattern);
+        if (!filter->regex.isValid())
+        {
+            if (error)
+                *error = QString::fromUtf8("filter.regex is not a valid regular expression: %1")
+                             .arg(filter->regex.errorString());
+            return false;
+        }
+    }
+    if (!filter->active())
+    {
+        if (error)
+            *error = QString::fromUtf8(
+                "filter is empty: pass words=[...] and/or regex=\"...\".");
+        return false;
+    }
+    return true;
+}
+
+static bool lineMatchesRunFilter(const QString &line, const RunOutputFilter &filter)
+{
+    for (int i = 0; i < filter.words.size(); ++i)
+        if (line.contains(filter.words.at(i), Qt::CaseInsensitive))
+            return true;
+    if (!filter.regexPattern.isEmpty() && filter.regex.match(line).hasMatch())
+        return true;
+    return false;
+}
+
+static QString filterRunOutput(const QString &output, const RunOutputFilter &filter)
+{
+    const QStringList lines = output.split(QChar('\n'));
+    QStringList kept;
+    for (int i = 0; i < lines.size(); ++i)
+    {
+        QString line = lines.at(i);
+        if (line.endsWith(QChar('\r')))
+            line.chop(1);
+        if (lineMatchesRunFilter(line, filter))
+            kept.append(line);
+    }
+    return kept.join(QString::fromUtf8("\n"));
+}
+
+static QString runScreenPlainText(const QString &text)
+{
+    QString screen = text;
+    screen.replace(QString::fromUtf8("\r\n"), QString::fromUtf8("\n"));
+    screen.replace(QChar('\r'), QChar('\n'));
+    QStringList lines = screen.split(QChar('\n'));
+    for (int i = 0; i < lines.size(); ++i)
+    {
+        QString &line = lines[i];
+        while (line.endsWith(QChar(' ')) || line.endsWith(QChar('\t')))
+            line.chop(1);
+    }
+    return lines.join(QChar('\n'));
+}
+
+// Marker line printed by echo/printf: the begin marker stands alone on a line,
+// the done marker is followed by the exit code of the command.
+static int findRunMarker(const QString &screen, const QString &marker, int from,
+                         bool requireLineStart, int *numberOut)
+{
+    int pos = from;
+    while ((pos = screen.indexOf(marker, pos)) >= 0)
+    {
+        const bool lineStart = (pos == 0 || screen.at(pos - 1) == QChar('\n'));
+        if (!requireLineStart || lineStart)
+        {
+            const int end = pos + marker.size();
+            int lineEnd = screen.indexOf(QChar('\n'), end);
+            if (lineEnd < 0)
+                lineEnd = screen.size();
+            const QString rest = screen.mid(end, lineEnd - end).trimmed();
+            if (!numberOut)
+            {
+                if (rest.isEmpty())
+                    return pos;
+            }
+            else
+            {
+                bool parsed = false;
+                const int code = rest.toInt(&parsed);
+                if (parsed)
+                {
+                    *numberOut = code;
+                    return pos;
+                }
+            }
+        }
+        pos += marker.size();
+    }
+    return -1;
+}
+
+static QString extractTerminalOutput(const QString &screenText, const QString &beginMarker,
+                                     const QString &doneMarker, int *codeOut,
+                                     bool *hasDone)
+{
+    const QString screen = runScreenPlainText(screenText);
+    const int beginPos = findRunMarker(screen, beginMarker, 0, true, 0);
+    if (hasDone)
+        *hasDone = false;
+    if (beginPos < 0)
+        return QString();
+    int beginEnd = screen.indexOf(QChar('\n'), beginPos + beginMarker.size());
+    if (beginEnd < 0)
+        beginEnd = screen.size();
+    else
+        beginEnd += 1;
+    int code = -1;
+    const int donePos = findRunMarker(screen, doneMarker, beginEnd, false, &code);
+    if (donePos >= beginEnd)
+    {
+        if (hasDone)
+            *hasDone = true;
+        if (codeOut)
+            *codeOut = code;
+        QString body = screen.mid(beginEnd, donePos - beginEnd);
+        if (body.endsWith(QChar('\n')))
+            body.chop(1);
+        return body;
+    }
+    return screen.mid(beginEnd);
+}
+
+//----------------------------------------------
+
 QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
 {
     if (!_workspace || !_owner)
@@ -3745,6 +3921,14 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
         timeoutSec = TOOL_LIMIT("run_command", "timeoutMax");
     const bool background = args.value(QString::fromUtf8("background")).toBool(false);
 
+    RunOutputFilter filter;
+    if (!parseRunOutputFilter(args, &filter, &error))
+    {
+        if (ok)
+            *ok = false;
+        return error;
+    }
+
     const bool outside = commandMayAffectOutside(command, workDir, _workspace);
     const bool system = commandAffectsSystemSettings(command);
     QString relDir = QDir(_workspace->root()).relativeFilePath(workDir);
@@ -3790,40 +3974,99 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
 #ifdef Q_OS_WIN
     if (background)
         shellCommand = QString::fromUtf8("start \"\" %1").arg(command);
-    const QString program = QString::fromUtf8("cmd.exe");
-    const QStringList shellArgs = QStringList()
-                                  << QString::fromUtf8("/s")
-                                  << QString::fromUtf8("/c")
-                                  << shellCommand;
 #else
     if (background)
         shellCommand = QString::fromUtf8("(%1) >/dev/null 2>&1 &").arg(command);
-    const QString program = QString::fromUtf8("/bin/sh");
-    const QStringList shellArgs = QStringList()
-                                  << QString::fromUtf8("-c")
-                                  << shellCommand;
 #endif
 
-    // The command runs as a registered session: its own thread, plus a terminal
-    // the user can open from the composer while the command is still going.
-    QString label = command.trimmed();
-    if (label.size() > 90)
-        label = label.left(87) + QString::fromUtf8("...");
-    CommandSession *session = CommandRegistry::instance()->startCommand(
-        program, shellArgs, workDir, background, label);
-    session->setToolWaiting(true);
-    _runningSession = session;
+    const QString token = QString::fromUtf8("UNIQUE%1X%2")
+            .arg(QCoreApplication::applicationPid())
+            .arg(QDateTime::currentMSecsSinceEpoch());
+    const QString beginMarker = QString::fromUtf8("__UNIQUE_BEGIN_%1__").arg(token);
+    const QString doneMarker = QString::fromUtf8("__UNIQUE_DONE_%1__").arg(token);
+#ifdef Q_OS_WIN
+    // One command line: cmd parses the marker echo before the command runs, so
+    // a program that reads stdin cannot consume the marker; call makes the
+    // errorlevel expansion happen after the command.
+    const QString compound = QString::fromUtf8("echo %1 & ( %2 ) & call echo %3 %^ERRORLEVEL%")
+            .arg(beginMarker, shellCommand, doneMarker);
+#else
+    const QString separator = shellCommand.endsWith(QChar('&'))
+            ? QString::fromUtf8(" ") : QString::fromUtf8("; ");
+    const QString compound = QString::fromUtf8("printf '%1\\n'; %2%3printf '%4 %s\\n' \"$?\"")
+            .arg(beginMarker, shellCommand, separator, doneMarker);
+#endif
+
+    // A real terminal, but hidden: the command runs without popping a window
+    // over the user. The session stays in ShellWindow::sessions(), so the user
+    // can open it himself from the terminal list and watch the same output.
+    // The hidden screen still knows its console size (TerminalScreen::
+    // columns()/rows() fall back to the geometry the window opens with), so
+    // ConPTY gets a real console and the markers stay intact.
+    ShellWindow *shell = new ShellWindow(workDir, 0);
+    _runningShell = shell;
+
+    // A hidden window gets no showEvent, so start the shell explicitly. The
+    // first sendText starts it; the wait below waits for its prompt.
+    if (!shell->sendText(QString(), false))
+    {
+        _runningShell = 0;
+        shell->hide();
+        delete shell;
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8(
+            "Failed to start the command: pseudoconsole is not available.");
+    }
+    {
+        // No repaint in a hidden widget: wait for the shell's first output
+        // (the prompt) in the session buffer, not in the screen widget.
+        QElapsedTimer startClock;
+        QElapsedTimer settle;
+        int lastLen = -1;
+        startClock.start();
+        settle.start();
+        while (shell->shellRunning() && startClock.elapsed() < 3000 && !_interrupted)
+        {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            const int nowLen = shell->sessionText().size();
+            if (nowLen != lastLen)
+            {
+                lastLen = nowLen;
+                settle.restart();
+            }
+            if (nowLen > 0 && settle.elapsed() >= 150)
+                break;
+            QThread::msleep(10);
+        }
+    }
 
     QEventLoop loop;
     QTimer timeout;
     timeout.setSingleShot(true);
     QTimer poll;
-    poll.setInterval(400);
-    QObject::connect(session, SIGNAL(outputAppended(QByteArray)), &loop, SLOT(quit()));
-    QObject::connect(session, SIGNAL(startedOkSignal()), &loop, SLOT(quit()));
-    QObject::connect(session, SIGNAL(finishedSignal()), &loop, SLOT(quit()));
+    poll.setInterval(50);
     QObject::connect(&timeout, SIGNAL(timeout()), &loop, SLOT(quit()));
     QObject::connect(&poll, SIGNAL(timeout()), &loop, SLOT(quit()));
+    QPointer<ShellWindow> shellPtr(shell);
+    QObject::connect(shell, &QObject::destroyed, &loop, [&loop, this]() {
+        _runningShell = 0;
+        if (_runningLoop)
+            _runningLoop->quit();
+    });
+
+    if (!shell->sendText(compound, true))
+    {
+        poll.stop();
+        _runningLoop = 0;
+        shellPtr->stopShell();
+        shellPtr->hide();
+        delete shellPtr.data();
+        _runningShell = 0;
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8("Failed to start the command: the shell is not running.");
+    }
 
     _runningLoop = &loop;
     timeout.start(timeoutSec * 1000);
@@ -3833,76 +4076,121 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
     idleClock.start();
     bool promptArmed = true;
     bool timedOut = false;
+    bool finished = false;
+    bool shellClosed = false;
+    int exitCode = -1;
     int lastLen = 0;
-    while (session->isRunning() && !_interrupted)
+    QString screenText;
+    QString sessionText;
+    while (!_interrupted)
     {
-        loop.exec();
-        if (_interrupted)
-            break;
-        if (!session->isRunning())
-            break;
-        const int nowLen = session->output().size();
-        if (nowLen != lastLen)
+        if (!shellPtr)
         {
-            lastLen = nowLen;
-            idleClock.restart();
-            promptArmed = true;
+            shellClosed = true;
+            break;
+        }
+        // The completion marker is looked for in the session buffer (all
+        // output since the shell started), not in the rendered screen: a
+        // hidden window has no repaint at all and a long output pushes the
+        // marker above the visible screen. The marker is complete on the
+        // line that carries the exit code, so the loop exits at once; the
+        // rest of the output was already written by the shell.
+        sessionText = shellPtr->sessionText();
+        int code = -1;
+        bool hasDone = false;
+        extractTerminalOutput(sessionText, beginMarker, doneMarker, &code, &hasDone);
+        if (hasDone)
+        {
+            finished = true;
+            exitCode = code;
+            break;
+        }
+        if (!shellPtr->shellRunning())
+        {
+            shellClosed = true;
+            break;
         }
         if (!timeout.isActive())
         {
             timedOut = true;
             break;
         }
-        if (background || !promptArmed || idleClock.elapsed() < 1200)
+        const int nowLen = sessionText.size();
+        if (nowLen != lastLen)
+        {
+            lastLen = nowLen;
+            idleClock.restart();
+            promptArmed = true;
+        }
+        if (background || !promptArmed || idleClock.elapsed() < 1200 || !_owner)
+        {
+            loop.exec();
             continue;
-        if (!_owner)
-            continue;
-        const QString soFar = ProjectWorkspace::decodeConsoleOutput(session->output());
+        }
+        const QString soFar = extractTerminalOutput(sessionText, beginMarker, doneMarker, 0, 0);
         if (!looksLikeConsolePrompt(soFar))
+        {
+            loop.exec();
             continue;
+        }
         promptArmed = false;
         timeout.stop();
         QString line;
         const bool sent = _owner->askConsoleInput(soFar, &line);
         if (_interrupted)
             break;
-        if (sent && session->isRunning())
+        if (sent && shellPtr && shellPtr->shellRunning())
         {
-            QByteArray encoded = line.toLocal8Bit();
-            encoded.append("\r\n");
-            session->writeInput(encoded);
+            shellPtr->sendText(line, true);
             idleClock.restart();
         }
         timeout.start(timeoutSec * 1000);
     }
     poll.stop();
     _runningLoop = 0;
-    _runningSession = 0;
+
+    if (shellPtr)
+    {
+        sessionText = shellPtr->sessionText();
+        int code = -1;
+        bool hasDone = false;
+        extractTerminalOutput(sessionText, beginMarker, doneMarker, &code, &hasDone);
+        if (!finished && hasDone)
+        {
+            finished = true;
+            exitCode = code;
+        }
+        screenText = shellPtr->screenText();
+    }
+
+    // The output comes from the session buffer as well: the screen of a
+    // hidden terminal never repaints and a long run loses its top lines there.
+    QString output = extractTerminalOutput(sessionText, beginMarker, doneMarker, 0, 0);
+    if (timedOut && shellPtr)
+        shellPtr->stopShell();
+
+    if (shellPtr)
+    {
+        _runningShell = 0;
+        shellPtr->hide();
+        shellPtr->stopShell();
+        delete shellPtr.data();
+        shell = 0;
+    }
 
     if (_interrupted)
     {
-        session->kill();
-        session->setToolWaiting(false);
         if (ok)
             *ok = false;
         return QString::fromUtf8("STOPPED: the user interrupted the command.");
     }
-    if (!session->startedOk())
+    if (shellClosed && !finished)
     {
-        const QString fail = session->failText();
-        session->setToolWaiting(false);
-        if (ok)
-            *ok = false;
-        return QString::fromUtf8("Failed to start the command: %1")
-            .arg(fail.isEmpty() ? QString::fromUtf8("unknown error") : fail);
+        // The shell ended before printing the completion marker (exit, crash).
+        finished = true;
+        exitCode = -1;
     }
-
-    if (timedOut)
-        session->kill();
-    const bool finished = !timedOut;
-    QString output = ProjectWorkspace::decodeConsoleOutput(session->output());
-    const int sessionExit = session->exitCode();
-    session->setToolWaiting(false);
+    const int sessionExit = exitCode;
 
     // The full log is in ___project___/tmp. The model reply gets the exit code, file:line, and a link.
     QString logRel;
@@ -3921,7 +4209,41 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
         }
     }
 
+    QString displayOutput = output;
+    if (filter.active())
+        displayOutput = filterRunOutput(output, filter);
+
     QString replyBody;
+    if (filter.active())
+    {
+        if (displayOutput.isEmpty())
+            replyBody = QString::fromUtf8("(no lines matched the filter)");
+        else
+        {
+            const int budget = ProjectWorkspace::maxCommandReplyChars();
+            if (displayOutput.size() <= budget)
+                replyBody = displayOutput;
+            else
+            {
+                const QStringList matched = displayOutput.split(QChar('\n'));
+                int used = 0;
+                for (int i = 0; i < matched.size(); ++i)
+                {
+                    const QString row = matched.at(i) + QChar('\n');
+                    if (used + row.size() > budget)
+                    {
+                        replyBody += QString::fromUtf8(
+                                         "... [%1 more matching lines in full log]\n")
+                                         .arg(matched.size() - i);
+                        break;
+                    }
+                    replyBody += row;
+                    used += row.size();
+                }
+            }
+        }
+    }
+    else
     {
         const QStringList allLines = output.split(QChar('\n'));
         QStringList hits;
@@ -4010,7 +4332,7 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
     report = QString::fromUtf8("exit_code=%1\n%2").arg(code).arg(replyBody);
     if (code != 0)
     {
-        const QString lowered = output.toLower();
+        const QString lowered = displayOutput.toLower();
         const bool notFound = (code == 9009)
             || lowered.contains(QString::fromUtf8("is not recognized"))
             || lowered.contains(QString::fromUtf8("не является внутренней"))

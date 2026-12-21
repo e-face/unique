@@ -226,9 +226,7 @@ private:
  * @brief A command in the project directory. The user confirms every run.
  */
 class QEventLoop;
-class QProcess;
-class CommandRunner;
-class CommandSession;
+class ShellWindow;
 
 class FinishTaskTool : public AgentTool
 {
@@ -258,14 +256,11 @@ public:
     virtual void        interrupt();
 
 private:
-    static void killProcessTree(QProcess *process);
     QString runOne(QJsonObject args, bool *ok);
 
     ProjectWorkspace *_workspace;
     Worker           *_owner;
-    QProcess         *_runningProcess;
-    CommandRunner    *_runningRunner;
-    CommandSession   *_runningSession;
+    ShellWindow      *_runningShell;
     QEventLoop       *_runningLoop;
     bool              _interrupted;
 };

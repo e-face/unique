@@ -72,6 +72,18 @@ if [ ! -f "$PKG/opt/unique/agent-desktop/agent-desktop" ]; then
     echo "Ошибка: в поставке нет сервера agent-desktop: $PKG/opt/unique/agent-desktop/agent-desktop. Пересоберите stage через installer/pack-deb.sh после tools/fetch-agent-desktop.sh." >&2
     exit 1
 fi
+# Плагин file_schema (tree-sitter) собирается в bin-ubuntu/plugins, откуда его
+# берёт stage: без него инструмент молча исчезает из списка модели.
+if [ ! -f "$PKG/opt/unique/plugins/libtreesitter.so" ]; then
+    echo "Ошибка: в stage нет плагина file_schema: $PKG/opt/unique/plugins/libtreesitter.so. Пересоберите stage через installer/pack-deb.sh после tools/build-treesitter-plugin.sh." >&2
+    exit 1
+fi
+for LANG in ru zh; do
+    if [ ! -f "$PKG/opt/unique/plugins/strings/$LANG/treesitter.txt" ]; then
+        echo "Ошибка: в stage нет переводов плагина file_schema: $PKG/opt/unique/plugins/strings/$LANG/treesitter.txt" >&2
+        exit 1
+    fi
+done
 find "$PKG" -name "*.prev" -delete
 chmod -R u+rwX "$PKG"
 cp "$ROOT/installer/update/redhat.ini" "$PKG/opt/unique/config/update.ini"

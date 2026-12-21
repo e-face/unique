@@ -5382,8 +5382,8 @@ Continue working or finish the task?</source>
       <translation>命令</translation>
     </message>
     <message>
-      <source>Runs shell commands. Several independent commands can be passed in one call. The user confirms a program and paths outside the project. If the program waits for an input line, the last lines are shown to the user and the answer is written to its stdin. For window programs and servers the background mode is used.</source>
-      <translation>运行 shell 命令。一次调用可以传入多条相互独立的命令。程序以及项目之外的路径由用户确认。若程序等待输入一行，最后几行会显示给用户，用户的回答写入其标准输入。窗口程序和服务器以后台模式启动。</translation>
+      <source>Runs shell commands in a real terminal window: the command is typed into a shell on a pseudo terminal, the output is read and the window is closed when the command ends. Several independent commands can be passed in one call. The user confirms a program and paths outside the project. The filter argument keeps only matching output lines before file:line extraction and before truncation: words are fixed words (case-insensitive), regex is a regular expression. Without filter the reply is unchanged. If the program waits for an input line, the last lines are shown to the user and the answer is written to its stdin. For window programs and servers the background mode is used.</source>
+      <translation>在真实的终端窗口中运行 shell 命令：命令被输入到伪控制台上的 shell，读取输出，命令结束后关闭窗口。一次调用可以传入多条相互独立的命令。程序以及项目之外的路径由用户确认。参数 filter 在提取 file:line 和截断之前只保留匹配的输出行：words 为固定单词（不区分大小写），regex 为正则表达式。没有 filter 时结果不变。若程序等待输入一行，最后几行会显示给用户，用户的回答写入其标准输入。窗口程序和服务器以后台模式启动。</translation>
     </message>
     <message>
       <source>Terminal: type text</source>

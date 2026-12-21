@@ -306,10 +306,14 @@ const BuiltinRow kBuiltins[] = {
       "The files go to the given folder or to ___project___/tmp, and they can be shown in chat as a picture.",
       false },
     { "run_command", "Command",
-      "Runs shell commands. Several independent commands can be passed in one call. "
-      "The user confirms a program and paths outside the project. If the program waits for an input line, "
-      "the last lines are shown to the user and the answer is written to its stdin. "
-      "For window programs and servers the background mode is used.",
+      "Runs shell commands in a real terminal window: the command is typed into a shell on a "
+      "pseudo terminal, the output is read and the window is closed when the command ends. "
+      "Several independent commands can be passed in one call. The user confirms a program and "
+      "paths outside the project. The filter argument keeps only matching output lines before "
+      "file:line extraction and before truncation: words are fixed words (case-insensitive), "
+      "regex is a regular expression. Without filter the reply is unchanged. If the program "
+      "waits for an input line, the last lines are shown to the user and the answer is written "
+      "to its stdin. For window programs and servers the background mode is used.",
       false },
     { "terminal_write", "Terminal: type text",
       "Types text into the interactive terminal window: a real shell on a pseudo terminal. "

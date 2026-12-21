@@ -16,8 +16,11 @@ if [ ! -f "$ROOT/3rdparty/tree-sitter/grammars/cpp/src/parser.c" ]; then
     exit 1
 fi
 
-mkdir -p "$ROOT/build/plugins-treesitter" "$ROOT/bin-ubuntu/plugins"
-cd "$ROOT/build/plugins-treesitter"
+# A separate build directory: build/plugins-treesitter holds the MinGW objects
+# of the Windows plugin, and reusing them on Linux would make make skip every
+# compile and fail at link time.
+mkdir -p "$ROOT/build/plugins-treesitter-linux" "$ROOT/bin-ubuntu/plugins"
+cd "$ROOT/build/plugins-treesitter-linux"
 qmake "$ROOT/plugins/treesitter/treesitter.pro" -o Makefile
 make -j4
 

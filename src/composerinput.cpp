@@ -1,8 +1,6 @@
 #include "composerinput.h"
 #include "shellwindow.h"
 #include <QCoreApplication>
-#include "commandregistry.h"
-#include "commandsession.h"
 #include <QAction>
 #include <QMenu>
 //----------------------------------------------
@@ -599,7 +597,7 @@ ComposerInput::ComposerInput(QWidget *parent)
     _commandsButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     _commandsButton->hide();
     connect(_commandsButton, SIGNAL(clicked()), this, SLOT(sltCommandsClicked()));
-    connect(CommandRegistry::instance(), SIGNAL(sessionsChanged()),
+    connect(ShellWindow::notifier(), SIGNAL(sessionsChanged()),
             this, SLOT(sltUpdateCommandsButton()));
 
     _schemaButton = new QPushButton(this);
@@ -700,22 +698,7 @@ ComposerInput::ComposerInput(QWidget *parent)
 void ComposerInput::sltCommandsClicked()
 {
     QMenu menu(this);
-    const QList<CommandSession *> list = CommandRegistry::instance()->sessions();
-    QList<CommandSession *> running;
-    for (int i = 0; i < list.size(); ++i)
-        if (list.at(i) && list.at(i)->isRunning())
-            running.append(list.at(i));
-    for (int i = 0; i < running.size(); ++i)
-    {
-        QAction *act = menu.addAction(running.at(i)->label());
-        act->setData(QVariant::fromValue<qulonglong>(
-            reinterpret_cast<qulonglong>(running.at(i))));
-    }
-    // Real terminal sessions live in their own registry: the worker may create
-    // one without showing it, and this is the list where the user opens it.
     const QList<ShellWindow *> shells = ShellWindow::sessions();
-    if (!running.isEmpty() && !shells.isEmpty())
-        menu.addSeparator();
     foreach (ShellWindow *shell, shells)
     {
         if (!shell)
@@ -724,7 +707,7 @@ void ComposerInput::sltCommandsClicked()
         act->setData(QString::fromUtf8("shell:%1")
                          .arg(QString::number(reinterpret_cast<qulonglong>(shell))));
     }
-    if (running.isEmpty() && shells.isEmpty())
+    if (shells.isEmpty())
         return;
     QAction *chosen = menu.exec(_commandsButton->mapToGlobal(QPoint(0, -menu.sizeHint().height())));
     if (!chosen)
@@ -740,25 +723,16 @@ void ComposerInput::sltCommandsClicked()
             shell->raise();
             shell->activateWindow();
         }
-        return;
     }
-    CommandSession *session =
-        reinterpret_cast<CommandSession *>(chosen->data().toULongLong());
-    if (session)
-        CommandRegistry::instance()->openTerminal(session);
 }
 
 //----------------------------------------------
 
 void ComposerInput::sltUpdateCommandsButton()
 {
-    int n = 0;
-    const QList<CommandSession *> list = CommandRegistry::instance()->sessions();
-    for (int i = 0; i < list.size(); ++i)
-        if (list.at(i) && list.at(i)->isRunning())
-            ++n;
-    _commandsButton->setText(QString::fromUtf8("%1").arg(n));
-    _commandsButton->setVisible(n > 0);
+    const QList<ShellWindow *> shells = ShellWindow::sessions();
+    _commandsButton->setText(QString::fromUtf8("%1").arg(shells.size()));
+    _commandsButton->setVisible(!shells.isEmpty());
 }
 
 //----------------------------------------------

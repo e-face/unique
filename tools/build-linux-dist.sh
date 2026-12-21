@@ -24,5 +24,14 @@ if [ -z "$(sed -n 's/.*UNIQUE_APP_VERSION "\(.*\)".*/\1/p' "$REPO/src/appversion
     exit 1
 fi
 
+# The file_schema tool lives in the tree-sitter plugin (plugins/treesitter).
+# pack-deb.sh copies bin-ubuntu/plugins and refuses a stage without the plugin,
+# so build the Linux shared object when it is missing or older than its sources.
+TS_PLUGIN="$REPO/bin-ubuntu/plugins/libtreesitter.so"
+if [ ! -f "$TS_PLUGIN" ] || [ -n "$(find "$REPO/plugins/treesitter" -type f -newer "$TS_PLUGIN" | head -1)" ]; then
+    echo "Building the file_schema plugin for Linux"
+    bash "$REPO/tools/build-treesitter-plugin.sh"
+fi
+
 bash "$REPO/installer/pack-deb.sh" all "$BINARY"
 bash "$REPO/installer/pack-rpm.sh" "$BINARY"

@@ -1,6 +1,7 @@
 #include "ptyprocess.h"
 //----------------------------------------------
 #include <QFile>
+#include <QProcess>
 //----------------------------------------------
 
 #ifdef Q_OS_WIN
@@ -236,8 +237,21 @@ bool PtyProcess::start(const QString &workDir, const QString &shell, int cols, i
         emit failedText(QString::fromUtf8("Не удалось подготовить атрибуты процесса."));
         return false;
     }
-    fnUpdateAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
-                      console, sizeof(console), NULL, NULL);
+    const BOOL updated = fnUpdateAttribute(startup.lpAttributeList, 0,
+                                           PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
+                                           console, sizeof(console), NULL, NULL);
+    if (!updated)
+    {
+        const DWORD updateError = GetLastError();
+        fnDeleteAttributeList(startup.lpAttributeList);
+        HeapFree(GetProcessHeap(), 0, startup.lpAttributeList);
+        fnClosePseudoConsole(console);
+        CloseHandle(inWrite);
+        CloseHandle(outRead);
+        emit failedText(QString::fromUtf8("Не удалось привязать псевдоконсоль: ошибка %1.")
+                        .arg(int(updateError)));
+        return false;
+    }
 
     QString command = shell;
     if (command.isEmpty())
@@ -399,6 +413,29 @@ void PtyProcess::resize(int cols, int rows)
 
 void PtyProcess::stop()
 {
+#ifdef Q_OS_WIN
+    // cmd.exe or sh may have started a compiler or a server: terminate the
+    // whole tree, not only the shell process that owns the pseudoconsole.
+    if (_process)
+    {
+        const DWORD pid = GetProcessId((HANDLE)_process);
+        if (pid > 0)
+        {
+            QProcess::startDetached(QString::fromUtf8("taskkill"),
+                                    QStringList()
+                                        << QString::fromUtf8("/F")
+                                        << QString::fromUtf8("/T")
+                                        << QString::fromUtf8("/PID")
+                                        << QString::number(qint64(pid)));
+        }
+    }
+#else
+    if (_childPid > 0)
+    {
+        // The child called setsid(), so its process group id is its pid.
+        ::kill(-(pid_t)_childPid, SIGKILL);
+    }
+#endif
     if (_reader)
     {
         _reader->requestInterruption();

@@ -10,6 +10,9 @@
 #include <QString>
 #include <QVector>
 
+class QContextMenuEvent;
+class QMimeData;
+
 //----------------------------------------------
 
 /**
@@ -47,11 +50,16 @@ signals:
     void sizeChanged();
 
 protected:
+    virtual void paintEvent(QPaintEvent *event);
     virtual void keyPressEvent(QKeyEvent *event);
     virtual void resizeEvent(QResizeEvent *event);
     virtual void mousePressEvent(QMouseEvent *event);
+    virtual void contextMenuEvent(QContextMenuEvent *event);
+    virtual void insertFromMimeData(const QMimeData *source);
 
 private:
+    void syncCursor();
+    void pasteFromClipboard();
     void processChar(const QChar &ch);
     void handleCsi(const QChar &finalChar);
     void applySgr(const QVector<int> &params);

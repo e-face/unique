@@ -40,6 +40,18 @@ public:
     }
 
     /**
+     * @brief true when invoke() must run in the GUI thread.
+     *
+     * The tool still gets its own call thread; that thread posts a queued
+     * event to the GUI thread and waits for the result. Use it for tools that
+     * create QWidget objects or call QObject singletons with GUI affinity.
+     */
+    virtual bool requiresMainThread() const
+    {
+        return false;
+    }
+
+    /**
      * @brief Run the function.
      * @param argumentsJson JSON object of arguments from the model.
      * @param ok false if the call failed (the error text is the return value).

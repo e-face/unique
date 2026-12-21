@@ -48,10 +48,32 @@ else
     echo "warning: no libvosk.so in bin-ubuntu/vosk" >&2
 fi
 
-# The CAD plugin is architecture specific: take the Linux shared object.
+# The tool plugins are architecture specific shared objects built into
+# bin-ubuntu/plugins (CAD, tree-sitter). The text catalogues are plain UTF-8
+# files of the source tree and go into every package: otherwise a plugin falls
+# back to English.
 if [ -d "$ROOT/bin-ubuntu/plugins" ]; then
     cp -a "$ROOT/bin-ubuntu/plugins" "$STAGE/opt/unique/"
+else
+    mkdir -p "$STAGE/opt/unique/plugins"
 fi
+if [ -d "$ROOT/plugins/strings" ]; then
+    mkdir -p "$STAGE/opt/unique/plugins/strings"
+    cp -a "$ROOT/plugins/strings/." "$STAGE/opt/unique/plugins/strings/"
+fi
+# file_schema is the tool of the tree-sitter plugin. Without the shared object
+# the tool silently disappears from the model tool list, so a package without
+# the plugin is not built.
+if [ ! -f "$STAGE/opt/unique/plugins/libtreesitter.so" ]; then
+    echo "Ошибка: в поставке нет плагина file_schema: $STAGE/opt/unique/plugins/libtreesitter.so. Запустите tools/build-treesitter-plugin.sh перед упаковкой." >&2
+    exit 1
+fi
+for LANG in ru zh; do
+    if [ ! -f "$STAGE/opt/unique/plugins/strings/$LANG/treesitter.txt" ]; then
+        echo "Ошибка: в поставке нет переводов плагина file_schema: $STAGE/opt/unique/plugins/strings/$LANG/treesitter.txt" >&2
+        exit 1
+    fi
+done
 if [ -f "$ROOT/bin/cad/cad_runner.py" ]; then
     mkdir -p "$STAGE/opt/unique/cad"
     cp -a "$ROOT/bin/cad/." "$STAGE/opt/unique/cad/"

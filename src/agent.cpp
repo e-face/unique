@@ -1,6 +1,7 @@
 #include "agent.h"
 //----------------------------------------------
 #include "agenttool.h"
+#include "toolrunner.h"
 #include "applocale.h"
 #include "appsettings.h"
 #include "llmclient.h"
@@ -461,7 +462,9 @@ QString Agent::invokeTool(QString name, QString argumentsJson, bool *ok)
     const bool nested = (name == QString::fromUtf8("delegate_task")
                          || name == QString::fromUtf8("run_tool"));
     const int span = nested ? 0 : AppSettings::instance()->beginWork();
-    const QString result = tool->invoke(arguments, &localOk);
+    ++_toolCallDepth;
+    const QString result = runAgentToolDetached(tool, arguments, &localOk);
+    --_toolCallDepth;
     if (span)
         AppSettings::instance()->endWork(span);
     if (ok)
@@ -557,6 +560,9 @@ void Agent::deliverTaskReport(const QString &report)
     LlmMessage message;
     message.role = LlmRoleAssistant;
     message.content = trimmed;
+    // The report is already shown through reportMessage: the stored copy is
+    // never published again by a later assistantMessage/feed replay.
+    message.hideInUi = true;
     _history.append(message);
     emit reportMessage(trimmed);
     emit historyChanged();
@@ -2561,7 +2567,7 @@ void Agent::handleToolCalls(LlmMessage message)
             AppSettings::instance()->noteToolCall(tool->name());
             QElapsedTimer t;
             t.start();
-            result = tool->invoke(arguments, &ok);
+            result = runAgentToolDetached(tool, arguments, &ok);
             const qint64 ms = t.elapsed();
             if (span)
                 AppSettings::instance()->endWork(span);

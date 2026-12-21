@@ -24,7 +24,7 @@ DESTDIR = $$PWD/../../bin/plugins
 # The Linux distribution of Unique is assembled from bin-ubuntu (pack-deb.sh
 # copies bin-ubuntu/plugins), so the shared object lands there.
 unix: DESTDIR = $$PWD/../../bin-ubuntu/plugins
-OBJECTS_DIR = $$PWD/../../build/plugins-treesitter
+OBJECTS_DIR = $$OUT_PWD/obj
 
 TS_ROOT = $$PWD/../..
 TS_LIB  = $$TS_ROOT/3rdparty/tree-sitter/runtime/lib
@@ -36,15 +36,20 @@ INCLUDEPATH += $$TS_ROOT/3rdparty/tree-sitter/grammars/php/php/src
 
 # The grammars are huge generated C files (the C++ and Fortran ones are 25-35
 # MB of tables): -O1 keeps the compile time of one file within a minute.
-win32-g++|unix-g++ {
+unix|win32-g++ {
     QMAKE_CFLAGS_RELEASE   = -O1 -std=gnu11
     QMAKE_CXXFLAGS_RELEASE = -O1 -std=gnu++11
     QMAKE_CFLAGS_DEBUG     = -O0 -std=gnu11
     QMAKE_CXXFLAGS_DEBUG   = -O0 -std=gnu++11
 }
-win32-msvc* {
-    QMAKE_CFLAGS_RELEASE   = /O1
-    QMAKE_CXXFLAGS_RELEASE = /O1
+win32:contains(QMAKE_CC, cl) {
+    # The 64-bit MSI builds its own copy of the plugin with MSVC
+    # (tools\build-win64.ps1). The custom mkspec tools\mkspec-win64 does not
+    # match the win32-msvc* scope, so the compiler variable is checked instead.
+    # The generated tree-sitter parsers need C11 designated initializers and
+    # _Static_assert; the shared CRT (/MD) matches Unique.exe.
+    QMAKE_CFLAGS_RELEASE   = /O1 /MD /std:c11 /D_CRT_SECURE_NO_WARNINGS
+    QMAKE_CXXFLAGS_RELEASE = /O1 /MD /std:c++14 /utf-8
 }
 unix: QMAKE_CXXFLAGS += -fvisibility=hidden
 

@@ -268,7 +268,7 @@ void JournalWidget::rebuildFromEntries()
     }
 }
 
-//----------------------------------------------
+ //----------------------------------------------
 
 void JournalWidget::attachAgent(Agent *agent, QString label, QString workerId)
 {
@@ -1022,8 +1022,23 @@ void JournalWidget::sltJournalAssistant(const QString &text)
     const QString body = text.trimmed();
     if (body.isEmpty())
         return;
-    addPermanent(exchangeTitle(from, to, firstJournalLine(body)), text, false,
-                 workerIdFor(sender()));
+    const QString workerId = workerIdFor(sender());
+    // The report of finish_task/complete_task comes as reportMessage, and the
+    // same text may arrive again as a plain assistant message (the reply of that
+    // turn or a later request). The journal prints every text once: a repeat of
+    // the same non-user text from the same worker is skipped, so one run shows
+    // one report block, never two identical ones.
+    for (int i = _entries.size() - 1; i >= 0 && i >= _entries.size() - 20; --i)
+    {
+        const JournalEntry &entry = _entries.at(i);
+        if (entry.fromUser || entry.text.trimmed() != body)
+            continue;
+        if (!workerId.isEmpty() && !entry.workerId.isEmpty()
+            && entry.workerId != workerId)
+            continue;
+        return;
+    }
+    addPermanent(exchangeTitle(from, to, firstJournalLine(body)), text, false, workerId);
 }
 
 //----------------------------------------------

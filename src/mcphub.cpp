@@ -187,6 +187,11 @@ public:
         return _schema;
     }
 
+    virtual bool requiresMainThread() const
+    {
+        return true;
+    }
+
     virtual QString invoke(QString argumentsJson, bool *ok)
     {
         return McpHub::instance()->callForOwner(_templateId, _ownerId, _mcpName,

@@ -33,6 +33,7 @@ INCLUDEPATH += $$PWD/src
 HEADERS += \
     src/agent.h \
     src/agenttool.h \
+    src/toolrunner.h \
     src/appicons.h \
     src/applocale.h \
     src/aboutdialog.h \
@@ -110,10 +111,6 @@ HEADERS += \
     src/workerschema.h \
     src/workermanager.h \
     src/workertools.h \
-    src/commandrunner.h \
-    src/commandsession.h \
-    src/commandregistry.h \
-    src/terminalwindow.h \
     src/ptyprocess.h \
     src/terminalscreen.h \
     src/shellwindow.h \
@@ -186,6 +183,7 @@ SOURCES += \
     src/speechinput.cpp \
     src/teamschemaeditor.cpp \
     src/toolcatalog.cpp \
+    src/toolrunner.cpp \
     src/updatechecker.cpp \
     src/vcsrepo.cpp \
     src/windowchrome.cpp \
@@ -194,10 +192,6 @@ SOURCES += \
     src/workerschema.cpp \
     src/workermanager.cpp \
     src/workertools.cpp \
-    src/commandrunner.cpp \
-    src/commandsession.cpp \
-    src/commandregistry.cpp \
-    src/terminalwindow.cpp \
     src/ptyprocess.cpp \
     src/terminalscreen.cpp \
     src/shellwindow.cpp

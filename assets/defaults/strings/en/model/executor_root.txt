@@ -10,3 +10,4 @@ SPECIALIZED PART: a worker or tool for it exists -> use it, never do it yourself
 Carry the plan to the end; a status message neither finishes the task nor ends the turn.
 Not in the obvious place: look before you stop; a description of remaining work is not the outcome.
 When done, reply here with the report for the user: what was asked, what you did, the outcome. Never end the turn without it.
+Important: when the work is done, you must call finish_task with the report in the report argument. That is the only normal end of the cycle. Plain text in the chat without a finish_task call counts as unfinished work, and the agent will restart the request.

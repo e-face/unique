@@ -6,11 +6,18 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QResizeEvent>
+#include <QPainter>
 #include <QScrollBar>
 #include <QTextBlock>
 #include <QTextBlockFormat>
+#include <QTextOption>
 #include <QApplication>
 #include <QClipboard>
+#include <QContextMenuEvent>
+#include <QCoreApplication>
+#include <QKeySequence>
+#include <QMenu>
+#include <QMimeData>
 //----------------------------------------------
 
 namespace
@@ -54,6 +61,18 @@ int utf8CompletePrefix(const QByteArray &data)
         return data.size();
     return start;
 }
+
+// A terminal understands a carriage return as Enter. Clipboard text from
+// Windows uses CRLF and other sources use LF, so both become a single CR;
+// otherwise a multi-line paste would leave stray line feeds in the shell.
+QString normalizePastedText(const QString &text)
+{
+    QString result = text;
+    result.replace(QString::fromUtf8("\r\n"), QString::fromUtf8("\n"));
+    result.replace(QChar('\r'), QChar('\n'));
+    result.replace(QChar('\n'), QChar('\r'));
+    return result;
+}
 }
 
 //----------------------------------------------
@@ -65,15 +84,18 @@ TerminalScreen::TerminalScreen(QWidget *parent)
     setObjectName(QString::fromUtf8("terminalScreen"));
     setReadOnly(true);
     setUndoRedoEnabled(false);
-    setLineWrapMode(QPlainTextEdit::NoWrap);
+    setLineWrapMode(QPlainTextEdit::WidgetWidth);
+    setWordWrapMode(QTextOption::WrapAnywhere);
     setFrameShape(QFrame::NoFrame);
     setCursorWidth(8);
     setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setFocusPolicy(Qt::StrongFocus);
 
-    QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    mono.setPointSize(9);
-    setFont(mono);
+    // The terminal uses the application font (family and point size) set in
+    // main.cpp and refreshed by MainWindow::applyAppStyle, not a fixed small
+    // monospace font. applyTheme() below re-syncs it on every theme/font change.
+    setFont(QApplication::font());
 
     _background = QColor(16, 16, 16);
     _foreground = QColor(220, 220, 220);
@@ -89,11 +111,63 @@ void TerminalScreen::applyTheme(const QColor &background, const QColor &foregrou
 {
     _background = background;
     _foreground = foreground;
+
+    // MainWindow::applyAppStyle() sets the point size on QApplication::font()
+    // and then calls ShellWindow::applyTheme() for every terminal window, so
+    // this is the point where the terminal font follows the main window.
+    const QFont appFont = QApplication::font();
+    const bool fontChanged = (font() != appFont);
+    if (fontChanged)
+        setFont(appFont);
+    const int cellWidth = qMax(2, fontMetrics().width(QChar('M')));
+    if (cursorWidth() != cellWidth)
+        setCursorWidth(cellWidth);
+    if (fontChanged)
+    {
+        emit sizeChanged();
+        syncCursor();
+    }
+
     QPalette pal = palette();
     pal.setColor(QPalette::Base, background);
     pal.setColor(QPalette::Text, foreground);
     setPalette(pal);
     resetFormat();
+
+    // The scroll bars of a QPlainTextEdit otherwise keep the light system
+    // Fusion/Windows look inside the dark terminal. Derive the track and the
+    // handle from the theme pair passed by the main window and restyle both
+    // bars every time the theme changes.
+    QColor track = background;
+    if (foreground.lightness() > background.lightness())
+        track = background.lighter(118);
+    else
+        track = background.darker(118);
+    QColor handle;
+    handle.setRgb((track.red() * 55 + foreground.red() * 45) / 100,
+                  (track.green() * 55 + foreground.green() * 45) / 100,
+                  (track.blue() * 55 + foreground.blue() * 45) / 100);
+    setStyleSheet(QString::fromUtf8(
+                      "QPlainTextEdit#terminalScreen { background:%1; color:%2;"
+                      " border:none; selection-background-color:#2d5b8a; }"
+                      "QScrollBar:vertical { background:%3; width:12px; margin:0px;"
+                      " border:none; }"
+                      "QScrollBar::handle:vertical { background:%4; min-height:28px;"
+                      " border-radius:4px; margin:2px; }"
+                      "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {"
+                      " height:0px; background:none; border:none; }"
+                      "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {"
+                      " background:%3; }"
+                      "QScrollBar:horizontal { background:%3; height:12px; margin:0px;"
+                      " border:none; }"
+                      "QScrollBar::handle:horizontal { background:%4; min-width:28px;"
+                      " border-radius:4px; margin:2px; }"
+                      "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {"
+                      " width:0px; background:none; border:none; }"
+                      "QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {"
+                      " background:%3; }")
+                  .arg(background.name(), foreground.name(), track.name(),
+                       handle.name()));
 }
 
 //----------------------------------------------
@@ -116,6 +190,39 @@ void TerminalScreen::resetScreen()
     _csi.clear();
     _state = 0;
     resetFormat();
+    syncCursor();
+}
+
+//----------------------------------------------
+
+void TerminalScreen::paintEvent(QPaintEvent *event)
+{
+    QPlainTextEdit::paintEvent(event);
+
+    // A read-only QPlainTextEdit hides its caret when the widget is not the
+    // focus widget (and the worker terminal is created in the background).
+    // Draw our own inverse block at the real input position so the user sees
+    // where typing goes as soon as the terminal window opens.
+    const QRect caret = cursorRect();
+    if (!caret.isValid())
+        return;
+    const QFontMetrics metrics(font());
+    const int cellWidth = qMax(2, metrics.width(QChar('M')));
+    const int cellHeight = qMax(1, metrics.height());
+    QRect block(caret.left(), caret.top(), cellWidth, cellHeight);
+    QPainter painter(viewport());
+    painter.setClipRect(viewport()->rect());
+    painter.setCompositionMode(QPainter::CompositionMode_Difference);
+    painter.fillRect(block, _foreground);
+}
+
+//----------------------------------------------
+
+void TerminalScreen::syncCursor()
+{
+    setTextCursor(_cursor);
+    ensureCursorVisible();
+    viewport()->update();
 }
 
 //----------------------------------------------
@@ -132,6 +239,7 @@ void TerminalScreen::feed(const QByteArray &chunk)
     _pending.remove(0, usable);
     for (int i = 0; i < text.size(); ++i)
         processChar(text.at(i));
+    syncCursor();
 }
 
 //----------------------------------------------
@@ -220,6 +328,12 @@ void TerminalScreen::processChar(const QChar &ch)
 void TerminalScreen::putChar(const QChar &ch)
 {
     _cursor.setCharFormat(_format);
+    // Terminal output overwrites the cell under the cursor. Inserting there
+    // would shift the rest of the line and duplicate a screen repaint (ConPTY
+    // sends one after a resize or cursor addressing).
+    const QTextBlock block = _cursor.block();
+    if (_cursor.positionInBlock() < block.length() - 1)
+        _cursor.deleteChar();
     _cursor.insertText(QString(ch), _format);
 }
 
@@ -234,8 +348,18 @@ void TerminalScreen::carriageReturn()
 
 void TerminalScreen::newLine()
 {
-    _cursor.movePosition(QTextCursor::EndOfBlock);
-    _cursor.insertBlock(QTextBlockFormat(), _format);
+    // Move to the start of the next existing block when the screen is being
+    // redrawn over old lines; append a new block only after the last line.
+    const QTextBlock next = _cursor.block().next();
+    if (next.isValid())
+    {
+        _cursor.setPosition(next.position());
+    }
+    else
+    {
+        _cursor.movePosition(QTextCursor::EndOfBlock);
+        _cursor.insertBlock(QTextBlockFormat(), _format);
+    }
     setTextCursor(_cursor);
     ensureCursorVisible();
 }
@@ -503,6 +627,50 @@ void TerminalScreen::mousePressEvent(QMouseEvent *event)
 
 //----------------------------------------------
 
+void TerminalScreen::pasteFromClipboard()
+{
+    const QString text = normalizePastedText(QApplication::clipboard()->text());
+    if (!text.isEmpty())
+        emit inputReady(text.toUtf8());
+}
+
+//----------------------------------------------
+
+void TerminalScreen::insertFromMimeData(const QMimeData *source)
+{
+    if (!source)
+        return;
+    const QString text = normalizePastedText(source->text());
+    if (!text.isEmpty())
+        emit inputReady(text.toUtf8());
+}
+
+//----------------------------------------------
+
+void TerminalScreen::contextMenuEvent(QContextMenuEvent *event)
+{
+    if (!event)
+        return;
+
+    QMenu menu(this);
+    QAction *copyAction = menu.addAction(
+        QCoreApplication::translate("QWidgetTextControl", "&Copy"));
+    copyAction->setShortcut(QKeySequence::Copy);
+    copyAction->setEnabled(textCursor().hasSelection());
+    connect(copyAction, &QAction::triggered, this, &QPlainTextEdit::copy);
+
+    QAction *pasteAction = menu.addAction(
+        QCoreApplication::translate("QWidgetTextControl", "&Paste"));
+    pasteAction->setShortcut(QKeySequence::Paste);
+    pasteAction->setEnabled(!QApplication::clipboard()->text().isEmpty());
+    connect(pasteAction, &QAction::triggered, this, &TerminalScreen::pasteFromClipboard);
+
+    menu.exec(event->globalPos());
+    event->accept();
+}
+
+//----------------------------------------------
+
 void TerminalScreen::keyPressEvent(QKeyEvent *event)
 {
     const int key = event->key();
@@ -513,11 +681,14 @@ void TerminalScreen::keyPressEvent(QKeyEvent *event)
         QPlainTextEdit::keyPressEvent(event);
         return;
     }
-    if (key == Qt::Key_V && (modifiers & Qt::ControlModifier) && (modifiers & Qt::ShiftModifier))
+    if (key == Qt::Key_V && (modifiers & Qt::ControlModifier) && !(modifiers & Qt::AltModifier))
     {
-        const QString text = QApplication::clipboard()->text();
-        if (!text.isEmpty())
-            emit inputReady(text.toUtf8());
+        pasteFromClipboard();
+        return;
+    }
+    if (key == Qt::Key_Insert && (modifiers & Qt::ShiftModifier))
+    {
+        pasteFromClipboard();
         return;
     }
 
