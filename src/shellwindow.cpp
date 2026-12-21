@@ -67,6 +67,10 @@ ShellWindow::ShellWindow(const QString &workDir, QWidget *parent)
     , _pty(0)
     , _workDir(workDir)
     , _started(false)
+    , _sessionCursor(0)
+    , _frameActive(false)
+    , _frameCursor(0)
+    , _frameSuppress(0)
     , _sessionState(0)
 {
     g_terminals.append(this);
@@ -143,6 +147,8 @@ QString ShellWindow::screenText() const
 
 QString ShellWindow::sessionText() const
 {
+    if (_frameActive && !_frameText.isEmpty())
+        return cleanLines(_sessionText + _frameText.mid(_frameSuppress));
     return cleanLines(_sessionText);
 }
 
@@ -150,7 +156,7 @@ QString ShellWindow::sessionText() const
 
 bool ShellWindow::promptReady() const
 {
-    return _pty && _pty->isRunning() && !_sessionText.trimmed().isEmpty();
+    return _pty && _pty->isRunning() && !sessionText().trimmed().isEmpty();
 }
 
 //----------------------------------------------
@@ -274,6 +280,12 @@ void ShellWindow::startShell()
     _sessionText.clear();
     _sessionPending.clear();
     _sessionState = 0;
+    _sessionCursor = 0;
+    _frameActive = false;
+    _frameText.clear();
+    _frameCursor = 0;
+    _frameSuppress = 0;
+    _csi.clear();
     // A window the worker opened is not on screen: taking the focus would pull
     // it away from the main window for nothing.
     if (isVisible())
@@ -290,6 +302,91 @@ void ShellWindow::sltOutput(const QByteArray &chunk)
     appendSessionText(chunk);
     if (_screen)
         _screen->feed(chunk);
+}
+
+//----------------------------------------------
+
+void ShellWindow::writeSessionChar(QString &buf, int &cursor, QChar ch) const
+{
+    if (cursor < 0)
+        cursor = 0;
+    if (cursor > buf.size())
+        cursor = buf.size();
+    if (cursor < buf.size())
+    {
+        if (buf.at(cursor) == QChar('\n'))
+            buf.insert(cursor, ch);
+        else
+            buf[cursor] = ch; // overwrite the cell under the cursor
+    }
+    else
+    {
+        buf.append(ch);
+    }
+    ++cursor;
+}
+
+//----------------------------------------------
+
+void ShellWindow::checkFrameDuplicate()
+{
+    // A ConPTY repaint resends the whole screen from its first line. While the
+    // staged frame grows it is compared with the tail of the committed buffer:
+    // when the staged text fills the same number of characters and equals the
+    // tail, this frame is a redraw of what is already there. The remaining
+    // characters beyond that length are new output and go to the buffer.
+    if (!_frameActive || _frameSuppress > 0)
+        return;
+    const int n = _frameText.size();
+    if (n < 16)
+        return;
+    const int size = _sessionText.size();
+    if (n <= size && _sessionText.at(size - n) == _frameText.at(0)
+        && _sessionText.endsWith(_frameText))
+    {
+        _frameSuppress = n;
+        return;
+    }
+    // The committed copy already got its line feed while this frame has not
+    // reached the CRLF yet.
+    if (n + 1 <= size && _sessionText.at(size - n - 1) == _frameText.at(0)
+        && _sessionText.endsWith(_frameText + QChar('\n')))
+        _frameSuppress = n + 1;
+}
+
+//----------------------------------------------
+
+void ShellWindow::beginScreenFrame()
+{
+    // ConPTY clears the screen and homes the cursor when it starts a whole
+    // screen redraw (ESC[2J, ESC[H).
+    closeScreenFrame();
+    _frameActive = true;
+    _frameText.clear();
+    _frameCursor = 0;
+    _frameSuppress = 0;
+}
+
+//----------------------------------------------
+
+void ShellWindow::closeScreenFrame()
+{
+    if (!_frameActive)
+        return;
+    const int extra = _frameText.size() - _frameSuppress;
+    if (extra > 0)
+    {
+        // Keep the frame, or only the part after the repeated screen.
+        const QString tail = _frameText.mid(_frameSuppress);
+        if (!_sessionText.isEmpty() && !_sessionText.endsWith(QChar('\n')))
+            _sessionText.append(QChar('\n'));
+        _sessionText.append(tail);
+        _sessionCursor = _sessionText.size();
+    }
+    _frameActive = false;
+    _frameText.clear();
+    _frameCursor = 0;
+    _frameSuppress = 0;
 }
 
 //----------------------------------------------
@@ -314,31 +411,82 @@ void ShellWindow::appendSessionText(const QByteArray &chunk)
             if (code == 0x1B)
             {
                 _sessionState = 1;
+                _csi.clear();
                 continue;
             }
-            if (code == '\r' || code == '\n')
+            // Printable text goes to the staged screen frame or straight to
+            // the committed buffer when no frame is open.
+            if (code >= 0x20 && code != 0x7F)
             {
-                if (_sessionText.isEmpty() || _sessionText.endsWith(QChar('\n')))
-                    continue; // CR/LF pairs and the leading newline add nothing
-                _sessionText.append(QChar('\n'));
-                continue;
-            }
-            if (code == '\b')
-            {
-                if (!_sessionText.isEmpty())
-                    _sessionText.chop(1);
+                if (_frameActive)
+                {
+                    writeSessionChar(_frameText, _frameCursor, ch);
+                    checkFrameDuplicate();
+                    continue;
+                }
+                writeSessionChar(_sessionText, _sessionCursor, ch);
                 continue;
             }
             if (code == '\t')
             {
-                _sessionText.append(QString::fromUtf8("        "));
+                for (int k = 0; k < 8; ++k)
+                {
+                    if (_frameActive)
+                        writeSessionChar(_frameText, _frameCursor, QChar(' '));
+                    else
+                        writeSessionChar(_sessionText, _sessionCursor, QChar(' '));
+                }
+                if (_frameActive)
+                    checkFrameDuplicate();
+                continue;
+            }
+            // Control characters act on the line of the buffer they arrive in:
+            // the staged frame while it is being received, the committed text
+            // when no frame is open.
+            QString *buf = &_sessionText;
+            int *cur = &_sessionCursor;
+            if (_frameActive)
+            {
+                buf = &_frameText;
+                cur = &_frameCursor;
+            }
+            if (code == '\r')
+            {
+                // Carriage return: back to the start of the line. The next
+                // characters overwrite it (progress like "Enumerating 12%\r").
+                int lineStart = 0;
+                if (*cur > 0)
+                    lineStart = buf->lastIndexOf(QChar('\n'), *cur - 1) + 1;
+                *cur = lineStart;
+                continue;
+            }
+            if (code == '\n')
+            {
+                *cur = buf->size();
+                if (buf->isEmpty() || buf->endsWith(QChar('\n')))
+                    continue; // CR/LF pairs and the leading newline add nothing
+                buf->append(QChar('\n'));
+                *cur = buf->size();
+                if (_frameActive)
+                    checkFrameDuplicate();
+                continue;
+            }
+            if (code == '\b')
+            {
+                int lineStart = 0;
+                if (*cur > 0)
+                    lineStart = buf->lastIndexOf(QChar('\n'), *cur - 1) + 1;
+                if (*cur > lineStart)
+                {
+                    buf->remove(*cur - 1, 1);
+                    --(*cur);
+                }
                 continue;
             }
             if (code == 0x07 || code == 0x00)
                 continue;
             if (code < 0x20)
                 continue; // cursor moves, shift-in/shift-out: control, not text
-            _sessionText.append(ch);
             continue;
         }
         if (_sessionState == 1)
@@ -346,6 +494,7 @@ void ShellWindow::appendSessionText(const QByteArray &chunk)
             if (ch == '[')
             {
                 _sessionState = 2;
+                _csi.clear();
                 continue;
             }
             if (ch == ']')
@@ -360,9 +509,24 @@ void ShellWindow::appendSessionText(const QByteArray &chunk)
         {
             if ((code >= '0' && code <= '9') || ch == ';' || ch == '?' || ch == '>'
                 || ch == '<')
+            {
+                _csi.append(ch);
                 continue;
+            }
+            const QString csi = _csi;
+            _csi.clear();
             _sessionState = 0;
-            continue; // CSI final byte
+            // Erase display (ESC[2J, ESC[3J) or cursor home (ESC[H, ESC[1;1H):
+            // ConPTY sends the screen from the top after this, which is a new
+            // frame for the session buffer.
+            const bool eraseDisplay = (ch == 'J' && (csi == QString::fromUtf8("2")
+                                                     || csi == QString::fromUtf8("3")));
+            const bool home = ((ch == 'H' || ch == 'f')
+                               && (csi.isEmpty() || csi == QString::fromUtf8("1;1")
+                                   || csi == QString::fromUtf8("0;0")));
+            if (eraseDisplay || home)
+                beginScreenFrame();
+            continue;
         }
         if (_sessionState == 3)
         {
@@ -384,10 +548,14 @@ void ShellWindow::finishSessionText()
     // The shell ended: whatever is left in the buffer is output too.
     if (!_sessionPending.isEmpty())
     {
-        _sessionText.append(QString::fromUtf8(_sessionPending));
+        const QByteArray rest = _sessionPending;
+        _sessionPending.clear();
+        appendSessionText(rest);
         _sessionPending.clear();
     }
+    closeScreenFrame();
     _sessionState = 0;
+    _csi.clear();
 }
 
 //----------------------------------------------

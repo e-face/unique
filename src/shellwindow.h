@@ -92,6 +92,10 @@ private:
     void startShell();
     void appendSessionText(const QByteArray &chunk);
     void finishSessionText();
+    void writeSessionChar(QString &buf, int &cursor, QChar ch) const;
+    void checkFrameDuplicate();
+    void beginScreenFrame();
+    void closeScreenFrame();
     QString cleanLines(const QString &text) const;
 
     TerminalScreen *_screen;
@@ -100,7 +104,19 @@ private:
     bool _started;
     /** Every byte the shell printed, rendered as plain text (full scrollback). */
     QString _sessionText;
+    /** Write position in _sessionText: \r returns to the start of the line and
+     *  the next characters overwrite it instead of adding a new line. */
+    int _sessionCursor;
+    /** The screen frame ConPTY is currently sending (between screen resets).
+     *  A hidden terminal gets whole-screen repaints from ConPTY while the
+     *  command is quiet; a frame that repeats the committed tail is dropped. */
+    bool _frameActive;
+    QString _frameText;
+    int _frameCursor;
+    /** Leading characters of _frameText that repeat the committed tail. */
+    int _frameSuppress;
     QByteArray _sessionPending;
+    QString _csi; /**< parameters of the CSI sequence being read */
     int _sessionState; /**< 0 text, 1 ESC, 2 CSI, 3 OSC, 4 ESC in OSC */
 };
 
