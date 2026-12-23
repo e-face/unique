@@ -7,6 +7,7 @@
 //----------------------------------------------
 #include <QVBoxLayout>
 #include <QDir>
+#include <QCloseEvent>
 //----------------------------------------------
 
 namespace {
@@ -66,16 +67,17 @@ ShellWindow::ShellWindow(const QString &workDir, QWidget *parent)
     , _screen(0)
     , _pty(0)
     , _workDir(workDir)
+    , _commandLine()
     , _started(false)
     , _sessionCursor(0)
     , _frameActive(false)
     , _frameCursor(0)
     , _frameSuppress(0)
     , _sessionState(0)
-{
-    g_terminals.append(this);
-    emit shellNotifier()->sessionsChanged();
-    setAttribute(Qt::WA_DeleteOnClose, true);
+    , _sessionRevision(0)
+{
+    // Closing the window only hides it (see closeEvent): the shell process and
+    // its output keep living in the background, so the widget is not deleted on close.
     setObjectName(QString::fromUtf8("shellWindow"));
     setWindowTitle(QCoreApplication::translate("UserInterface", "Terminal — %1")
                    .arg(QDir::toNativeSeparators(workDir)));
@@ -101,6 +103,12 @@ ShellWindow::ShellWindow(const QString &workDir, QWidget *parent)
     // it, and then the screen is the first focusable child anyway.
     if (isVisible())
         _screen->setFocus();
+
+    // Registration and the notification come after _pty exists: isLive() is
+    // false while _pty is still null, so an earlier signal would hide the new
+    // session from ShellWindow::sessions() and from the composer list.
+    g_terminals.append(this);
+    emit shellNotifier()->sessionsChanged();
 }
 
 //----------------------------------------------
@@ -115,16 +123,67 @@ ShellWindow::~ShellWindow()
 
 //----------------------------------------------
 
+bool ShellWindow::isLive() const
+{
+    if (!_pty)
+        return false;
+    // A freshly created terminal waits for its shell to be started; it is
+    // free to be opened. Once the shell was started, only a running process
+    // keeps the session alive.
+    if (!_started)
+        return true;
+    return _pty->isRunning();
+}
+
+//----------------------------------------------
+
 ShellWindow *ShellWindow::instance()
 {
-    return g_terminals.isEmpty() ? 0 : g_terminals.last();
+    // A hidden terminal whose shell has finished is free: the next open must
+    // not show it, so drop it here and let the caller create a new one.
+    QList<ShellWindow *> finished;
+    for (int i = 0; i < g_terminals.size(); ++i)
+    {
+        ShellWindow *w = g_terminals.at(i);
+        if (w && !w->isLive() && !w->isVisible())
+            finished.append(w);
+    }
+    for (int i = 0; i < finished.size(); ++i)
+        delete finished.at(i);
+    for (int i = g_terminals.size() - 1; i >= 0; --i)
+    {
+        ShellWindow *w = g_terminals.at(i);
+        if (w && w->isLive())
+            return w;
+    }
+    return 0;
+}
+
+//----------------------------------------------
+
+ShellWindow *ShellWindow::open(const QString &workDir)
+{
+    ShellWindow *window = instance();
+    if (!window)
+        window = new ShellWindow(workDir);
+    window->openTerminal();
+    return window;
 }
 
 //----------------------------------------------
 
 QList<ShellWindow *> ShellWindow::sessions()
 {
-    return g_terminals;
+    // Live sessions only, hidden ones included: a terminal the user closed
+    // keeps its shell running and stays in the composer terminal list.
+    QList<ShellWindow *> live;
+    for (int i = 0; i < g_terminals.size(); ++i)
+    {
+        ShellWindow *w = g_terminals.at(i);
+        if (w && w->isLive())
+            live.append(w);
+    }
+    return live;
 }
 
 //----------------------------------------------
@@ -208,6 +267,45 @@ void ShellWindow::stopShell()
 
 //----------------------------------------------
 
+bool ShellWindow::startCommand(const QString &command)
+{
+    if (!_pty || command.isEmpty())
+        return false;
+    _commandLine = command;
+    _started = true;
+    startShell();
+    return _pty && _pty->isRunning();
+}
+
+//----------------------------------------------
+
+int ShellWindow::exitCode() const
+{
+    return _pty ? _pty->exitCode() : -1;
+}
+
+//----------------------------------------------
+
+ShellWindow *ShellWindow::finishCommandSession()
+{
+    if (_commandLine.isEmpty())
+        return this;
+    if (_pty && _pty->isRunning())
+        stopShell();
+    if (isVisible())
+    {
+        // The user is watching this command: keep the final output on screen
+        // until he closes the window (closeEvent drops the dead window then).
+        return this;
+    }
+    // Never shown: remove the finished command session right away, without
+    // any flash; no member is touched after delete this.
+    delete this;
+    return 0;
+}
+
+//----------------------------------------------
+
 //----------------------------------------------
 
 bool ShellWindow::sendText(const QString &text, bool pressEnter)
@@ -260,6 +358,8 @@ void ShellWindow::showEvent(QShowEvent *event)
         _screen->setFocus(Qt::OtherFocusReason);
         _screen->ensureCursorVisible();
     }
+    // The list in the composer is refreshed when a session is shown again.
+    emit shellNotifier()->sessionsChanged();
 }
 
 //----------------------------------------------
@@ -275,9 +375,13 @@ void ShellWindow::startShell()
                       .toUtf8());
         return;
     }
-    if (!_pty->start(_workDir, QString(), _screen->columns(), _screen->rows()))
+    const bool ok = _commandLine.isEmpty()
+            ? _pty->start(_workDir, QString(), _screen->columns(), _screen->rows())
+            : _pty->startCommand(_workDir, _commandLine, _screen->columns(), _screen->rows());
+    if (!ok)
         return;
     _sessionText.clear();
+    _sessionRevision = 0;
     _sessionPending.clear();
     _sessionState = 0;
     _sessionCursor = 0;
@@ -395,6 +499,7 @@ void ShellWindow::appendSessionText(const QByteArray &chunk)
 {
     if (chunk.isEmpty())
         return;
+    ++_sessionRevision;
     _sessionPending.append(chunk);
     // Drop an incomplete UTF-8 sequence at the end; it stays for the next chunk.
     const int usable = _sessionPending.size() - utf8IncompleteTail(_sessionPending);
@@ -556,6 +661,7 @@ void ShellWindow::finishSessionText()
     closeScreenFrame();
     _sessionState = 0;
     _csi.clear();
+    ++_sessionRevision;
 }
 
 //----------------------------------------------
@@ -584,8 +690,50 @@ void ShellWindow::sltRunning(bool running)
 {
     if (!running)
         finishSessionText();
-    if (!running && _screen)
+    if (!running && _screen && _commandLine.isEmpty())
         _screen->feed(QCoreApplication::translate("UserInterface", "\r\n[shell finished]\r\n").toUtf8());
+    // The composer list and the reopen logic watch sessionsChanged(): a
+    // started session becomes live, a finished one drops out.
+    emit shellNotifier()->sessionsChanged();
+    if (!running && _commandLine.isEmpty() && !isVisible())
+    {
+        // An interactive shell ended (exit, crash, stopShell) while its window
+        // was closed (hidden): the session has nothing left to keep, so the
+        // window is released and removed from g_terminals. A visible finished
+        // window stays with its final output until the user closes it.
+        deleteLater();
+    }
+}
+
+//----------------------------------------------
+
+void ShellWindow::closeEvent(QCloseEvent *event)
+{
+    // The event is always ignored: the window manages its own lifetime.
+    event->ignore();
+    if (!_commandLine.isEmpty())
+    {
+        // A command session belongs to the run_command tool: closing the
+        // window the user opened only hides it while the process runs, and
+        // the tool releases the window after the command ends. A finished
+        // command window is dropped here.
+        if (!isLive())
+        {
+            deleteLater();
+            return;
+        }
+        hide();
+        emit shellNotifier()->sessionsChanged();
+        return;
+    }
+    // Interactive terminal (opened from the menu): closing it (X, Alt+F4,
+    // close()) ends the session. Stop the shell, drop it from the session
+    // list and delete the window; a new open creates a fresh terminal.
+    hide();
+    if (_pty && _pty->isRunning())
+        stopShell();
+    emit shellNotifier()->sessionsChanged();
+    deleteLater();
 }
 
 //----------------------------------------------

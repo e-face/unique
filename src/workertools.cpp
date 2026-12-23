@@ -5,6 +5,7 @@
 #include "chatsession.h"
 #include "knowledgestore.h"
 #include "projectworkspace.h"
+#include "runcommandutil.h"
 #include "toollimits.h"
 #include "worker.h"
 #include "workermanager.h"
@@ -1301,7 +1302,7 @@ QJsonObject DelegateTaskTool::parametersSchema() const
     task.insert(QString::fromUtf8("description"),
                 QString::fromUtf8(
                     "Self-contained task, or follow-up instructions for an existing child. "
-                    "Name the functions it must call. Do not tell it to implement "
+                    "Do not tell it to implement "
                     "that operation itself, in any language."));
 
     QJsonObject workerId;
@@ -2252,8 +2253,7 @@ QString CreateToolTool::description() const
         "give it a task, read functions= and write the purpose and the task only "
         "from those functions. The same model answers as a worker and does not "
         "answer as a tool when the task needs a function the tool does not have. "
-        "Name the functions the purpose and the task must call. Do not tell it "
-        "to implement that operation itself, in any language. "
+        "Do not tell it to implement that operation itself, in any language. "
         "Workers can delete a tool with delete_tool.");
 }
 
@@ -2529,9 +2529,9 @@ QString RunToolTool::description() const
         "Run a shared tool and wait for its report. One caller at a time (others queue). "
         "If this tool is the specialist for the part, you must use this call. "
         "Before you write the task, read this tool's functions= in the system prefix. "
-        "Name the functions the task must call. Do not tell it to implement "
+        "Do not tell it to implement "
         "that operation itself, in any language. "
-        "The task may use only those functions. The same model answers as a worker "
+        "The same model answers as a worker "
         "and does not answer as a tool when the task needs a function the tool "
         "does not have. "
         "A tool marked stopped is resumed by this call; do not redo its work here. "
@@ -2950,9 +2950,10 @@ QString RunCommandAgentTool::name() const
 QString RunCommandAgentTool::description() const
 {
     return QString::fromUtf8(
-        "Run shell command(s) (cmd) in a real terminal window: the command is typed into a "
-        "shell on a pseudo terminal, the output is read and the window is closed when the "
-        "command ends. Prefer commands=[...] for several independent commands in one call "
+        "Run shell command(s) (cmd) in a real terminal window: the command is started "
+        "directly as the terminal's process (cmd /c on Windows, sh -c on Linux), its output "
+        "is shown live and the window closes when the command ends. Prefer commands=[...] "
+        "for several independent commands in one call "
         "(or multiple run_command tool_calls in the same turn). Single command= still works. "
         "User approves the program (or every time if it touches paths outside the project). "
         "Any internet search asks the user every time, with no 'always' option. "
@@ -3129,46 +3130,6 @@ QString RunCommandAgentTool::invoke(QString argumentsJson, bool *ok)
     if (ok)
         *ok = (okCount == commandList.size());
     return report;
-}
-
-//----------------------------------------------
-
-static bool looksLikeConsolePrompt(const QString &output)
-{
-    if (output.isEmpty())
-        return false;
-    // The question almost never ends with a trailing newline.
-    // "file.cpp:" at the end of a full line is ordinary compiler output.
-    const bool incomplete = !output.endsWith(QChar('\n'))
-                            && !output.endsWith(QChar('\r'));
-    QString trimmed = output;
-    while (trimmed.endsWith(QChar('\n')) || trimmed.endsWith(QChar('\r')))
-        trimmed.chop(1);
-    trimmed = trimmed.trimmed();
-    if (trimmed.isEmpty())
-        return false;
-    const int nl = trimmed.lastIndexOf(QChar('\n'));
-    const QString last = (nl >= 0 ? trimmed.mid(nl + 1) : trimmed).trimmed();
-    if (last.size() < 1 || last.size() > 240)
-        return false;
-    const QString low = last.toLower();
-    if (low.contains(QString::fromUtf8("y/n"))
-        || low.contains(QString::fromUtf8("yes/no"))
-        || low.contains(QString::fromUtf8("press any key"))
-        || low.contains(QString::fromUtf8("нажмите"))
-        || low.contains(QString::fromUtf8("overwrite"))
-        || low.contains(QString::fromUtf8("перезапис"))
-        || low.contains(QString::fromUtf8("введите"))
-        || low.contains(QString::fromUtf8("password"))
-        || low.contains(QString::fromUtf8("парол")))
-        return true;
-    const QChar tail = last.at(last.size() - 1);
-    if (tail == QChar('?') || tail == QChar('>'))
-        return true;
-    if (incomplete && (tail == QChar(':')
-                       || low.contains(QString::fromUtf8("enter"))))
-        return true;
-    return false;
 }
 
 //----------------------------------------------
@@ -3786,74 +3747,6 @@ static QString runScreenPlainText(const QString &text)
     return lines.join(QChar('\n'));
 }
 
-// Marker line printed by echo/printf: the begin marker stands alone on a line,
-// the done marker is followed by the exit code of the command.
-static int findRunMarker(const QString &screen, const QString &marker, int from,
-                         bool requireLineStart, int *numberOut)
-{
-    int pos = from;
-    while ((pos = screen.indexOf(marker, pos)) >= 0)
-    {
-        const bool lineStart = (pos == 0 || screen.at(pos - 1) == QChar('\n'));
-        if (!requireLineStart || lineStart)
-        {
-            const int end = pos + marker.size();
-            int lineEnd = screen.indexOf(QChar('\n'), end);
-            if (lineEnd < 0)
-                lineEnd = screen.size();
-            const QString rest = screen.mid(end, lineEnd - end).trimmed();
-            if (!numberOut)
-            {
-                if (rest.isEmpty())
-                    return pos;
-            }
-            else
-            {
-                bool parsed = false;
-                const int code = rest.toInt(&parsed);
-                if (parsed)
-                {
-                    *numberOut = code;
-                    return pos;
-                }
-            }
-        }
-        pos += marker.size();
-    }
-    return -1;
-}
-
-static QString extractTerminalOutput(const QString &screenText, const QString &beginMarker,
-                                     const QString &doneMarker, int *codeOut,
-                                     bool *hasDone)
-{
-    const QString screen = runScreenPlainText(screenText);
-    const int beginPos = findRunMarker(screen, beginMarker, 0, true, 0);
-    if (hasDone)
-        *hasDone = false;
-    if (beginPos < 0)
-        return QString();
-    int beginEnd = screen.indexOf(QChar('\n'), beginPos + beginMarker.size());
-    if (beginEnd < 0)
-        beginEnd = screen.size();
-    else
-        beginEnd += 1;
-    int code = -1;
-    const int donePos = findRunMarker(screen, doneMarker, beginEnd, false, &code);
-    if (donePos >= beginEnd)
-    {
-        if (hasDone)
-            *hasDone = true;
-        if (codeOut)
-            *codeOut = code;
-        QString body = screen.mid(beginEnd, donePos - beginEnd);
-        if (body.endsWith(QChar('\n')))
-            body.chop(1);
-        return body;
-    }
-    return screen.mid(beginEnd);
-}
-
 //----------------------------------------------
 
 QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
@@ -3979,66 +3872,23 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
         shellCommand = QString::fromUtf8("(%1) >/dev/null 2>&1 &").arg(command);
 #endif
 
-    const QString token = QString::fromUtf8("UNIQUE%1X%2")
-            .arg(QCoreApplication::applicationPid())
-            .arg(QDateTime::currentMSecsSinceEpoch());
-    const QString beginMarker = QString::fromUtf8("__UNIQUE_BEGIN_%1__").arg(token);
-    const QString doneMarker = QString::fromUtf8("__UNIQUE_DONE_%1__").arg(token);
-#ifdef Q_OS_WIN
-    // One command line: cmd parses the marker echo before the command runs, so
-    // a program that reads stdin cannot consume the marker; call makes the
-    // errorlevel expansion happen after the command.
-    const QString compound = QString::fromUtf8("echo %1 & ( %2 ) & call echo %3 %^ERRORLEVEL%")
-            .arg(beginMarker, shellCommand, doneMarker);
-#else
-    const QString separator = shellCommand.endsWith(QChar('&'))
-            ? QString::fromUtf8(" ") : QString::fromUtf8("; ");
-    const QString compound = QString::fromUtf8("printf '%1\\n'; %2%3printf '%4 %s\\n' \"$?\"")
-            .arg(beginMarker, shellCommand, separator, doneMarker);
-#endif
-
-    // A real terminal, but hidden: the command runs without popping a window
-    // over the user. The session stays in ShellWindow::sessions(), so the user
-    // can open it himself from the terminal list and watch the same output.
-    // The hidden screen still knows its console size (TerminalScreen::
-    // columns()/rows() fall back to the geometry the window opens with), so
-    // ConPTY gets a real console and the markers stay intact.
+    // A terminal session with the command as the root process of its pseudo
+    // console (cmd /d /s /c / sh -c): no interactive shell, no echoed command
+    // line, no marker lines. The window stays hidden: the user opens it from
+    // the session list in the composer if he wants to watch. The VTerm screen
+    // is fed from the first byte even while hidden; sessionText() keeps the
+    // full output for the log/filter/reply and the session ends when the
+    // process itself exits.
     ShellWindow *shell = new ShellWindow(workDir, 0);
     _runningShell = shell;
-
-    // A hidden window gets no showEvent, so start the shell explicitly. The
-    // first sendText starts it; the wait below waits for its prompt.
-    if (!shell->sendText(QString(), false))
+    if (!shell->startCommand(shellCommand))
     {
         _runningShell = 0;
-        shell->hide();
         delete shell;
         if (ok)
             *ok = false;
         return QString::fromUtf8(
             "Failed to start the command: pseudoconsole is not available.");
-    }
-    {
-        // No repaint in a hidden widget: wait for the shell's first output
-        // (the prompt) in the session buffer, not in the screen widget.
-        QElapsedTimer startClock;
-        QElapsedTimer settle;
-        int lastLen = -1;
-        startClock.start();
-        settle.start();
-        while (shell->shellRunning() && startClock.elapsed() < 3000 && !_interrupted)
-        {
-            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-            const int nowLen = shell->sessionText().size();
-            if (nowLen != lastLen)
-            {
-                lastLen = nowLen;
-                settle.restart();
-            }
-            if (nowLen > 0 && settle.elapsed() >= 150)
-                break;
-            QThread::msleep(10);
-        }
     }
 
     QEventLoop loop;
@@ -4055,20 +3905,9 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
             _runningLoop->quit();
     });
 
-    if (!shell->sendText(compound, true))
-    {
-        poll.stop();
-        _runningLoop = 0;
-        shellPtr->stopShell();
-        shellPtr->hide();
-        delete shellPtr.data();
-        _runningShell = 0;
-        if (ok)
-            *ok = false;
-        return QString::fromUtf8("Failed to start the command: the shell is not running.");
-    }
-
     _runningLoop = &loop;
+    QElapsedTimer runClock;
+    runClock.start();
     timeout.start(timeoutSec * 1000);
     poll.start();
 
@@ -4077,37 +3916,20 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
     bool promptArmed = true;
     bool timedOut = false;
     bool finished = false;
-    bool shellClosed = false;
     int exitCode = -1;
-    int lastLen = 0;
+    quint64 lastRev = 0;
+    bool sessionFresh = false;
     QString screenText;
     QString sessionText;
     while (!_interrupted)
     {
         if (!shellPtr)
-        {
-            shellClosed = true;
             break;
-        }
-        // The completion marker is looked for in the session buffer (all
-        // output since the shell started), not in the rendered screen: a
-        // hidden window has no repaint at all and a long output pushes the
-        // marker above the visible screen. The marker is complete on the
-        // line that carries the exit code, so the loop exits at once; the
-        // rest of the output was already written by the shell.
-        sessionText = shellPtr->sessionText();
-        int code = -1;
-        bool hasDone = false;
-        extractTerminalOutput(sessionText, beginMarker, doneMarker, &code, &hasDone);
-        if (hasDone)
-        {
-            finished = true;
-            exitCode = code;
-            break;
-        }
         if (!shellPtr->shellRunning())
         {
-            shellClosed = true;
+            // The process exited on its own: that is the end of the command.
+            finished = true;
+            exitCode = shellPtr->exitCode();
             break;
         }
         if (!timeout.isActive())
@@ -4115,20 +3937,29 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
             timedOut = true;
             break;
         }
-        const int nowLen = sessionText.size();
-        if (nowLen != lastLen)
+        const quint64 rev = shellPtr->sessionRevision();
+        if (rev != lastRev)
         {
-            lastLen = nowLen;
+            lastRev = rev;
             idleClock.restart();
             promptArmed = true;
+            sessionFresh = false;
         }
         if (background || !promptArmed || idleClock.elapsed() < 1200 || !_owner)
         {
             loop.exec();
             continue;
         }
-        const QString soFar = extractTerminalOutput(sessionText, beginMarker, doneMarker, 0, 0);
-        if (!looksLikeConsolePrompt(soFar))
+        // Build the full clean transcript only when the output has stopped:
+        // copying the whole log every 50 ms poll starved the GUI thread and
+        // froze the open terminal window until the command ended.
+        if (!sessionFresh)
+        {
+            sessionText = shellPtr->sessionText();
+            sessionFresh = true;
+        }
+        // Ask the user only when the output really stops at a question/prompt.
+        if (!runCommandLooksLikePrompt(sessionText))
         {
             loop.exec();
             continue;
@@ -4136,7 +3967,8 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
         promptArmed = false;
         timeout.stop();
         QString line;
-        const bool sent = _owner->askConsoleInput(soFar, &line);
+        const QString transcript = runCommandConsoleTranscript(sessionText);
+        const bool sent = _owner->askConsoleInput(transcript, &line);
         if (_interrupted)
             break;
         if (sent && shellPtr && shellPtr->shellRunning())
@@ -4148,33 +3980,37 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
     }
     poll.stop();
     _runningLoop = 0;
+    const int waitedSec = int(runClock.elapsed() / 1000);
 
     if (shellPtr)
     {
-        sessionText = shellPtr->sessionText();
-        int code = -1;
-        bool hasDone = false;
-        extractTerminalOutput(sessionText, beginMarker, doneMarker, &code, &hasDone);
-        if (!finished && hasDone)
+        if (!shellPtr->shellRunning())
         {
             finished = true;
-            exitCode = code;
+            if (exitCode < 0)
+                exitCode = shellPtr->exitCode();
         }
+        // Timeout or interruption: stop the process before reading the final
+        // output, so the screen and the reply hold everything it printed.
+        if ((timedOut || _interrupted) && shellPtr->shellRunning())
+            shellPtr->stopShell();
+        sessionText = shellPtr->sessionText();
         screenText = shellPtr->screenText();
     }
 
-    // The output comes from the session buffer as well: the screen of a
-    // hidden terminal never repaints and a long run loses its top lines there.
-    QString output = extractTerminalOutput(sessionText, beginMarker, doneMarker, 0, 0);
-    if (timedOut && shellPtr)
-        shellPtr->stopShell();
+    QString output = runScreenPlainText(sessionText);
+    while (output.endsWith(QChar('\n')) || output.endsWith(QChar('\r')))
+        output.chop(1);
+    while (output.startsWith(QChar('\n')))
+        output.remove(0, 1);
 
     if (shellPtr)
     {
         _runningShell = 0;
-        shellPtr->hide();
-        shellPtr->stopShell();
-        delete shellPtr.data();
+        // Hidden command window: deleted quietly after the loop ends, never
+        // shown. A window the user opened from the session list stays with
+        // the final output until he closes it himself.
+        shellPtr->finishCommandSession();
         shell = 0;
     }
 
@@ -4182,11 +4018,11 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
     {
         if (ok)
             *ok = false;
-        return QString::fromUtf8("STOPPED: the user interrupted the command.");
+        return runCommandInterruptReport(waitedSec);
     }
-    if (shellClosed && !finished)
+    if (!finished)
     {
-        // The shell ended before printing the completion marker (exit, crash).
+        // The process disappeared without a normal exit (crash or closed).
         finished = true;
         exitCode = -1;
     }
@@ -4307,13 +4143,7 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
     QString report;
     if (!finished)
     {
-        report = QString::fromUtf8("TIMEOUT after %1 seconds; the process tree was killed. "
-                                     "The command did not finish on its own: it is either a "
-                                     "long-running program (GUI, server, watcher — rerun with "
-                                     "background=true), or it waited for input (stdin is empty; "
-                                     "add flags like /y, -y, --yes). Partial output:\n%2")
-                     .arg(timeoutSec)
-                     .arg(replyBody);
+        report = runCommandTimeoutReport(waitedSec, replyBody);
         if (ok)
             *ok = false;
         return report;

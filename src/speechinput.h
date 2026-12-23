@@ -34,6 +34,14 @@ public:
     bool start(QString *error);
     /** Stop the microphone and return the recognized words. */
     QString stop();
+    /**
+     * Detailed report about the capture devices of this machine: Windows
+     * version, winmm devices and every WASAPI endpoint with the result of each
+     * step (Activate, GetMixFormat, Initialize, GetService, Start). It opens the
+     * devices briefly but does not start speech recognition; the speech probe
+     * prints it for a user who reports a microphone problem.
+     */
+    static QString microphoneDiagnostics();
 
 signals:
     void transcriptChanged(const QString &text);

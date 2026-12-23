@@ -29,6 +29,11 @@ unix:!macx {
 }
 
 INCLUDEPATH += $$PWD/src
+INCLUDEPATH += $$PWD/third_party/libvterm/include
+
+# libvterm is C99 (vendored MIT, third_party/libvterm).
+win32-g++|unix: QMAKE_CFLAGS += -std=c99
+win32-msvc*: QMAKE_CFLAGS += /std:c11
 
 HEADERS += \
     src/agent.h \
@@ -112,6 +117,7 @@ HEADERS += \
     src/workermanager.h \
     src/workertools.h \
     src/ptyprocess.h \
+    src/runcommandutil.h \
     src/terminalscreen.h \
     src/shellwindow.h \
     src/workertypes.h
@@ -193,8 +199,18 @@ SOURCES += \
     src/workermanager.cpp \
     src/workertools.cpp \
     src/ptyprocess.cpp \
+    src/runcommandutil.cpp \
     src/terminalscreen.cpp \
-    src/shellwindow.cpp
+    src/shellwindow.cpp \
+    third_party/libvterm/src/encoding.c \
+    third_party/libvterm/src/keyboard.c \
+    third_party/libvterm/src/mouse.c \
+    third_party/libvterm/src/parser.c \
+    third_party/libvterm/src/pen.c \
+    third_party/libvterm/src/screen.c \
+    third_party/libvterm/src/state.c \
+    third_party/libvterm/src/unicode.c \
+    third_party/libvterm/src/vterm.c
 
 RESOURCES += icons.qrc fonts.qrc license.qrc
 
@@ -206,7 +222,7 @@ win32:RC_ICONS = icon/unique.ico
 # plugins/cad/cad.pro builds bin/plugins/cad.dll. Unique loads it from plugins/.
 # Qt 5.9 loads OpenSSL 1.0.2 (libeay32.dll / ssleay32.dll) from the executable directory.
 # The 64-bit kit uses its own OpenSSL. PDFium in this tree is 32-bit.
-win32: LIBS += -lwinmm -luser32 -ldwmapi -ladvapi32
+win32: LIBS += -lwinmm -lole32 -luuid -luser32 -ldwmapi -ladvapi32
 
 win32 {
     equals(QT_ARCH, x86_64) {

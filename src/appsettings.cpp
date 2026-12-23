@@ -4314,7 +4314,7 @@ QString AppSettings::workerPresetsSummary(SettingsKind kind, bool withDictionary
             "tool, read functions= on that preset. Write the purpose and the "
             "task only from those functions. The same model answers as a worker "
             "and does not answer as a tool when the task needs a function the "
-            "tool does not have. Name the functions the task must call. Do not "
+            "tool does not have. Do not "
             "tell the tool or the child to implement that operation itself, in any language.\n"
             "MODEL FIT: cheapest/fastest adequate model for routine edits and simple checks; "
             "stronger models for architecture, hard bugs, ambiguous design, group deep-dives. "

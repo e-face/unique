@@ -25,8 +25,8 @@ struct LimitRow
 };
 
 const LimitRow kRows[] = {
-    { "read_file/chunkChars",                 8192,      256,  1048576 },
-    { "read_file/callChars",                 12288,      256,  4194304 },
+    { "read_file/chunkChars",                50000,      256,  1048576 },
+    { "read_file/callChars",                120000,      256,  4194304 },
     { "read_file/maxFileBytes",            4194304,     1024, 268435456 },
     { "read_file/pathsMax",                     32,        1,      512 },
     { "write_file/maxBytes",               2097152,     1024, 268435456 },
@@ -67,9 +67,9 @@ const LimitRow kRows[] = {
     { "attach_image/originalSide",            2048,       16,     8192 },
     { "run_command/commandsMax",                 8,        1,       64 },
     { "run_command/timeoutMin",                  1,        1,     3600 },
-    { "run_command/timeoutDefault",            120,        1,     3600 },
-    { "run_command/timeoutMax",                300,        1,     3600 },
-    { "run_command/replyChars",               4096,      256,  1048576 },
+    { "run_command/timeoutDefault",            300,        1,     3600 },
+    { "run_command/timeoutMax",               1000,        1,     3600 },
+    { "run_command/replyChars",              10000,      256,  1048576 },
     { "terminal_read/rowsMin",                   1,        1,     1000 },
     { "terminal_read/rowsDefault",              40,        1,     1000 },
     { "terminal_read/rowsMax",                 200,        1,     1000 },

@@ -1,3 +1,5 @@
+param([switch]$NoMsi)
+
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $qt64 = 'C:\Qt\Qt5.9.9\5.9.9\msvc2017_64'
@@ -180,6 +182,10 @@ if ($touched.Count -gt 0)
     throw ('The 64-bit build touched the 32-bit runtime in bin\: ' + ($touched -join ', ') + '. DESTDIR must stay on bin64 (see QMAKE_POST_LINK in unique.pro)')
 }
 
+# The MSI stage and the installer are skipped with -NoMsi: the user gets only
+# bin64\ (exe, Qt runtime, plugins) and nothing under dist\ is touched.
+if (-not $NoMsi)
+{
 # The MSI stage mirrors what this script produced: the 64-bit exe plus the Qt
 # runtime that windeployqt deployed into bin64\, so the package can never carry a
 # 32-bit or a stale Qt next to the 64-bit exe.
@@ -196,3 +202,5 @@ foreach ($name in @('*.dll', 'platforms', 'imageformats', 'iconengines', 'bearer
 
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'installer\build-msi.ps1') -Only x64
 if ($LASTEXITCODE -ne 0) { throw 'MSI build failed' }
+}
+

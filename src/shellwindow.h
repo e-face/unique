@@ -8,6 +8,7 @@
 
 class TerminalScreen;
 class PtyProcess;
+class QCloseEvent;
 
 //----------------------------------------------
 
@@ -34,14 +35,26 @@ public:
     /** Re-apply the colours of the current theme. */
     void applyTheme();
 
-    /** The most recently created terminal window, or 0 when there is none. */
+    /** The most recently created live terminal window, or 0 when there is none. */
     static ShellWindow *instance();
 
-    /** Every live terminal window, oldest first. */
+    /**
+     * @brief Show the newest live terminal, or create a new one in workDir.
+     *
+     * Closing a terminal window only hides it, so the session (shell process
+     * and its output) stays alive in the background. Reopening returns that
+     * same session; hidden terminals whose shell has finished are dropped
+     * first, and only when no live terminal is left a new window is created.
+     */
+    static ShellWindow *open(const QString &workDir);
+
+    /** Every live terminal window, oldest first (hidden ones included). */
     static QList<ShellWindow *> sessions();
     /** Notifier with sessionsChanged() when a terminal is added or removed. */
     static QObject *notifier();
 
+    /** True while the shell is alive or has not been started yet. */
+    bool isLive() const;
     /** True when the shell process is alive. */
     bool shellRunning() const;
     /** Whole rendered terminal screen as plain text. */
@@ -55,6 +68,9 @@ public:
      * output and while the window is hidden.
      */
     QString sessionText() const;
+    /** Cheap change counter: bumped on every chunk of output, so a poller can
+     *  skip rebuilding the full clean transcript while nothing arrived. */
+    quint64 sessionRevision() const { return _sessionRevision; }
     /**
      * @brief True when the shell holds enough output to be used.
      *
@@ -65,6 +81,28 @@ public:
     bool promptReady() const;
     /** Stop the shell and the whole process tree it started. */
     void stopShell();
+    /**
+     * @brief Start this window with a command line run directly (cmd /c, sh -c).
+     *
+     * Unlike the interactive shell, the command is the root process of the
+     * pseudo console: no prompt and no echoed command line. The window ends
+     * when the process exits; exitCode() then tells how it ended.
+     */
+    bool startCommand(const QString &command);
+    /** True when this terminal runs a one-shot command instead of a shell. */
+    bool isCommandSession() const { return !_commandLine.isEmpty(); }
+    /** Exit code of the finished process/shell, -1 while running or unknown. */
+    int exitCode() const;
+    /**
+     * @brief Release a command session after its tool call has finished.
+     *
+     * A hidden command window is deleted at once and 0 is returned: the user
+     * never sees it. A window the user opened from the session list is left
+     * on screen with the final output until he closes it himself; this returns
+     * the window. The process is stopped first when it still runs (timeout or
+     * interruption).
+     */
+    ShellWindow *finishCommandSession();
 
     /**
      * @brief Send text to the shell.
@@ -87,6 +125,7 @@ private slots:
 
 protected:
     virtual void showEvent(QShowEvent *event);
+    virtual void closeEvent(QCloseEvent *event);
 
 private:
     void startShell();
@@ -101,12 +140,15 @@ private:
     TerminalScreen *_screen;
     PtyProcess *_pty;
     QString _workDir;
+    /** Non-empty for a one-shot command terminal (startCommand). */
+    QString _commandLine;
     bool _started;
     /** Every byte the shell printed, rendered as plain text (full scrollback). */
     QString _sessionText;
     /** Write position in _sessionText: \r returns to the start of the line and
      *  the next characters overwrite it instead of adding a new line. */
     int _sessionCursor;
+    quint64 _sessionRevision;
     /** The screen frame ConPTY is currently sending (between screen resets).
      *  A hidden terminal gets whole-screen repaints from ConPTY while the
      *  command is quiet; a frame that repeats the committed tail is dropped. */

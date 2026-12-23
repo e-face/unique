@@ -599,6 +599,7 @@ ComposerInput::ComposerInput(QWidget *parent)
     connect(_commandsButton, SIGNAL(clicked()), this, SLOT(sltCommandsClicked()));
     connect(ShellWindow::notifier(), SIGNAL(sessionsChanged()),
             this, SLOT(sltUpdateCommandsButton()));
+    sltUpdateCommandsButton();
 
     _schemaButton = new QPushButton(this);
     _schemaButton->setObjectName(QString::fromUtf8("composerSchema"));
@@ -717,11 +718,9 @@ void ComposerInput::sltCommandsClicked()
     {
         ShellWindow *shell = reinterpret_cast<ShellWindow *>(
             actionData.mid(6).toULongLong());
-        if (shell)
+        if (shell && shell->isLive())
         {
-            shell->show();
-            shell->raise();
-            shell->activateWindow();
+            shell->openTerminal();
         }
     }
 }

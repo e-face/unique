@@ -36,6 +36,15 @@ public:
     QString gpuServerDir() const;
     /** Total dedicated video memory of the biggest display adapter, MB (-1 unknown). */
     static qint64 videoMemoryMb();
+    /**
+     * Asks the Vulkan build itself: runs gpuServerBinary() with --list-devices
+     * (five second limit, output kept in memory). Returns 1 when a Vulkan device
+     * is listed and stores its VRAM in MB (-1 when the line has no number), 0 when
+     * the build lists no Vulkan device, -1 when the probe could not be run.
+     */
+    int probeVulkanDevice(qint64 *vramMb) const;
+    /** Video memory for the launch plan: registry first, then the probe line. */
+    qint64 effectiveVideoMemoryMb() const;
     /** True when a video card usable by the Vulkan build is found on this machine. */
     bool gpuUsable() const;
     /**

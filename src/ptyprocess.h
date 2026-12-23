@@ -9,6 +9,8 @@
 
 //----------------------------------------------
 
+class QTimer;
+
 /**
  * @brief Reader thread: pulls bytes out of the pseudo console.
  *        Windows reads the ConPTY output pipe; POSIX reads the pty master fd.
@@ -59,6 +61,16 @@ public:
 
     /** Start the shell in workDir. On failure failedText() explains why. */
     bool start(const QString &workDir, const QString &shell, int cols, int rows);
+    /**
+     * @brief Run one command line directly in the pseudo console.
+     *
+     * Windows: cmd.exe /d /s /c "<command>", POSIX: /bin/sh -c <command>.
+     * The command is the console's root process: no interactive shell, no
+     * echoed command line; the session ends when that process exits.
+     */
+    bool startCommand(const QString &workDir, const QString &command, int cols, int rows);
+    /** Exit code of the finished process, -1 while running or unknown. */
+    int exitCode() const { return _exitCode; }
     /** Send keystrokes to the shell. */
     void writeInput(const QByteArray &data);
     /** Tell the shell the window changed size. */
@@ -73,12 +85,19 @@ signals:
 
 private slots:
     void sltReaderData(const QByteArray &data);
+    void sltReaderFinished();
+    void sltCheckExit();
 
 private:
+    bool startProcess(const QString &workDir, const QString &shell, const QString &command,
+                      int cols, int rows);
+    void finishSession(bool killed = false);
     void closeHandles();
 
     bool _running;
     PtyReaderThread *_reader;
+    QTimer *_exitTimer;
+    int _exitCode;
 #ifdef Q_OS_WIN
     void *_hpc;
     void *_inWrite;

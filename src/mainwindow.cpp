@@ -5740,14 +5740,11 @@ void MainWindow::sltOpenShell()
     QString root = AppSettings::instance()->projectRoot();
     if (root.isEmpty())
         root = QDir::currentPath();
-    // The worker may already have a terminal (it creates one hidden when a tool
-    // needs an interactive session): open that one instead of a second shell.
-    ShellWindow *window = ShellWindow::instance();
-    if (!window)
-        window = new ShellWindow(root);
-    window->show();
-    window->raise();
-    window->activateWindow();
+    // A closed terminal only hides: reopening returns the same live session
+    // (the worker may also have created one hidden for an interactive tool).
+    // Hidden terminals whose shell has finished are dropped by open(), and a
+    // new window appears only when no live session is left.
+    ShellWindow::open(root);
 }
 
 //----------------------------------------------

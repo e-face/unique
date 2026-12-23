@@ -11,6 +11,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTcpSocket>
 #include <QTimer>
@@ -367,15 +368,100 @@ qint64 LocalServer::videoMemoryMb()
 #endif
 }
 
+int LocalServer::probeVulkanDevice(qint64 *vramMb) const
+{
+    if (vramMb)
+        *vramMb = -1;
+    QProcess probe;
+    probe.setProcessChannelMode(QProcess::MergedChannels);
+    const QString dir = gpuServerDir();
+    if (QFileInfo(dir).isDir())
+        probe.setWorkingDirectory(dir);
+    // The output stays in memory: this is a check, not a server start, and the
+    // log of the model must not get the device list of every probe.
+    probe.start(gpuServerBinary(), QStringList() << QString::fromUtf8("--list-devices"));
+    if (!probe.waitForStarted(1500))
+        return -1;
+    bool finished = probe.waitForFinished(5000);
+    const QByteArray raw = probe.readAllStandardOutput();
+    if (!finished)
+    {
+        probe.kill();
+        probe.waitForFinished(500);
+    }
+    const QString text = QString::fromLocal8Bit(raw);
+    const QStringList lines = text.split(QRegularExpression(QString::fromUtf8("[\\r\\n]+")),
+                                         QString::SkipEmptyParts);
+    bool found = false;
+    qint64 best = -1;
+    for (int i = 0; i < lines.size(); ++i)
+    {
+        const QString line = lines.at(i).trimmed();
+        if (line.isEmpty() || line.contains(QString::fromUtf8("(none)")))
+            continue;
+        // llama.cpp lists the devices as "Vulkan0: <name> (VRAM: N MiB)" or
+        // "(N MiB, M MiB free)"; older builds log "ggml_vulkan: Found N devices".
+        const bool deviceLine = QRegularExpression(QString::fromUtf8("Vulkan\\d"),
+                                                   QRegularExpression::CaseInsensitiveOption)
+                                    .match(line).hasMatch();
+        const bool ggmlLine = line.contains(QString::fromUtf8("ggml_vulkan"),
+                                            Qt::CaseInsensitive)
+                              && !line.contains(QString::fromUtf8("Found 0"))
+                              && !line.contains(QString::fromUtf8("No "),
+                                                Qt::CaseInsensitive);
+        if (!deviceLine && !ggmlLine)
+            continue;
+        found = true;
+        QRegularExpressionMatch match =
+            QRegularExpression(QString::fromUtf8("VRAM:\\s*(\\d+)\\s*MiB"),
+                               QRegularExpression::CaseInsensitiveOption).match(line);
+        if (!match.hasMatch())
+            match = QRegularExpression(QString::fromUtf8("\\((\\d+)\\s*MiB"),
+                                       QRegularExpression::CaseInsensitiveOption).match(line);
+        if (match.hasMatch())
+        {
+            const qint64 mb = match.captured(1).toLongLong();
+            if (mb > best)
+                best = mb;
+        }
+    }
+    if (found && vramMb && best > 0)
+        *vramMb = best;
+    if (found)
+        return 1;
+    return finished ? 0 : -1;
+}
+
+//----------------------------------------------
+
+qint64 LocalServer::effectiveVideoMemoryMb() const
+{
+    const qint64 have = videoMemoryMb();
+    if (have > 0)
+        return have;
+    // A laptop with an integrated video card often has no dedicated memory value
+    // in the registry. The Vulkan build lists its own VRAM in --list-devices.
+    if (qgetenv("UNIQUE_LOCALSERVER_GPU") == QByteArray("1"))
+        return have;
+    qint64 probed = -1;
+    if (probeVulkanDevice(&probed) == 1 && probed > 0)
+        return probed;
+    return have < 0 ? -1 : have;
+}
+
+//----------------------------------------------
+
 bool LocalServer::gpuUsable() const
 {
     if (!gpuBinaryAvailable())
         return false;
-    // Test knobs: 0 pretends there is no video card, 1 skips the Vulkan check.
+    // Test knobs: 0 pretends there is no video card, 1 pretends there is one and
+    // skips the Vulkan check.
     const QByteArray present = qgetenv("UNIQUE_LOCALSERVER_GPU");
     if (present == QByteArray("0"))
         return false;
-    if (present != QByteArray("1"))
+    if (present == QByteArray("1"))
+        return true;
     {
 #if defined(Q_OS_WIN)
         // The Vulkan loader is installed with the video driver: without it the GPU
@@ -410,7 +496,15 @@ bool LocalServer::gpuUsable() const
             return false;
 #endif
     }
-    return videoMemoryMb() > 0;
+    // The Vulkan loader alone does not mean a usable card: ask the GPU build which
+    // devices it sees. A laptop iGPU without a registry VRAM value still has a
+    // Vulkan device, and llama.cpp keeps what does not fit on the CPU itself.
+    const int probe = probeVulkanDevice(0);
+    if (probe == 1)
+        return true;
+    if (probe < 0)
+        return videoMemoryMb() > 0;         // could not ask: fall back to the registry
+    return false;
 }
 
 //----------------------------------------------
@@ -464,7 +558,7 @@ bool LocalServer::launchPlan(const QString &modelId, QString *kind, QString *bin
         // but a model that does not fit into the video memory is not started.
         if (gpuReady)
         {
-            const qint64 have = videoMemoryMb();
+            const qint64 have = effectiveVideoMemoryMb();
             if (have >= 0 && have < need)
             {
                 const QString text =
@@ -484,7 +578,7 @@ bool LocalServer::launchPlan(const QString &modelId, QString *kind, QString *bin
     {
         if (gpuReady)
         {
-            const qint64 have = videoMemoryMb();
+            const qint64 have = effectiveVideoMemoryMb();
             gpu = (have < 0 || have >= need);
         }
     }
@@ -544,7 +638,8 @@ void LocalServer::explainCpu(const LocalModel &entry)
         margin = marginEnv.toInt();
     notify(tr("Not enough video memory for the local model %1 (%2 MB needed, %3 MB "
               "available): it is started on the CPU.")
-               .arg(entry.name).arg(qint64(entry.minRamMb) + margin).arg(videoMemoryMb()));
+               .arg(entry.name).arg(qint64(entry.minRamMb) + margin)
+               .arg(effectiveVideoMemoryMb()));
 }
 
 //----------------------------------------------

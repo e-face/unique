@@ -2,6 +2,7 @@
 //----------------------------------------------
 #include <QFile>
 #include <QProcess>
+#include <QTimer>
 //----------------------------------------------
 
 #ifdef Q_OS_WIN
@@ -137,6 +138,8 @@ PtyProcess::PtyProcess(QObject *parent)
     : QObject(parent)
     , _running(false)
     , _reader(0)
+    , _exitTimer(0)
+    , _exitCode(-1)
 #ifdef Q_OS_WIN
     , _hpc(0)
     , _inWrite(0)
@@ -171,8 +174,24 @@ bool PtyProcess::supported()
 
 bool PtyProcess::start(const QString &workDir, const QString &shell, int cols, int rows)
 {
+    return startProcess(workDir, shell, QString(), cols, rows);
+}
+
+//----------------------------------------------
+
+bool PtyProcess::startCommand(const QString &workDir, const QString &command, int cols, int rows)
+{
+    return startProcess(workDir, QString(), command, cols, rows);
+}
+
+//----------------------------------------------
+
+bool PtyProcess::startProcess(const QString &workDir, const QString &shell,
+                              const QString &command, int cols, int rows)
+{
     if (_running)
         return true;
+    _exitCode = -1;
     if (cols < 2)
         cols = 80;
     if (rows < 2)
@@ -253,12 +272,28 @@ bool PtyProcess::start(const QString &workDir, const QString &shell, int cols, i
         return false;
     }
 
-    QString command = shell;
-    if (command.isEmpty())
-        command = QString::fromLocal8Bit(qgetenv("COMSPEC"));
-    if (command.isEmpty())
-        command = QString::fromUtf8("cmd.exe");
-    std::wstring commandWide = toWide(command);
+    QString program;
+    std::wstring commandWide;
+    if (!command.isEmpty())
+    {
+        // Run the command directly as the console's root process. /d skips
+        // AutoRun and /s strips only the outer quotes, so &, %VAR%, ( ), inner
+        // quotes and the whole line reach cmd exactly as the caller wrote it.
+        program = QString::fromLocal8Bit(qgetenv("COMSPEC"));
+        if (program.isEmpty())
+            program = QString::fromUtf8("cmd.exe");
+        const QString line = QString::fromUtf8("\"%1\" /d /s /c \"%2\"").arg(program, command);
+        commandWide = toWide(line);
+    }
+    else
+    {
+        program = shell;
+        if (program.isEmpty())
+            program = QString::fromLocal8Bit(qgetenv("COMSPEC"));
+        if (program.isEmpty())
+            program = QString::fromUtf8("cmd.exe");
+        commandWide = toWide(program);
+    }
     std::wstring dirWide = toWide(workDir);
 
     PROCESS_INFORMATION processInfo;
@@ -287,6 +322,7 @@ bool PtyProcess::start(const QString &workDir, const QString &shell, int cols, i
 
     _reader = new PtyReaderThread(outRead, this);
     connect(_reader, SIGNAL(dataReady(QByteArray)), this, SLOT(sltReaderData(QByteArray)));
+    connect(_reader, SIGNAL(finished()), this, SLOT(sltReaderFinished()));
     _reader->start();
 #else
     const int master = ::posix_openpt(O_RDWR | O_NOCTTY);
@@ -313,6 +349,8 @@ bool PtyProcess::start(const QString &workDir, const QString &shell, int cols, i
             ? QByteArray(::getenv("SHELL") ? ::getenv("SHELL") : "/bin/bash")
             : shell.toLocal8Bit();
     const QByteArray dirName = workDir.toLocal8Bit();
+    const QByteArray commandBytes = command.toLocal8Bit();
+    const bool commandMode = !command.isEmpty();
 
     const pid_t pid = ::fork();
     if (pid < 0)
@@ -337,6 +375,11 @@ bool PtyProcess::start(const QString &workDir, const QString &shell, int cols, i
         if (!dirName.isEmpty())
             ::chdir(dirName.constData());
         ::setenv("TERM", "xterm-256color", 1);
+        if (commandMode)
+        {
+            ::execl("/bin/sh", "sh", "-c", commandBytes.constData(), (char *)0);
+            ::_exit(127);
+        }
         ::execl(shellName.constData(), shellName.constData(), "-i", (char *)0);
         ::_exit(127);
     }
@@ -345,10 +388,20 @@ bool PtyProcess::start(const QString &workDir, const QString &shell, int cols, i
     _childPid = int(pid);
     _reader = new PtyReaderThread(master, this);
     connect(_reader, SIGNAL(dataReady(QByteArray)), this, SLOT(sltReaderData(QByteArray)));
+    connect(_reader, SIGNAL(finished()), this, SLOT(sltReaderFinished()));
     _reader->start();
     resize(cols, rows);
 #endif
 
+    // The pseudoconsole output pipe does not always close when the shell
+    // process exits, so the exit is also checked on the process handle.
+    if (!_exitTimer)
+    {
+        _exitTimer = new QTimer(this);
+        _exitTimer->setInterval(200);
+        connect(_exitTimer, SIGNAL(timeout()), this, SLOT(sltCheckExit()));
+    }
+    _exitTimer->start();
     _running = true;
     emit runningChanged(true);
     return true;
@@ -361,6 +414,104 @@ void PtyProcess::sltReaderData(const QByteArray &data)
     if (data.isEmpty())
         return;
     emit outputReady(data);
+}
+
+//----------------------------------------------
+
+void PtyProcess::sltReaderFinished()
+{
+    // The reader thread ended: the output pipe closed (the shell exited on its
+    // own) or stop() interrupted it. Either way the session is over.
+    finishSession();
+}
+
+//----------------------------------------------
+
+void PtyProcess::sltCheckExit()
+{
+    if (!_running)
+    {
+        if (_exitTimer)
+            _exitTimer->stop();
+        return;
+    }
+    bool exited = false;
+#ifdef Q_OS_WIN
+    if (_process)
+        exited = (WaitForSingleObject((HANDLE)_process, 0) == WAIT_OBJECT_0);
+#else
+    if (_childPid > 0)
+    {
+        int status = 0;
+        const pid_t got = ::waitpid((pid_t)_childPid, &status, WNOHANG);
+        if (got != 0)
+        {
+            _childPid = -1;
+            exited = true;
+        }
+    }
+#endif
+    if (exited)
+        finishSession();
+}
+
+//----------------------------------------------
+
+void PtyProcess::finishSession(bool killed)
+{
+    // The shell process ended (or its output closed) without stop(): release
+    // the pseudoconsole and the reader, and report the session as stopped.
+    if (!_running)
+        return;
+    _running = false;
+    if (_exitTimer)
+        _exitTimer->stop();
+    if (!killed)
+    {
+#ifdef Q_OS_WIN
+        if (_process && WaitForSingleObject((HANDLE)_process, 500) == WAIT_OBJECT_0)
+        {
+            DWORD code = 0;
+            if (GetExitCodeProcess((HANDLE)_process, &code))
+                _exitCode = (int)code;
+        }
+#else
+        if (_childPid > 0)
+        {
+            for (int i = 0; i < 25; ++i)
+            {
+                int status = 0;
+                const pid_t got = ::waitpid((pid_t)_childPid, &status, WNOHANG);
+                if (got == (pid_t)_childPid)
+                {
+                    _exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+                    _childPid = -1;
+                    break;
+                }
+                if (got < 0)
+                    break;
+                QThread::msleep(20);
+            }
+        }
+#endif
+    }
+#ifdef Q_OS_WIN
+    // Closing the pseudoconsole ends the pending ReadFile in the reader thread.
+    if (_hpc && fnClosePseudoConsole)
+    {
+        fnClosePseudoConsole((HPCON_T)_hpc);
+        _hpc = 0;
+    }
+#endif
+    if (_reader)
+    {
+        _reader->requestInterruption();
+        _reader->wait(1500);
+        _reader->deleteLater();
+        _reader = 0;
+    }
+    closeHandles();
+    emit runningChanged(false);
 }
 
 //----------------------------------------------
@@ -436,21 +587,7 @@ void PtyProcess::stop()
         ::kill(-(pid_t)_childPid, SIGKILL);
     }
 #endif
-    if (_reader)
-    {
-        _reader->requestInterruption();
-        _reader->wait(1500);
-    }
-    closeHandles();
-    if (_reader)
-    {
-        _reader->deleteLater();
-        _reader = 0;
-    }
-    const bool wasRunning = _running;
-    _running = false;
-    if (wasRunning)
-        emit runningChanged(false);
+    finishSession(true);
 }
 
 //----------------------------------------------
