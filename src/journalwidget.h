@@ -139,6 +139,8 @@ private:
     QString                    _lastPermanentAuthor;
     bool                       _lastPermanentFromUser;
     bool                       _loading;
+    int                        _restoreIndex;
+    int                        _restoreLastUser;
     bool                       _persistDirty;
     QTimer                    *_liveRotateTimer;
     QTimer                    *_liveFadeTimer;

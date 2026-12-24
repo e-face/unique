@@ -43,6 +43,8 @@ JournalWidget::JournalWidget(QWidget *parent)
     : ConversationWidget(parent)
     , _lastPermanentFromUser(false)
     , _loading(false)
+    , _restoreIndex(0)
+    , _restoreLastUser(-1)
     , _persistDirty(false)
     , _liveRotateTimer(0)
     , _liveFadeTimer(0)
@@ -77,6 +79,8 @@ void JournalWidget::resetUi()
     _lastPermanent = 0;
     _lastPermanentAuthor.clear();
     _lastPermanentFromUser = false;
+    _restoreIndex = 0;
+    _restoreLastUser = -1;
     _agentActions.clear();
     _liveActions.clear();
     _liveActionIndex = 0;
@@ -246,10 +250,20 @@ void JournalWidget::rebuildFromEntries()
 
     const qint64 started = QDateTime::currentMSecsSinceEpoch();
     const QList<JournalEntry> keep = _entries;
-    _loading = true;
+    int lastUser = -1;
+    for (int i = 0; i < keep.size(); ++i)
+    {
+        if (keep.at(i).fromUser)
+            lastUser = i;
+    }
     resetUi();
+    _loading = true;
+    _restoreIndex = 0;
+    _restoreLastUser = lastUser;
     foreach (const JournalEntry &entry, keep)
         addPermanent(entry.author, entry.text, entry.fromUser, entry.workerId);
+    _restoreIndex = 0;
+    _restoreLastUser = -1;
     _entries = keep;
     _loading = false;
 
@@ -882,6 +896,12 @@ void JournalWidget::addPermanent(const QString &author, const QString &text, boo
 {
     // A permanent record: the previous temporary one stays in the feed as it is.
     _transient = 0;
+    // During a restore/rebuild the entries are replayed in saved order. Every
+    // bubble before the last user record is created collapsed; the last user
+    // record and everything after it keep the usual state.
+    const bool restoring = _loading;
+    const int restoreIndex = restoring ? _restoreIndex++ : -1;
+    const bool forceCollapsed = restoring && restoreIndex < _restoreLastUser;
     const QString who = author.trimmed().isEmpty() ? tr("Chat") : author.trimmed();
     QString colorKey = who;
     const int arrowAt = who.indexOf(QString::fromUtf8(" \xE2\x86\x92 "));
@@ -899,11 +919,12 @@ void JournalWidget::addPermanent(const QString &author, const QString &text, boo
         if (fromUser)
             _lastPermanent->appendEscapedParagraph(text);
         else
-        {
-            const QString html = MarkdownFormatter::toHtml(text.left(kJournalTextClip),
-                                                           journalImageBase());
-            _lastPermanent->appendHtmlParagraph(html, text);
-        }
+            // Keep the markdown of a merged assistant record lazy while the
+            // bubble is collapsed; an expanded one renders it immediately.
+            _lastPermanent->appendMarkdownParagraph(text.left(kJournalTextClip));
+        if (restoring && restoreIndex >= _restoreLastUser
+            && _lastPermanent->isCollapsed())
+            _lastPermanent->setCollapsed(false);
         if (!workerId.trimmed().isEmpty())
             bindTitleLink(_lastPermanent, workerId);
         if (!isRestoring() && pinBottom())
@@ -918,15 +939,14 @@ void JournalWidget::addPermanent(const QString &author, const QString &text, boo
     QWidget *bubble = 0;
     if (fromUser)
     {
-        bubble = addPlainBubble(caption, text, QString::fromUtf8("userMsg"), true, false, true,
-                                colorKey);
+        bubble = addPlainBubble(caption, text, QString::fromUtf8("userMsg"), true,
+                                forceCollapsed, !forceCollapsed, colorKey);
     }
     else
     {
-        const QString html = MarkdownFormatter::toHtml(text.left(kJournalTextClip),
-                                                       journalImageBase());
-        bubble = addBubble(caption, html, text, QString::fromUtf8("assistantMsg"), false, false,
-                           colorKey);
+        bubble = addBubble(caption, text.left(kJournalTextClip), text,
+                           QString::fromUtf8("assistantMsg"), false, forceCollapsed,
+                           colorKey, journalImageBase());
     }
     bindTitleLink(bubble, workerId);
     _lastPermanent = qobject_cast<ChatMessageFrame *>(bubble);

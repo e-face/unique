@@ -7,6 +7,7 @@
 #include <QElapsedTimer>
 #include <QFrame>
 #include <QList>
+#include <QPair>
 #include <QString>
 #include <QUrl>
 #include <QWidget>
@@ -33,10 +34,18 @@ class ChatMessageFrame : public QFrame
 {
     Q_OBJECT
 public:
-    ChatMessageFrame(QString title, QString html, QString preview,
+    /** The second argument is the source text of the body (Markdown or plain
+        text); its HTML is built only when the frame is expanded for the first
+        time, never for a bubble that stays collapsed. */
+    ChatMessageFrame(QString title, QString sourceText, QString preview,
                      QString objectName, bool alignRight, bool collapsed,
-                     QWidget *parent = 0, QString authorKey = QString());
+                     QWidget *parent = 0, QString authorKey = QString(),
+                     QString imageBase = QString());
     void applyTheme();
+    /** True while the frame shows only the header and preview. */
+    bool isCollapsed() const { return _collapsed; }
+    /** True after the body HTML has been rendered for the first expansion. */
+    bool isBodyBuilt() const { return _bodyBuilt; }
     /**
      * @brief Link in the header (for example unique-worker:<id>).
      */
@@ -45,6 +54,8 @@ public:
     void setCaption(QString title, QString authorKey);
     /** Text after the header in a collapsed row. An empty string means the header only. */
     void setPreview(QString preview);
+    /** Change the collapsed state and refresh the view. */
+    void setCollapsed(bool collapsed);
     /**
      * @brief Append a paragraph (escaped text) to an existing message.
      */
@@ -53,6 +64,13 @@ public:
      * @brief Append a ready HTML paragraph to an existing message.
      */
     void appendHtmlParagraph(QString html, QString previewSource);
+    /**
+     * @brief Append Markdown source to an existing message.
+     *
+     * A collapsed frame keeps the source unrendered until the first expansion;
+     * an expanded frame renders and appends it immediately.
+     */
+    void appendMarkdownParagraph(QString sourceText);
 
 signals:
     void linkActivated(const QUrl &url);
@@ -72,6 +90,7 @@ private:
     void layoutRail();
     void refreshRail();
     void fitDocumentHeight();
+    void ensureBodyBuilt();
     QString collapsedHtml() const;
     QString expandedHtml() const;
     QString titleBadgeHtml() const;
@@ -82,6 +101,12 @@ private:
     QFrame      *_bubble;
     QFrame      *_rail;
     QString      _bodyHtml;
+    QString      _bodySource;
+    QString      _imageBase;
+    // Ordered chunks appended before the body is built: content, and true when
+    // content is Markdown source that must be rendered on expansion.
+    QList<QPair<QString, bool> > _pendingBody;
+    bool         _bodyBuilt;
     QString      _preview;
     QTextBrowser *_view;
     QPushButton  *_toggle;
@@ -220,8 +245,9 @@ private slots:
     void sltActivityTick();
 
 protected:
-    QWidget *addBubble(QString title, QString html, QString preview, QString objectName,
-                       bool alignRight, bool collapsed, QString authorKey = QString());
+    QWidget *addBubble(QString title, QString sourceText, QString preview, QString objectName,
+                       bool alignRight, bool collapsed, QString authorKey = QString(),
+                       QString imageBase = QString());
     QWidget *addPlainBubble(QString title, QString text, QString objectName, bool alignRight,
                             bool forceCollapsed = false, bool forceExpanded = false,
                             QString authorKey = QString());
@@ -241,7 +267,7 @@ protected:
 private:
     void recordDisplay(QString kind, QString title, QString text,
                        QString authorKey = QString());
-    void replayDisplayItem(const ChatDisplayItem &item);
+    void replayDisplayItem(const ChatDisplayItem &item, bool forceCollapsed);
     /** Consecutive function calls share one collapsed card. */
     void appendServiceToolCall(const QString &kind, const QString &body);
     ChatMessageFrame *lastMessageFrame() const;

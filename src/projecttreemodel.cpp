@@ -3,17 +3,99 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QMetaObject>
 #include <QMimeData>
+#include <QRunnable>
+#include <QThread>
+#include <QThreadPool>
 #include <QUrl>
+//----------------------------------------------
+
+/**
+ * One directory listing on a worker thread. The worker only reads the disk and
+ * posts the result back to the model; no model node or widget is touched here,
+ * so a result for a replaced root or a deleted node is simply discarded by the
+ * generation and request id in sltDirectoryListed.
+ */
+class ProjectDirectoryListTask : public QRunnable
+{
+public:
+    ProjectDirectoryListTask(ProjectTreeModel *model, qulonglong generation,
+                             qulonglong requestId, const QString &path)
+        : _model(model)
+        , _generation(generation)
+        , _requestId(requestId)
+        , _path(path)
+    {
+    }
+
+    virtual void run()
+    {
+        // Test hook: a slow disk can be simulated to verify the asynchronous path.
+        const QByteArray delayEnv = qgetenv("UNIQUE_TREE_LIST_DELAY_MS");
+        if (!delayEnv.isEmpty())
+        {
+            bool ok = false;
+            const int delayMs = delayEnv.toInt(&ok);
+            if (ok && delayMs > 0)
+                QThread::msleep((unsigned long)delayMs);
+        }
+
+        const bool exists = QDir(_path).exists();
+        int dirCount = 0;
+        QStringList paths;
+        if (exists)
+        {
+            QDir dir(_path);
+            const QFileInfoList entries = dir.entryInfoList(
+                QDir::AllEntries | QDir::NoDotAndDotDot,
+                QDir::DirsFirst | QDir::Name | QDir::IgnoreCase);
+            QStringList dirs;
+            QStringList files;
+            for (int i = 0; i < entries.size(); ++i)
+            {
+                const QFileInfo &info = entries.at(i);
+                const QString absolute = info.absoluteFilePath();
+                if (info.isDir())
+                    dirs.append(absolute);
+                else
+                    files.append(absolute);
+            }
+            dirCount = dirs.size();
+            paths = dirs + files;
+        }
+        if (_model)
+        {
+            QMetaObject::invokeMethod(_model, "sltDirectoryListed", Qt::QueuedConnection,
+                                      Q_ARG(qulonglong, _generation),
+                                      Q_ARG(qulonglong, _requestId),
+                                      Q_ARG(QString, _path),
+                                      Q_ARG(int, dirCount),
+                                      Q_ARG(QStringList, paths),
+                                      Q_ARG(bool, exists));
+        }
+    }
+
+private:
+    ProjectTreeModel *_model;
+    qulonglong        _generation;
+    qulonglong        _requestId;
+    QString           _path;
+};
+
 //----------------------------------------------
 
 ProjectTreeModel::ProjectTreeModel(QObject *parent)
     : QAbstractItemModel(parent)
     , _root(new Node())
     , _watcher(new QFileSystemWatcher(this))
+    , _pool(new QThreadPool(this))
+    , _generation(0)
+    , _nextRequestId(0)
 {
     _root->isDir = true;
     _root->loaded = true;
+    _pool->setMaxThreadCount(2);
     connect(_watcher, SIGNAL(directoryChanged(QString)),
             this, SLOT(sltDirectoryChanged(QString)));
 }
@@ -22,6 +104,14 @@ ProjectTreeModel::ProjectTreeModel(QObject *parent)
 
 ProjectTreeModel::~ProjectTreeModel()
 {
+    // Workers only post a queued result to this object; wait for them so none
+    // calls into a model that is going away. Queued events are removed with the
+    // QObject.
+    if (_pool)
+    {
+        _pool->clear();
+        _pool->waitForDone();
+    }
     clearNode(_root);
     delete _root;
     _root = 0;
@@ -55,6 +145,9 @@ ProjectTreeModel::Node *ProjectTreeModel::nodeFor(const QModelIndex &index) cons
 QModelIndex ProjectTreeModel::setRoot(const QString &rootPath)
 {
     beginResetModel();
+    ++_generation;          // results of the previous root are stale now
+    if (_pool)
+        _pool->clear();     // drop listings that have not started yet
     _watcher->removePaths(_watcher->directories());
     clearNode(_root);
     _rootPath = QDir::cleanPath(rootPath);
@@ -67,6 +160,8 @@ QModelIndex ProjectTreeModel::setRoot(const QString &rootPath)
             rootNode->name = _rootPath;
         rootNode->isDir = true;
         rootNode->loaded = false;
+        rootNode->loading = false;
+        rootNode->requestId = 0;
         rootNode->parent = _root;
         _root->children.append(rootNode);
     }
@@ -78,7 +173,10 @@ QModelIndex ProjectTreeModel::setRoot(const QString &rootPath)
 
     if (_root->children.isEmpty())
         return QModelIndex();
-    return createIndex(0, 0, _root->children.at(0));
+    const QModelIndex rootIndex = createIndex(0, 0, _root->children.at(0));
+    // The project load only starts the root listing; it does not wait for it.
+    fetchMore(rootIndex);
+    return rootIndex;
 }
 
 //----------------------------------------------
@@ -195,7 +293,22 @@ bool ProjectTreeModel::canFetchMore(const QModelIndex &parent) const
     Node *node = nodeFor(parent);
     if (!node || !node->isDir)
         return false;
-    return !node->loaded;
+    // While the level is already being read, a second fetch is not started.
+    return !node->loaded && !node->loading;
+}
+
+//----------------------------------------------
+
+void ProjectTreeModel::startDirectoryFetch(Node *node)
+{
+    if (!node || !node->isDir || node->loaded || node->loading)
+        return;
+    node->loading = true;
+    node->requestId = ++_nextRequestId;
+    if (!_pool)
+        return;
+    _pool->start(new ProjectDirectoryListTask(this, _generation,
+                                              node->requestId, node->path));
 }
 
 //----------------------------------------------
@@ -203,29 +316,40 @@ bool ProjectTreeModel::canFetchMore(const QModelIndex &parent) const
 void ProjectTreeModel::fetchMore(const QModelIndex &parent)
 {
     Node *node = nodeFor(parent);
-    if (!node || !node->isDir || node->loaded)
+    if (!node || !node->isDir || node->loaded || node->loading)
         return;
+    startDirectoryFetch(node);
+}
+
+//----------------------------------------------
+
+void ProjectTreeModel::sltDirectoryListed(qulonglong generation, qulonglong requestId,
+                                          const QString &path, int dirCount,
+                                          const QStringList &paths, bool exists)
+{
+    if (generation != _generation)
+        return; // the root changed while the worker was reading
+    Node *node = findNode(path);
+    if (!node || !node->isDir)
+        return; // the node was removed by a root change or a directory update
+    if (!node->loading || node->requestId != requestId)
+        return; // an older request for this same node
+    node->loading = false;
+    node->requestId = 0;
     node->loaded = true;
-
-    QDir dir(node->path);
-    if (!dir.exists())
-        return;
-    // One level only, and only now: the directory that is actually expanded.
-    const QFileInfoList entries = dir.entryInfoList(
-        QDir::AllEntries | QDir::NoDotAndDotDot,
-        QDir::DirsFirst | QDir::Name | QDir::IgnoreCase);
-    if (entries.isEmpty())
+    if (!exists || paths.isEmpty())
         return;
 
-    beginInsertRows(parent, 0, entries.size() - 1);
-    node->children.reserve(entries.size());
-    for (int i = 0; i < entries.size(); ++i)
+    const QModelIndex parentIndex = indexForNode(node);
+    beginInsertRows(parentIndex, 0, paths.size() - 1);
+    node->children.reserve(paths.size());
+    for (int i = 0; i < paths.size(); ++i)
     {
-        const QFileInfo &info = entries.at(i);
+        const QString absolute = paths.at(i);
         Node *child = new Node();
-        child->path = info.absoluteFilePath();
-        child->name = info.fileName();
-        child->isDir = info.isDir();
+        child->path = absolute;
+        child->name = QFileInfo(absolute).fileName();
+        child->isDir = (i < dirCount);
         child->parent = node;
         node->children.append(child);
     }
@@ -332,7 +456,7 @@ QModelIndex ProjectTreeModel::indexForNode(Node *node) const
 void ProjectTreeModel::sltDirectoryChanged(const QString &path)
 {
     Node *node = findNode(QDir::cleanPath(path));
-    if (!node || !node->isDir)
+    if (!node || !node->isDir || node->loading)
         return;
     const QModelIndex parentIndex = indexForNode(node);
     if (!node->children.isEmpty())
@@ -347,5 +471,7 @@ void ProjectTreeModel::sltDirectoryChanged(const QString &path)
         endRemoveRows();
     }
     node->loaded = false;
+    node->loading = false;
+    node->requestId = 0;
     fetchMore(parentIndex);
 }

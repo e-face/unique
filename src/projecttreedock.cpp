@@ -726,7 +726,8 @@ void ProjectTreeDock::setProjectRoot(QString path)
     const qint64 treeT0 = QDateTime::currentMSecsSinceEpoch();
     if (_tree)
         _tree->setUpdatesEnabled(false);
-    // The lazy model reads the root level on demand: no directory is listed up front.
+    // setRoot only starts the root listing on a worker thread and returns at
+    // once: the project load must not wait for the file tree.
     const QModelIndex sourceRoot = _model->setRoot(root);
     const qint64 treeT1 = QDateTime::currentMSecsSinceEpoch();
     bindTreeModel();

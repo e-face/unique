@@ -1352,9 +1352,11 @@ void MainWindow::switchToProject(QString workspaceRoot, bool loadExisting)
         _projectDock->setProjectRoot(hasOpenProject() ? _workspace->root() : QString());
     pumpUi(true);
 
-    // The tree is already built. Next is restoring workers (reading their
-    // chats from disk, rebuilding the graph). Show that as a separate caption,
-    // otherwise the file-tree caption stays on screen for the whole restore.
+    // The root listing started on a worker thread inside setProjectRoot; the
+    // project restore below must not wait for it. Next is restoring workers
+    // (reading their chats from disk, rebuilding the graph). Show that as a
+    // separate caption, otherwise the file-tree caption stays on screen for
+    // the whole restore.
     updateStatusProgress(0, 0, tr("Restoring workers"));
     // _loadingProject stays set so a brand-new root chat is not opened
     // and saved over the journal tab.

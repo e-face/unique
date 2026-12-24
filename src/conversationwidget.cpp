@@ -146,6 +146,16 @@ static bool isServiceToolKind(const QString &kind)
 
 //----------------------------------------------
 
+static bool isUserRequestKind(const QString &kind)
+{
+    return kind == QString::fromUtf8("user")
+           || kind == QString::fromUtf8("assignment")
+           || kind == QString::fromUtf8("followup")
+           || kind == QString::fromUtf8("group");
+}
+
+//----------------------------------------------
+
 //----------------------------------------------
 
 QString AuthorBadge::normalizeKey(QString author)
@@ -416,19 +426,23 @@ QString AuthorBadge::titleHtml(QString title, QString authorKey, QString linkUrl
 
 //----------------------------------------------
 
-ChatMessageFrame::ChatMessageFrame(QString title, QString html, QString preview,
+ChatMessageFrame::ChatMessageFrame(QString title, QString sourceText, QString preview,
                                    QString objectName, bool alignRight, bool collapsed,
-                                   QWidget *parent, QString authorKey)
+                                   QWidget *parent, QString authorKey, QString imageBase)
     : QFrame(parent)
     , _title(title)
     , _authorKey(authorKey.trimmed().isEmpty() ? title : authorKey)
     , _titleLink()
-    , _bodyHtml(html)
+    , _bubble(0)
+    , _rail(0)
+    , _bodyHtml()
+    , _bodySource(sourceText)
+    , _imageBase(imageBase)
+    , _pendingBody()
+    , _bodyBuilt(false)
     , _preview(firstPhrase(preview))
     , _view(new ChatTextView(this))
     , _toggle(new QPushButton(this))
-    , _bubble(0)
-    , _rail(0)
     , _collapsed(collapsed)
     , _fitting(false)
     , _fitScheduled(false)
@@ -620,12 +634,34 @@ void ChatMessageFrame::sltAnchorClicked(const QUrl &url)
 
 //----------------------------------------------
 
+void ChatMessageFrame::ensureBodyBuilt()
+{
+    if (_bodyBuilt)
+        return;
+    _bodyHtml = MarkdownFormatter::toHtml(_bodySource, _imageBase);
+    for (int i = 0; i < _pendingBody.size(); ++i)
+    {
+        const QPair<QString, bool> &chunk = _pendingBody.at(i);
+        if (chunk.second)
+            _bodyHtml += MarkdownFormatter::toHtml(chunk.first, _imageBase);
+        else
+            _bodyHtml += chunk.first;
+    }
+    _pendingBody.clear();
+    _bodyBuilt = true;
+}
+
+//----------------------------------------------
+
 void ChatMessageFrame::appendEscapedParagraph(QString text)
 {
     QString chunk = QString::fromUtf8("<p style=\"white-space:pre-wrap;\">");
     chunk += MarkdownFormatter::escapeHtml(text);
     chunk += QString::fromUtf8("</p>");
-    _bodyHtml += chunk;
+    if (_bodyBuilt)
+        _bodyHtml += chunk;
+    else
+        _pendingBody.append(qMakePair(chunk, false));
     applyCollapsed();
 }
 
@@ -634,7 +670,21 @@ void ChatMessageFrame::appendEscapedParagraph(QString text)
 void ChatMessageFrame::appendHtmlParagraph(QString html, QString previewSource)
 {
     Q_UNUSED(previewSource);
-    _bodyHtml += html;
+    if (_bodyBuilt)
+        _bodyHtml += html;
+    else
+        _pendingBody.append(qMakePair(html, false));
+    applyCollapsed();
+}
+
+//----------------------------------------------
+
+void ChatMessageFrame::appendMarkdownParagraph(QString sourceText)
+{
+    if (_bodyBuilt)
+        _bodyHtml += MarkdownFormatter::toHtml(sourceText, _imageBase);
+    else
+        _pendingBody.append(qMakePair(sourceText, true));
     applyCollapsed();
 }
 
@@ -667,7 +717,17 @@ void ChatMessageFrame::applyCollapsed()
     QElapsedTimer t;
     t.start();
     _toggle->setText(_collapsed ? QString::fromUtf8("▸") : QString::fromUtf8("▾"));
-    _view->setHtml(_collapsed ? collapsedHtml() : expandedHtml());
+    if (_collapsed)
+    {
+        // A collapsed bubble draws only the short header and preview; the body
+        // source stays as text and is not rendered or put into the view.
+        _view->setHtml(collapsedHtml());
+    }
+    else
+    {
+        ensureBodyBuilt();
+        _view->setHtml(expandedHtml());
+    }
     const qint64 setHtmlMs = t.restart();
     _lastFitWidth = -1;
     _lastFitHeight = -1;
@@ -719,11 +779,20 @@ void ChatMessageFrame::fitDocumentHeight()
 
 //----------------------------------------------
 
-void ChatMessageFrame::sltToggle()
+void ChatMessageFrame::setCollapsed(bool collapsed)
 {
-    _collapsed = !_collapsed;
+    if (_collapsed == collapsed)
+        return;
+    _collapsed = collapsed;
     applyCollapsed();
     refreshRail();
+}
+
+//----------------------------------------------
+
+void ChatMessageFrame::sltToggle()
+{
+    setCollapsed(!_collapsed);
 }
 
 //----------------------------------------------
@@ -1114,13 +1183,23 @@ void ConversationWidget::restoreDisplayLog(const QList<ChatDisplayItem> &items)
     _restoring = true;
     clearMessages();
     _displayLog = coalesceFeed(items);
+    // Everything before the last user request is shown collapsed: the header
+    // and preview are enough to see what happened, and the bodies are built
+    // only when the user expands a bubble. The last request and all following
+    // answers stay in their usual state.
+    int lastUser = -1;
+    for (int i = 0; i < _displayLog.size(); ++i)
+    {
+        if (isUserRequestKind(_displayLog.at(i).kind))
+            lastUser = i;
+    }
     // Only the tail of the feed is put on screen: hundreds of QTextBrowser
     // widgets in a hidden tab cost memory and endless layout recalculations.
     int first = 0;
     if (_displayLog.size() > kMaxVisibleBubbles)
         first = _displayLog.size() - kMaxVisibleBubbles;
     for (int i = first; i < _displayLog.size(); ++i)
-        replayDisplayItem(_displayLog.at(i));
+        replayDisplayItem(_displayLog.at(i), i < lastUser);
     _restoring = false;
     _pinBottom = true;
     scheduleScrollToBottom();
@@ -1840,21 +1919,19 @@ void ConversationWidget::recordDisplay(QString kind, QString title, QString text
 
 //----------------------------------------------
 
-void ConversationWidget::replayDisplayItem(const ChatDisplayItem &item)
+void ConversationWidget::replayDisplayItem(const ChatDisplayItem &item, bool forceCollapsed)
 {
     const QString kind = normalizeDisplayKind(item);
     const QString localized = titleForKind(kind);
     const QString title = localized.isEmpty() ? item.title : localized;
     const QString key = item.authorKey.isEmpty() ? title : item.authorKey;
-    if (kind == QString::fromUtf8("user")
-        || kind == QString::fromUtf8("assignment")
-        || kind == QString::fromUtf8("followup")
-        || kind == QString::fromUtf8("group"))
+    if (isUserRequestKind(kind))
         addPlainBubble(title, item.text, QString::fromUtf8("userMsg"), true,
-                       false, false, key);
+                       forceCollapsed, false, key);
     else if (kind == QString::fromUtf8("assistant"))
-        addBubble(title, MarkdownFormatter::toHtml(item.text, imageBaseFor(_agent)), item.text,
-                  QString::fromUtf8("assistantMsg"), false, false, key);
+        addBubble(title, item.text, item.text,
+                  QString::fromUtf8("assistantMsg"), false, forceCollapsed, key,
+                  imageBaseFor(_agent));
     else if (kind == QString::fromUtf8("tool")
              || kind == QString::fromUtf8("tool_error"))
     {
@@ -1863,7 +1940,7 @@ void ConversationWidget::replayDisplayItem(const ChatDisplayItem &item)
         const QString firstBody = toolSegmentBody(parts.isEmpty() ? item.text : parts.first(),
                                                   &firstNote);
         QWidget *bubble = addPlainBubble(title, firstBody, QString::fromUtf8("toolMsg"), false,
-                                         false, false, key);
+                                         forceCollapsed, false, key);
         ChatMessageFrame *frame = qobject_cast<ChatMessageFrame *>(bubble);
         if (frame)
         {
@@ -1883,17 +1960,17 @@ void ConversationWidget::replayDisplayItem(const ChatDisplayItem &item)
     }
     else if (kind == QString::fromUtf8("error"))
         addPlainBubble(title, item.text, QString::fromUtf8("errorMsg"), false,
-                       false, false, key);
+                       forceCollapsed, false, key);
     else if (kind == QString::fromUtf8("forwarded"))
     {
         if (!AppSettings::instance()->showForwardedContext())
             return;
         addPlainBubble(title, item.text, QString::fromUtf8("noticeMsg"), false,
-                       false, false, key);
+                       forceCollapsed, false, key);
     }
     else
         addPlainBubble(title, item.text, QString::fromUtf8("noticeMsg"), false,
-                       false, false, key);
+                       forceCollapsed, false, key);
 }
 
 //----------------------------------------------
@@ -2348,12 +2425,11 @@ void ConversationWidget::sltAssistantMessage(const QString &text)
     recordDisplay(kind, title, text, title);
     QElapsedTimer t;
     t.start();
-    const QString html = MarkdownFormatter::toHtml(text, imageBaseFor(_agent));
-    const qint64 mdMs = t.restart();
-    addBubble(title, html, text, QString::fromUtf8("assistantMsg"), false, false, title);
+    addBubble(title, text, text, QString::fromUtf8("assistantMsg"), false, false, title,
+              imageBaseFor(_agent));
     const qint64 bubbleMs = t.elapsed();
-    if (mdMs > 100 || bubbleMs > 100)
-        logUiFreeze(QString::fromUtf8("assist md=%1 bubble=%2\n").arg(mdMs).arg(bubbleMs));
+    if (bubbleMs > 100)
+        logUiFreeze(QString::fromUtf8("assist bubble=%1\n").arg(bubbleMs));
 }
 
 //----------------------------------------------
@@ -2543,8 +2619,8 @@ void ConversationWidget::sltToolCallFinished(const QString &name, const QString 
         const QString kind = QString::fromUtf8("assistant");
         const QString title = titleForKind(kind);
         recordDisplay(kind, title, plan, title);
-        addBubble(title, MarkdownFormatter::toHtml(plan, imageBaseFor(_agent)),
-                  plan, QString::fromUtf8("assistantMsg"), false, false, title);
+        addBubble(title, plan, plan, QString::fromUtf8("assistantMsg"), false, false, title,
+                  imageBaseFor(_agent));
     }
     else
     {
@@ -2756,18 +2832,18 @@ void ConversationWidget::sltScrollValueChanged(int)
 
 //----------------------------------------------
 
-QWidget *ConversationWidget::addBubble(QString title, QString html, QString preview,
+QWidget *ConversationWidget::addBubble(QString title, QString sourceText, QString preview,
                                        QString objectName, bool alignRight, bool collapsed,
-                                       QString authorKey)
+                                       QString authorKey, QString imageBase)
 {
     // Keep an explicit pin (a new request). Only stick to the end from
     // the scrollbar when the feed was not already pinned.
     if (!_restoring && !_pinBottom)
         _pinBottom = isNearBottom();
 
-    ChatMessageFrame *frame = new ChatMessageFrame(title, html, preview, objectName,
+    ChatMessageFrame *frame = new ChatMessageFrame(title, sourceText, preview, objectName,
                                                    alignRight, collapsed, _messagesHost,
-                                                   authorKey);
+                                                   authorKey, imageBase);
     connect(frame, SIGNAL(linkActivated(QUrl)), this, SIGNAL(messageLinkActivated(QUrl)));
     _messagesLayout->addWidget(frame, 0, Qt::AlignTop);
     applyBubbleWidthLimit();
@@ -2792,8 +2868,9 @@ QWidget *ConversationWidget::addPlainBubble(QString title, QString text, QString
         collapsed = false;
     // One formatting path for every bubble: the markdown renderer. The plain
     // escape + pre-wrap variant is gone, so a text looks the same in any card.
-    const QString html = MarkdownFormatter::toHtml(text, imageBaseFor(_agent));
-    return addBubble(title, html, text, objectName, alignRight, collapsed, authorKey);
+    // The renderer is called lazily by the frame on the first expansion.
+    return addBubble(title, text, text, objectName, alignRight, collapsed, authorKey,
+                     imageBaseFor(_agent));
 }
 
 //----------------------------------------------

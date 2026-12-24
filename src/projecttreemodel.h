@@ -7,9 +7,11 @@
 #include <QHash>
 #include <QIcon>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 class QFileSystemWatcher;
+class QThreadPool;
 
 //----------------------------------------------
 
@@ -18,6 +20,8 @@ class QFileSystemWatcher;
  *
  * Only the level that is on screen is read: a directory is listed when the
  * view asks for its children (expand), never the whole project at once.
+ * The listing runs on a worker thread: setRoot and fetchMore return at once,
+ * and the rows are inserted in the UI thread when the worker delivers them.
  * This replaces QFileSystemModel, whose directory listing is delivered to the
  * UI thread as one blocking meta-call (measured at 5.6 s on this project).
  */
@@ -50,6 +54,11 @@ public:
 public slots:
     void sltDirectoryChanged(const QString &path);
 
+private slots:
+    void sltDirectoryListed(qulonglong generation, qulonglong requestId,
+                            const QString &path, int dirCount,
+                            const QStringList &paths, bool exists);
+
 private:
     struct Node
     {
@@ -57,13 +66,16 @@ private:
         QString         name;
         bool            isDir;
         bool            loaded;
+        bool            loading;
+        qulonglong      requestId;
         Node           *parent;
         QVector<Node *> children;
-        Node() : isDir(false), loaded(false), parent(0) {}
+        Node() : isDir(false), loaded(false), loading(false), requestId(0), parent(0) {}
     };
 
     Node  *nodeFor(const QModelIndex &index) const;
     void   clearNode(Node *node);
+    void   startDirectoryFetch(Node *node);
     QIcon  iconFor(const QString &path, bool isDir) const;
     Node  *findNode(const QString &cleanPath) const;
     Node  *findNodeIn(Node *node, const QString &cleanPath) const;
@@ -72,6 +84,9 @@ private:
     Node               *_root;          // invisible root
     QString             _rootPath;
     QFileSystemWatcher *_watcher;
+    QThreadPool        *_pool;
+    qulonglong          _generation;
+    qulonglong          _nextRequestId;
     mutable QFileIconProvider       _iconProvider;
     mutable QIcon                   _folderIcon;
     mutable QHash<QString, QIcon>   _suffixIcons;
