@@ -33,6 +33,7 @@ class QLabel;
 class QPlainTextEdit;
 class QProgressBar;
 class QPushButton;
+class QSplitter;
 class QShowEvent;
 class QTabWidget;
 class QThread;
@@ -335,6 +336,7 @@ private:
     void updateSessionTabTitle(ChatSession *session);
     QIcon iconForSession(ChatSession *session) const;
     void applyAppStyle();
+    void syncComposerSplitterToHint();
     void styleStatusPills();
     void refreshLiveStatusBar();
     void updateComposerState();
@@ -443,6 +445,10 @@ private:
     DebugWindow         *_debugWindow;
     HelpWindow          *_helpWindow;
     ComposerInput       *_composerBar;
+    QSplitter           *_composerSplitter;
+    QTimer              *_composerSplitterSaveTimer;
+    bool                 _composerSplitterUserMoved;
+    bool                 _composerSplitterAdjusting;
     GraphThumb          *_graphThumb;
     QPlainTextEdit      *_composer;
     QStringList          _composerAttachments;

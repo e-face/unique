@@ -43,7 +43,9 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSizePolicy>
+#include <QSplitter>
 #include <QStyleOption>
+#include <QTextDocument>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTimer>
@@ -208,6 +210,16 @@ public:
     /** What is drawn for the hint: the hint itself plus the Tab mark at its end.
         The mark is only a label of the ghost; the hint text stays untouched. */
     QString ghostShown() const { return ghostWithMark(_ghost); }
+
+    /** The natural height stays capped at the old 120 px limit; only the
+        splitter can give the editor more height. */
+    virtual QSize sizeHint() const
+    {
+        QSize hint = QPlainTextEdit::sizeHint();
+        if (hint.height() > 120)
+            hint.setHeight(120);
+        return hint;
+    }
 
     /** True while the hint itself is being put into the field by Tab: that text
         is not typing of the user, so the ghost must not be dropped. */
@@ -494,6 +506,7 @@ ComposerInput::ComposerInput(QWidget *parent)
     : QFrame(parent)
     , _attachHost(0)
     , _attachLayout(0)
+    , _toolbarLayout(0)
     , _attachScroll(0)
     , _editor(0)
     , _contextMeter(0)
@@ -502,6 +515,7 @@ ComposerInput::ComposerInput(QWidget *parent)
     , _contextVisible(false)
     , _capsHint(0)
     , _plusButton(0)
+    , _commandsButton(0)
     , _schemaButton(0)
     , _vcsBranch(0)
     , _vcsActions(0)
@@ -521,7 +535,8 @@ ComposerInput::ComposerInput(QWidget *parent)
     setObjectName(QString::fromUtf8("composerInput"));
     setAcceptDrops(true);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    setMinimumHeight(96);
+    // The minimum height is computed from the visible contents (see
+    // updateMinimumHeightFromContents), not a fixed number.
 
     _attachScroll = new QScrollArea(this);
     _attachScroll->setWidgetResizable(true);
@@ -548,7 +563,9 @@ ComposerInput::ComposerInput(QWidget *parent)
     _editor = new ComposerEditor(this, this);
     _editor->setObjectName(QString::fromUtf8("composerEditor"));
     _editor->setFrameShape(QFrame::NoFrame);
-    _editor->setMaximumHeight(120);
+    // No hard maximum height: the splitter stretches the editor and pushes the
+    // context meter and the toolbar to the bottom. The natural sizeHint stays
+    // at 120 px (ComposerEditor::sizeHint), as before.
     _editor->setMinimumHeight(36);
     _editor->setTabChangesFocus(false);
     _editor->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
@@ -675,6 +692,7 @@ ComposerInput::ComposerInput(QWidget *parent)
     toolbar->addWidget(_stopButton, 0, Qt::AlignVCenter);
     toolbar->addWidget(_micButton, 0, Qt::AlignVCenter);
     toolbar->addWidget(_sendButton, 0, Qt::AlignVCenter);
+    _toolbarLayout = toolbar;
 
     QVBoxLayout *field = new QVBoxLayout();
     field->setContentsMargins(0, 0, 0, 0);
@@ -950,6 +968,7 @@ void ComposerInput::refreshContextMeter()
     if (!_contextMeter)
         return;
     _contextMeter->setVisible(_contextVisible);
+    updateMinimumHeightFromContents();
     if (!_contextVisible)
         return;
 
@@ -1068,6 +1087,7 @@ void ComposerInput::applyTheme(QString panel, QString input, QString text, QStri
     setProperty("chipFill", input);
     styleHistoryPanel();
     styleVcsActions();
+    updateMinimumHeightFromContents();
     update();
 }
 
@@ -1160,6 +1180,88 @@ void ComposerInput::updateAttachStripVisible()
         return;
     const bool has = _attachLayout->count() > 1; // the stretch is always there
     _attachScroll->setVisible(has);
+    updateMinimumHeightFromContents();
+}
+
+//----------------------------------------------
+
+int ComposerInput::editorMinimumHeight() const
+{
+    if (!_editor)
+        return 36;
+    // One visual line of text: the line spacing of the editor font, the
+    // document margins around the text and the padding of the
+    // "QPlainTextEdit#composerEditor" rule in applyTheme (4 px top and bottom).
+    int height = _editor->fontMetrics().lineSpacing();
+    if (_editor->document())
+        height += qRound(_editor->document()->documentMargin() * 2.0);
+    height += 8; // applyTheme: padding:4px 6px
+    height += _editor->frameWidth() * 2;
+    return qMax(36, height);
+}
+
+//----------------------------------------------
+
+int ComposerInput::computedMinimumHeight() const
+{
+    int height = 0;
+    QLayout *root = layout();
+    int spacing = 6;
+    if (root)
+    {
+        const QMargins margins = root->contentsMargins();
+        height += margins.top() + margins.bottom();
+        if (root->spacing() >= 0)
+            spacing = root->spacing();
+    }
+    else
+        height += 12 + 10;
+
+    int sections = 2; // the field (editor + optional context meter) and the toolbar
+    if (_attachScroll && !_attachScroll->isHidden())
+    {
+        height += qMax(_attachScroll->minimumHeight(),
+                       _attachScroll->sizeHint().height());
+        ++sections;
+    }
+
+    height += editorMinimumHeight();
+    if (_contextMeter && !_contextMeter->isHidden())
+        height += qMax(0, _contextMeter->minimumHeight());
+
+    int toolbarHeight = 38;
+    if (_toolbarLayout)
+        toolbarHeight = _toolbarLayout->minimumSize().height();
+    height += qMax(0, toolbarHeight);
+    height += spacing * (sections - 1);
+    return qMax(0, height);
+}
+
+//----------------------------------------------
+
+QSize ComposerInput::minimumSizeHint() const
+{
+    QSize hint = QFrame::minimumSizeHint();
+    const int wanted = computedMinimumHeight();
+    if (hint.height() < wanted)
+        hint.setHeight(wanted);
+    return hint;
+}
+
+//----------------------------------------------
+
+void ComposerInput::updateMinimumHeightFromContents()
+{
+    if (_editor)
+    {
+        const int editorMin = editorMinimumHeight();
+        if (_editor->minimumHeight() != editorMin)
+            _editor->setMinimumHeight(editorMin);
+    }
+    const int wanted = computedMinimumHeight();
+    if (minimumHeight() != wanted)
+        setMinimumHeight(wanted);
+    updateGeometry();
 }
 
 //----------------------------------------------
@@ -1405,6 +1507,16 @@ void ComposerInput::hideEvent(QHideEvent *event)
 
 //----------------------------------------------
 
+void ComposerInput::changeEvent(QEvent *event)
+{
+    QFrame::changeEvent(event);
+    if (event && (event->type() == QEvent::FontChange
+                  || event->type() == QEvent::StyleChange))
+        updateMinimumHeightFromContents();
+}
+
+//----------------------------------------------
+
 void ComposerInput::resizeEvent(QResizeEvent *event)
 {
     QFrame::resizeEvent(event);
@@ -1516,13 +1628,36 @@ void ComposerInput::sltAutoCompleted(QString suggestion)
 //----------------------------------------------
 // History of the sent requests: a panel above the field.
 
+QWidget *ComposerInput::historyHost() const
+{
+    // The composer can live inside a QSplitter now. A QSplitter adopts every
+    // direct child widget as one of its panes, so the list cannot be a child of
+    // the splitter (or of one of its panes): climb to the first ancestor
+    // outside the splitter and keep the list there, above the field.
+    QWidget *host = parentWidget();
+    while (host && (qobject_cast<QSplitter *>(host)
+                    || qobject_cast<QSplitter *>(host->parentWidget())))
+        host = host->parentWidget();
+    if (!host)
+    {
+        QWidget *w = window();
+        if (w && !qobject_cast<QSplitter *>(w))
+            host = w;
+    }
+    if (!host)
+        host = const_cast<ComposerInput *>(this);
+    return host;
+}
+
+//----------------------------------------------
+
 void ComposerInput::ensureHistoryPanel()
 {
+    QWidget *host = historyHost();
+    if (_historyPanel && _historyPanel->parentWidget() != host)
+        _historyPanel->setParent(host);
     if (_historyPanel)
         return;
-    QWidget *host = parentWidget();
-    if (!host)
-        host = this;
     _historyPanel = new QListWidget(host);
     _historyPanel->setObjectName(QString::fromUtf8("composerHistory"));
     _historyPanel->setFrameShape(QFrame::NoFrame);
@@ -1668,19 +1803,28 @@ void ComposerInput::positionHistoryPanel()
 {
     if (!_historyPanel || !_historyPanel->isVisible())
         return;
-    QWidget *host = _historyPanel->parentWidget();
+    QWidget *host = historyHost();
     if (!host)
         return;
+    if (_historyPanel->parentWidget() != host)
+    {
+        _historyPanel->setParent(host);
+        _historyPanel->show();
+    }
     const QPoint corner = mapTo(host, QPoint(0, 0));
     const int margin = 12;
     const int panelWidth = qMax(160, width() - 2 * margin);
     const int rowHeight = qMax(16, _historyRowHeight);
     const int wanted = _historyPanel->count() * rowHeight + 12;
-    // The list opens above the field and may not run over the top of the window.
-    const int room = qMax(rowHeight + 12, corner.y() - 8);
-    const int panelHeight = qMin(wanted, room);
-    _historyPanel->setGeometry(corner.x() + margin, corner.y() - panelHeight - 4,
+    // The list opens above the field and never moves below it. If there is less
+    // room above than the list wants, its height is limited to the free space
+    // between the top of the parent and the composer.
+    const int freeAbove = qMax(0, corner.y() - 8);
+    const int panelHeight = qMin(wanted, freeAbove);
+    const int panelY = qMax(0, corner.y() - panelHeight - 4);
+    _historyPanel->setGeometry(corner.x() + margin, panelY,
                                panelWidth, panelHeight);
+    _historyPanel->raise();
 }
 
 //----------------------------------------------

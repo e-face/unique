@@ -101,12 +101,11 @@ QString AppLocale::languageDisplayName(QString code) const
 
 //----------------------------------------------
 
-void AppLocale::loadModelFiles(const QString &dir, QHash<QString, QString> *target)
+void AppLocale::loadModelFiles(const QString &modelDir, QHash<QString, QString> *target)
 {
     if (!target)
         return;
     target->clear();
-    const QString modelDir = dir + QString::fromUtf8("/model");
     QDir folder(modelDir);
     if (!folder.exists())
         return;
@@ -181,11 +180,11 @@ void AppLocale::loadQtTranslator(const QString &dir)
 void AppLocale::reload()
 {
     const QString dir = langDir(_language);
-    // The hidden model layer is always English: it is instruction text for the
-    // model, and English costs about half the tokens of Russian. The answer
-    // language stays the user's, so nothing user-visible changes.
-    loadModelFiles(stringsRoot() + QString::fromUtf8("/en"), &_model);
-    _modelFallback.clear();
+    // The hidden model layer is one common English set in config/model: it is
+    // instruction text for the model, and English costs about half the tokens
+    // of Russian. The answer language stays the user's, so nothing user-visible
+    // changes.
+    loadModelFiles(AppSettings::bundledConfigDir() + QString::fromUtf8("/model"), &_model);
     loadQtTranslator(dir);
 }
 
@@ -233,15 +232,7 @@ QString AppLocale::model(const QString &key, const QString &fallback) const
     const QHash<QString, QString>::const_iterator it = _model.constFind(key);
     if (it != _model.constEnd() && !it.value().isEmpty())
         return it.value();
-    const QHash<QString, QString>::const_iterator spare = _modelFallback.constFind(key);
-    if (spare != _modelFallback.constEnd() && !spare.value().isEmpty())
-    {
-        qWarning("AppLocale: model key \"%s\" is missing for \"%s\"; the English text is used",
-                 qPrintable(key), qPrintable(_language));
-        return spare.value();
-    }
-    qWarning("AppLocale: model key \"%s\" is missing for \"%s\" and for \"en\"; "
-             "the text built into the code is used",
-             qPrintable(key), qPrintable(_language));
+    qWarning("AppLocale: model key \"%s\" is missing; the text built into the code is used",
+             qPrintable(key));
     return fallback;
 }

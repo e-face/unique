@@ -427,6 +427,9 @@ public:
     QByteArray mainWindowGeometry() const;
     QByteArray mainWindowState() const;
     void setMainWindowLayout(const QByteArray &geometry, const QByteArray &state);
+    /** The vertical composer splitter state (tabs above, input below). */
+    QByteArray composerSplitterState() const;
+    void setComposerSplitterState(const QByteArray &state);
     /**
      * @brief Splitter sizes of the left dock column (width / heights).
      *        Zero means no saved sizes.
@@ -725,6 +728,7 @@ private:
     QString                _modelLanguage;
     QByteArray             _mainWindowGeometry;
     QByteArray             _mainWindowState;
+    QByteArray             _composerSplitterState;
     int                    _leftDockWidth;
     int                    _projectDockHeight;
     int                    _graphThumbDockHeight;

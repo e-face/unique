@@ -11,12 +11,13 @@
 //----------------------------------------------
 
 /**
- * @brief Localization: Qt translations (.qm) for the interface, model/<key>.txt for
+ * @brief Localization: Qt translations (.qm) for the interface, config/model/<key>.txt for
  * the hidden prompt context.
  *
  * The source strings compiled into the code are English. Russian and Chinese
  * come from strings/<lang>/unique.qm, installed as a QTranslator, so tr() is
- * the only mechanism the interface uses.
+ * the only mechanism the interface uses. The model prompts are one common
+ * English set in config/model (bundled as config/model).
  */
 class AppLocale : public QObject
 {
@@ -58,7 +59,6 @@ private:
 
     QString                 _language;
     QHash<QString, QString> _model;
-    QHash<QString, QString> _modelFallback;
     QTranslator             _qtTranslator;
     bool                    _qtInstalled;
     /** Strings of Qt itself (dialogs): strings/<lang>/qt.qm. */

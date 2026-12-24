@@ -135,6 +135,7 @@ AppSettings::AppSettings(QObject *parent)
     , _modelLanguage(QString::fromUtf8("en"))
     , _mainWindowGeometry()
     , _mainWindowState()
+    , _composerSplitterState()
     , _leftDockWidth(0)
     , _projectDockHeight(0)
     , _graphThumbDockHeight(0)
@@ -933,6 +934,8 @@ void AppSettings::load()
         settings.value(QString::fromUtf8("ui/mainWindowGeometry")).toString().toLatin1());
     _mainWindowState = QByteArray::fromBase64(
         settings.value(QString::fromUtf8("ui/mainWindowState")).toString().toLatin1());
+    _composerSplitterState = QByteArray::fromBase64(
+        settings.value(QString::fromUtf8("ui/composerSplitterState")).toString().toLatin1());
     _leftDockWidth = settings.value(QString::fromUtf8("ui/leftDockWidth"), 0).toInt();
     _projectDockHeight = settings.value(QString::fromUtf8("ui/projectDockHeight"), 0).toInt();
     _graphThumbDockHeight = settings.value(QString::fromUtf8("ui/graphThumbDockHeight"), 0).toInt();
@@ -973,6 +976,9 @@ void AppSettings::save() const
     if (!_mainWindowState.isEmpty())
         settings.setValue(QString::fromUtf8("ui/mainWindowState"),
                           QString::fromLatin1(_mainWindowState.toBase64()));
+    if (!_composerSplitterState.isEmpty())
+        settings.setValue(QString::fromUtf8("ui/composerSplitterState"),
+                          QString::fromLatin1(_composerSplitterState.toBase64()));
     if (_leftDockWidth > 0)
         settings.setValue(QString::fromUtf8("ui/leftDockWidth"), _leftDockWidth);
     if (_projectDockHeight > 0)
@@ -1864,6 +1870,26 @@ void AppSettings::setMainWindowLayout(const QByteArray &geometry, const QByteArr
     if (!state.isEmpty())
         settings.setValue(QString::fromUtf8("ui/mainWindowState"),
                           QString::fromLatin1(state.toBase64()));
+    settings.sync();
+}
+
+//----------------------------------------------
+
+QByteArray AppSettings::composerSplitterState() const
+{
+    return _composerSplitterState;
+}
+
+//----------------------------------------------
+
+void AppSettings::setComposerSplitterState(const QByteArray &state)
+{
+    _composerSplitterState = state;
+    if (state.isEmpty())
+        return;
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    settings.setValue(QString::fromUtf8("ui/composerSplitterState"),
+                      QString::fromLatin1(state.toBase64()));
     settings.sync();
 }
 

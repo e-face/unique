@@ -45,6 +45,9 @@ public:
     QPlainTextEdit *editor() const;
     QString text() const;
     void clearText();
+    /** The minimum height of the frame from its visible contents, so a splitter
+        cannot squeeze the editor, attachments and toolbar over each other. */
+    virtual QSize minimumSizeHint() const;
     void setPlaceholder(QString text);
     void setCapsHint(QString text, QString toolTip = QString());
     void setAttachments(const QStringList &relativePaths,
@@ -98,6 +101,7 @@ protected:
     virtual void mousePressEvent(QMouseEvent *event);
     /** Leaving the screen closes the list of the history. */
     virtual void hideEvent(QHideEvent *event);
+    virtual void changeEvent(QEvent *event);
 
 private slots:
     void sltRemoveChip();
@@ -128,6 +132,11 @@ private:
     bool acceptDrop(const QMimeData *mime) const;
     QStringList absolutePathsFromMime(const QMimeData *mime) const;
     void updateAttachStripVisible();
+    int editorMinimumHeight() const;
+    int computedMinimumHeight() const;
+    void updateMinimumHeightFromContents();
+    /** A parent for the history panel that is not a QSplitter pane. */
+    QWidget *historyHost() const;
     void setDropHighlight(bool on);
     bool handleChildDrag(QEvent *event);
     void applySpeechText(const QString &said);
@@ -152,6 +161,7 @@ private:
 
     QWidget        *_attachHost;
     QHBoxLayout    *_attachLayout;
+    QHBoxLayout    *_toolbarLayout;
     QScrollArea    *_attachScroll;
     QPlainTextEdit *_editor;
     QProgressBar   *_contextMeter;

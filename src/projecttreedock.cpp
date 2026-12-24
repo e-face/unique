@@ -1095,8 +1095,9 @@ void ProjectTreeDock::applyTheme()
 
     setStyleSheet(QString::fromUtf8(
         "QDockWidget#projectDock {"
-        "  background:%1; border:1px solid %2; border-radius:10px; }"
-        "QWidget#projectDockContent { background:%1; border:none; }")
+        "  background:transparent; border:none; }"
+        "QWidget#projectDockContent { background:%1; border:none;"
+        "  border-bottom-left-radius:10px; border-bottom-right-radius:10px; }")
                       .arg(panel, border));
 
     if (_titleBar)

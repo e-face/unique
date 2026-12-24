@@ -60,6 +60,7 @@
 #include <QDir>
 #include <QEvent>
 #include <QEventLoop>
+#include <QSplitter>
 #include <QVBoxLayout>
 #include <QFileDialog>
 #include <QInputDialog>
@@ -281,7 +282,7 @@ public:
 protected:
     virtual void paintEvent(QPaintEvent *event)
     {
-        QTabBar::paintEvent(event);
+        Q_UNUSED(event);
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing, true);
 
@@ -291,6 +292,7 @@ protected:
         const QColor panel = s->panelColor();
         const QColor textColor = s->textColor();
         const QColor muted = s->mutedTextColor();
+        painter.fillRect(rect(), win);
 
         for (int i = 0; i < count(); ++i)
         {
@@ -302,12 +304,6 @@ protected:
             painter.setPen(QPen(border, 1));
             painter.setBrush(bg);
             painter.drawRoundedRect(r, 8, 8);
-            if (active && !_permission.contains(i))
-            {
-                painter.setPen(Qt::NoPen);
-                painter.setBrush(panel);
-                painter.drawRect(r.adjusted(1, r.height() / 2, -1, 1));
-            }
 
             const QRect textRect = tabRect(i).adjusted(10, 0, -24, 0);
             const QString shown = fontMetrics().elidedText(tabText(i), Qt::ElideRight,
@@ -358,7 +354,10 @@ public:
 protected:
     virtual void paintEvent(QPaintEvent *event)
     {
-        QStatusBar::paintEvent(event);
+        Q_UNUSED(event);
+        AppSettings *s = AppSettings::instance();
+        QPainter p(this);
+        p.fillRect(rect(), s->windowColor());
         const QObjectList kids = children();
         for (int i = 0; i < kids.size(); ++i)
         {
@@ -384,10 +383,7 @@ protected:
         if (maxW < 32)
             return;
 
-        AppSettings *s = AppSettings::instance();
-        QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing, true);
-        p.fillRect(QRect(0, 1, right, height() - 1), s->windowColor());
 
         const QFontMetrics fm(font());
         const int padX = 8;
@@ -716,6 +712,10 @@ MainWindow::MainWindow(QWidget *parent)
     , _debugWindow(0)
     , _helpWindow(0)
     , _composerBar(0)
+    , _composerSplitter(0)
+    , _composerSplitterSaveTimer(0)
+    , _composerSplitterUserMoved(false)
+    , _composerSplitterAdjusting(false)
     , _graphThumb(0)
     , _thumbRefreshPending(false)
     , _composer(0)
@@ -869,6 +869,44 @@ void MainWindow::showEvent(QShowEvent *event)
 
 //----------------------------------------------
 
+void MainWindow::syncComposerSplitterToHint()
+{
+    if (!_composerSplitter || !_composerBar || _composerSplitter->count() < 2)
+        return;
+    const QList<int> sizes = _composerSplitter->sizes();
+    if (sizes.size() < 2)
+        return;
+    const int total = sizes.at(0) + sizes.at(1);
+    if (total <= 0)
+        return;
+    int want = 0;
+    if (_composerSplitterUserMoved)
+    {
+        // The user's handle position is kept; only the minimum height that
+        // shows attachments and a multi-line editor is enforced.
+        const int minHeight = _composerBar->minimumSizeHint().height();
+        if (sizes.at(1) >= minHeight)
+            return;
+        want = minHeight;
+    }
+    else
+    {
+        // Before the user drags the handle the composer grows and shrinks by
+        // its content, as it did in the plain vertical layout.
+        want = _composerBar->sizeHint().height();
+    }
+    want = qBound(0, want, total);
+    if (sizes.at(1) == want)
+        return;
+    QList<int> next;
+    next << total - want << want;
+    _composerSplitterAdjusting = true;
+    _composerSplitter->setSizes(next);
+    _composerSplitterAdjusting = false;
+}
+
+//----------------------------------------------
+
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
     if (_uiBeatTimer)
@@ -892,6 +930,11 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         _uiEvtPrevType = event ? int(event->type()) : 0;
         _uiEvtPrevClass = watched ? QString::fromLatin1(watched->metaObject()->className())
                                   : QString::fromUtf8("?");
+    }
+    if (watched == _composerBar && event && event->type() == QEvent::LayoutRequest
+        && _composerSplitter && !_composerSplitterAdjusting)
+    {
+        syncComposerSplitterToHint();
     }
     if (watched == _composer && event && event->type() == QEvent::KeyPress)
     {
@@ -5128,14 +5171,45 @@ void MainWindow::setupUi()
     connect(_composerBar, SIGNAL(pasteHint(QString,bool)),
             this, SLOT(sltComposerPasteHint(QString,bool)));
 
+    QSplitter *composerSplitter = new QSplitter(Qt::Vertical, central);
+    composerSplitter->setObjectName(QString::fromUtf8("composerSplitter"));
+    composerSplitter->setHandleWidth(2);
+    composerSplitter->setChildrenCollapsible(false);
+    composerSplitter->addWidget(_tabs);
+    composerSplitter->addWidget(_composerBar);
+    composerSplitter->setStretchFactor(0, 1);
+    composerSplitter->setStretchFactor(1, 0);
+    _composerSplitter = composerSplitter;
+    _composerSplitterSaveTimer = new QTimer(this);
+    _composerSplitterSaveTimer->setSingleShot(true);
+    _composerSplitterSaveTimer->setInterval(200);
+    connect(_composerSplitterSaveTimer, &QTimer::timeout, this, [this]() {
+        saveAppWindowLayout();
+    });
+    const QByteArray savedSplitter = AppSettings::instance()->composerSplitterState();
+    if (!savedSplitter.isEmpty() && composerSplitter->restoreState(savedSplitter))
+        _composerSplitterUserMoved = true;
+    connect(composerSplitter, &QSplitter::splitterMoved, this, [this](int, int) {
+        if (!_composerSplitterAdjusting)
+        {
+            _composerSplitterUserMoved = true;
+            if (_composerSplitterSaveTimer)
+                _composerSplitterSaveTimer->start();
+        }
+    });
+    _composerBar->installEventFilter(this);
+
     QVBoxLayout *root = new QVBoxLayout(central);
     // Inset of the central area from docks and window edges: 2 px on every side.
     root->setContentsMargins(2, 2, 2, 2);
-    root->setSpacing(12);
-    root->addWidget(_tabs, 1);
-    root->addWidget(_composerBar);
+    // The gap between the tab area and the composer is the splitter handle (2 px).
+    root->setSpacing(2);
+    root->addWidget(_composerSplitter, 1);
 
     _projectDock = new ProjectTreeDock(this);
+    // Outer gap of the dock column from the window edge: 2 px left and top,
+    // flush to the central area on the right (the bottom one is on Team dock).
+    _projectDock->setContentsMargins(2, 2, 0, 0);
     if (DockTitleBar *projectTitle = qobject_cast<DockTitleBar *>(
             _projectDock->titleBarWidget()))
     {
@@ -5148,6 +5222,7 @@ void MainWindow::setupUi()
 
     _graphThumbDock = new QDockWidget(tr("Team"), this);
     _graphThumbDock->setObjectName(QString::fromUtf8("graphThumbDock"));
+    _graphThumbDock->setContentsMargins(2, 0, 0, 2);
     _graphThumbDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
     _graphThumbDock->setFeatures(QDockWidget::DockWidgetMovable
                                  | QDockWidget::DockWidgetFloatable);
@@ -7218,6 +7293,8 @@ void MainWindow::saveAppWindowLayout()
                                          _projectDock->height(),
                                          _graphThumbDock->height());
     }
+    if (_composerSplitter)
+        settings->setComposerSplitterState(_composerSplitter->saveState());
 }
 
 //----------------------------------------------
@@ -7747,7 +7824,9 @@ void MainWindow::applyAppStyle()
 
     setStyleSheet(QString::fromUtf8(
         "QMainWindow { background:%1; color:%2; }"
-        "QMainWindow::separator { background:%6; width:1px; height:1px; }"
+        "QMainWindow::separator { background:transparent; width:0px; height:4px; border:none; }"
+        "QSplitter#composerSplitter { background:%1; border:none; }"
+        "QSplitter#composerSplitter::handle { background:%1; border:none; }"
         "QMenuBar { background:transparent; color:%2; border:none; padding:0 4px; }"
         "QWidget#windowCaption { background:%CAPTION%; border:none; border-bottom:1px solid %6; }"
         "QToolButton#captionIcon { background:transparent; border:none; border-radius:0;"
@@ -7764,8 +7843,8 @@ void MainWindow::applyAppStyle()
         "QMenu::item:selected { background:%7; }"
         "QMenu::item:disabled { color:%MUTED%; background:transparent; }"
         "QMenu::separator { height:1px; background:%6; margin:6px 8px; }"
-        "QStatusBar { background:%1; color:%MUTED%; border:none;"
-        "  border-top:1px solid %6; }"
+        "QStatusBar { background:%1; color:%MUTED%; border:none; }"
+        "QStatusBar::item { border:none; }"
         "QToolBar { background:%1; border:none; border-bottom:1px solid %6;"
         "  spacing:4px; padding:4px 8px; }"
         "QToolBar::separator { background:%6; width:1px; margin:6px 4px; }"
@@ -7775,10 +7854,11 @@ void MainWindow::applyAppStyle()
         "QToolButton:pressed { background:%7; }"
         "QToolButton:disabled { color:%MUTED%; }"
         "QDockWidget#projectDock, QDockWidget#graphThumbDock {"
-        "  background:%3; color:%2; border:1px solid %6; border-radius:10px;"
+        "  background:transparent; color:%2; border:none;"
         "  titlebar-close-icon: url(none); titlebar-normal-icon: url(none); }"
         "QWidget#projectDockContent, QWidget#graphThumbDockContent {"
-        "  background:%3; border:none; }"
+        "  background:%3; border:none;"
+        "  border-bottom-left-radius:10px; border-bottom-right-radius:10px; }"
         "QTreeView { background:%3; color:%2; alternate-background-color:%1;"
         "  border:none; outline:none; }"
         "QTreeView::branch { background:transparent; image:none; border-image:none; }"
@@ -7867,8 +7947,9 @@ void MainWindow::applyAppStyle()
     {
         _graphThumbDock->setStyleSheet(QString::fromUtf8(
             "QDockWidget#graphThumbDock {"
-            "  background:%1; border:1px solid %2; border-radius:10px; }"
-            "QWidget#graphThumbDockContent { background:%1; border:none; }")
+            "  background:transparent; border:none; }"
+            "QWidget#graphThumbDockContent { background:%1; border:none;"
+            "  border-bottom-left-radius:10px; border-bottom-right-radius:10px; }")
                                            .arg(panel, border));
         DockTitleBar *title = qobject_cast<DockTitleBar *>(
             _graphThumbDock->titleBarWidget());

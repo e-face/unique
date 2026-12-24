@@ -1,1 +1,0 @@
-Причина: other_modality, context, independent или specialization.

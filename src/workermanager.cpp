@@ -3857,8 +3857,8 @@ static QString internetSearchRule(const AppLocale *locale)
 
 /**
  * @brief Text of a model key with a leading newline stripped by the loader put back.
- *        The key is the file name in strings/<lang>/model; the English set is the
- *        reserve, so a new language may ship only the keys it has translated.
+ *        The key is the file name in config/model; the single common English set
+ *        supplies every language.
  */
 static QString modelNote(const QString &key, const QString &fallback)
 {
