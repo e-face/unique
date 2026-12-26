@@ -6,6 +6,8 @@
 #include "appsettings.h"
 #include "llmclient.h"
 #include "mcphub.h"
+#include "chatsession.h"
+#include "worker.h"
 //----------------------------------------------
 #include <QBuffer>
 #include <QDir>
@@ -81,6 +83,16 @@ static const QString kAnchorTaskPrefix = QString::fromUtf8(
     "ORIGINAL ASSIGNMENT (verbatim, preserved across context compaction):\n\n");
 static const QString kAnchorFollowUpPrefix = QString::fromUtf8(
     "CURRENT FOLLOW-UP ASSIGNMENT (verbatim, preserved across context compaction):\n\n");
+
+// Service messages that carry the project map / lesson index or their delta.
+static bool isContextDocsMessage(const LlmMessage &message)
+{
+    if (message.role != LlmRoleUser)
+        return false;
+    const QString text = message.content.trimmed();
+    return text.startsWith(QString::fromUtf8("Project context documents"))
+           || text.startsWith(QString::fromUtf8("Project context update"));
+}
 
 //----------------------------------------------
 
@@ -288,6 +300,17 @@ Agent::Agent(QObject *parent)
     , _tracksContext(true)
     , _lastEstimated(0)
     , _modelWorkId(0)
+    , _userRequestCounter(0)
+    , _currentUserRequestNumber(0)
+    , _modelProfileId()
+    , _modelProfileName()
+    , _modelRequestPending(false)
+    , _modelRequestTimer()
+    , _modelRequestChars(0)
+    , _modelRequestProfile()
+    , _modelRequestProfileName()
+    , _modelRequestModel()
+    , _modelRequestUserNumber(0)
     , _busy(false)
     , _compactThenChat(false)
     , _overflowRetried(false)
@@ -304,6 +327,7 @@ Agent::Agent(QObject *parent)
     , _finalAnswerRound(false)
     , _estimateDirty(true)
     , _estimateCache(0)
+    , _runtimeContextEnabled(true)
 {
     _systemPrompt = AppLocale::instance()->model(
         QString::fromUtf8("agent_base"),
@@ -437,6 +461,178 @@ void Agent::retainTools(const QStringList &names)
 
 //----------------------------------------------
 
+void Agent::appendToolCallLog(const QString &toolName, const QString &argumentsJson)
+{
+    // Append-only per-chat sequence of tool calls. The chat id is explicit;
+    // the session parent is only a fallback for callers that did not set it.
+    QString chatId = _chatId.trimmed();
+    QString caller = QString::fromUtf8("main");
+    if (ChatSession *session = qobject_cast<ChatSession *>(parent())) {
+        if (chatId.isEmpty())
+            chatId = session->id().trimmed();
+        if (Worker *worker = session->worker()) {
+            const bool mainWorker = (!worker->parentWorker()
+                                     && worker->type() != WorkerTypeTool
+                                     && worker->id() == session->id());
+            if (!mainWorker) {
+                const QString workerId = worker->id().trimmed();
+                QString workerName = worker->shortName().trimmed();
+                if (workerName.isEmpty())
+                    workerName = workerId;
+                caller = QString::fromUtf8("worker:%1").arg(workerName);
+                if (!workerId.isEmpty() && workerId != workerName)
+                    caller += QString::fromUtf8("#") + workerId;
+            }
+        }
+    }
+    if (chatId.isEmpty()) {
+        chatId = QString::fromUtf8("unknown-chat");
+        qWarning("unique: у агента нет id чата; вызов %s записан в запасной (fallback) файл %s",
+                 qPrintable(toolName), qPrintable(ChatStore::toolCallLogPath(chatId)));
+    }
+    // A failed log write must never break the tool call itself; appendToolCall
+    // reports the path and the reason via qWarning.
+    ChatStore::appendToolCall(chatId, caller, toolName, argumentsJson);
+}
+
+//----------------------------------------------
+
+static int modelRequestMessageChars(const LlmMessage &message)
+{
+    int chars = message.content.size() + message.reasoningContent.size();
+    foreach (const LlmToolCall &call, message.toolCalls)
+        chars += call.name.size() + call.arguments.size();
+    if (!message.contentParts.isEmpty())
+        chars += QString::fromUtf8(
+                    QJsonDocument(message.contentParts).toJson(QJsonDocument::Compact)).size();
+    return chars;
+}
+
+static int modelRequestChars(const LlmRequest &request)
+{
+    int chars = 0;
+    foreach (const LlmMessage &message, request.messages)
+        chars += modelRequestMessageChars(message);
+    return chars;
+}
+
+static int modelResponseChars(const LlmResponse &response)
+{
+    return modelRequestMessageChars(response.message);
+}
+
+void Agent::noteUserTurn(int ingress)
+{
+    // Service pings (AgentUserIngressSystem) are not a message from the user.
+    if (ingress != AgentUserIngressSystem)
+        ++_userRequestCounter;
+    _currentUserRequestNumber = _userRequestCounter;
+}
+
+void Agent::beginModelRequest(const LlmRequest &request)
+{
+    if (_modelRequestPending)
+        failModelRequest(QString::fromUtf8("superseded by the next model request"));
+
+    QString profileId = _modelProfileId.trimmed();
+    QString profileName = _modelProfileName.trimmed();
+    if (profileId.isEmpty())
+    {
+        if (ChatSession *session = qobject_cast<ChatSession *>(parent()))
+        {
+            if (Worker *worker = session->worker())
+            {
+                const QString workerProfile = worker->llmProfileId().trimmed();
+                if (!workerProfile.isEmpty())
+                {
+                    profileId = workerProfile;
+                    const LlmProfile profile = AppSettings::instance()->profileById(workerProfile);
+                    if (!profile.id.isEmpty())
+                        profileName = profile.name.trimmed();
+                }
+            }
+        }
+    }
+    if (!profileId.isEmpty() && profileName.isEmpty())
+    {
+        const LlmProfile profile = AppSettings::instance()->profileById(profileId);
+        if (!profile.id.isEmpty())
+            profileName = profile.name.trimmed();
+    }
+    if (profileId.isEmpty() && _client)
+        profileId = _client->providerId().trimmed();
+    if (profileId.isEmpty() && _client)
+        profileId = _client->displayName().trimmed();
+    if (profileName.isEmpty() && _client)
+        profileName = _client->displayName().trimmed();
+
+    QString model = request.model.trimmed();
+    if (model.isEmpty() && _client)
+        model = _client->model().trimmed();
+    if (model.isEmpty() && _client)
+        model = _client->providerId().trimmed();
+
+    _modelRequestPending = true;
+    _modelRequestChars = modelRequestChars(request);
+    _modelRequestProfile = profileId;
+    _modelRequestProfileName = profileName;
+    _modelRequestModel = model;
+    _modelRequestUserNumber = _currentUserRequestNumber;
+    _modelRequestTimer.start();
+}
+
+void Agent::finishModelRequest(const LlmResponse &response)
+{
+    if (!_modelRequestPending)
+        return;
+    _modelRequestPending = false;
+    const qint64 durationMs = _modelRequestTimer.elapsed();
+
+    QJsonObject entry;
+    entry.insert(QString::fromUtf8("profile"), _modelRequestProfile);
+    if (!_modelRequestProfileName.isEmpty()
+        && _modelRequestProfileName != _modelRequestProfile)
+        entry.insert(QString::fromUtf8("profileName"), _modelRequestProfileName);
+    entry.insert(QString::fromUtf8("model"), _modelRequestModel);
+    entry.insert(QString::fromUtf8("requestChars"), _modelRequestChars);
+    entry.insert(QString::fromUtf8("responseChars"), modelResponseChars(response));
+    entry.insert(QString::fromUtf8("durationMs"), durationMs);
+    entry.insert(QString::fromUtf8("requestNumber"), _modelRequestUserNumber);
+
+    appendToolCallLog(QString::fromUtf8("model_request"),
+                      QString::fromUtf8(QJsonDocument(entry).toJson(QJsonDocument::Compact)));
+}
+
+void Agent::failModelRequest(const QString &error)
+{
+    if (!_modelRequestPending)
+        return;
+    _modelRequestPending = false;
+    const qint64 durationMs = _modelRequestTimer.elapsed();
+    QString shortError = error.simplified();
+    if (shortError.isEmpty())
+        shortError = QString::fromUtf8("unknown error");
+    if (shortError.size() > 240)
+        shortError = shortError.left(239) + QString::fromUtf8("…");
+
+    QJsonObject entry;
+    entry.insert(QString::fromUtf8("profile"), _modelRequestProfile);
+    if (!_modelRequestProfileName.isEmpty()
+        && _modelRequestProfileName != _modelRequestProfile)
+        entry.insert(QString::fromUtf8("profileName"), _modelRequestProfileName);
+    entry.insert(QString::fromUtf8("model"), _modelRequestModel);
+    entry.insert(QString::fromUtf8("requestChars"), _modelRequestChars);
+    entry.insert(QString::fromUtf8("responseChars"), 0);
+    entry.insert(QString::fromUtf8("durationMs"), durationMs);
+    entry.insert(QString::fromUtf8("requestNumber"), _modelRequestUserNumber);
+    entry.insert(QString::fromUtf8("error"), shortError);
+
+    appendToolCallLog(QString::fromUtf8("model_request"),
+                      QString::fromUtf8(QJsonDocument(entry).toJson(QJsonDocument::Compact)));
+}
+
+//----------------------------------------------
+
 QString Agent::invokeTool(QString name, QString argumentsJson, bool *ok)
 {
     AgentTool *tool = findTool(name);
@@ -452,6 +648,7 @@ QString Agent::invokeTool(QString name, QString argumentsJson, bool *ok)
     const QString forUser = takeForUser(&arguments);
     // The call counters of the tools: every call the model asked for counts.
     AppSettings::instance()->noteToolCall(tool->name());
+    appendToolCallLog(tool->name(), arguments);
     // finish_task is the report itself: its call is not a step the user has to
     // see, so it leaves no "Функция — finish_task" card behind the report.
     const bool silentCall = (name == QString::fromUtf8("finish_task")
@@ -617,6 +814,66 @@ void Agent::injectContext(QString text)
 
 //----------------------------------------------
 
+void Agent::injectContextDocs(const QString &text)
+{
+    const QString trimmed = text.trimmed();
+    if (trimmed.isEmpty())
+        return;
+    LlmMessage note;
+    note.role = LlmRoleUser;
+    note.content = trimmed;
+    note.hideInUi = true;
+    _history.append(note);
+    emitContextUsage();
+}
+
+//----------------------------------------------
+
+void Agent::queueContextDocsUpdate(const QString &text)
+{
+    const QString trimmed = text.trimmed();
+    if (trimmed.isEmpty())
+        return;
+    // Always queue: the note must sit at the end of the next request, after the
+    // tool result or user message, never inside a tool call/result pair.
+    _pendingContextDocs.append(trimmed);
+}
+
+//----------------------------------------------
+
+void Agent::clearPendingContextDocs()
+{
+    _pendingContextDocs.clear();
+}
+
+//----------------------------------------------
+
+bool Agent::hasPendingContextDocs() const
+{
+    return !_pendingContextDocs.isEmpty();
+}
+
+//----------------------------------------------
+
+void Agent::flushPendingContextDocs()
+{
+    if (_pendingContextDocs.isEmpty())
+        return;
+    const QStringList pending = _pendingContextDocs;
+    _pendingContextDocs.clear();
+    foreach (const QString &text, pending)
+    {
+        LlmMessage note;
+        note.role = LlmRoleUser;
+        note.content = text;
+        note.hideInUi = true;
+        _history.append(note);
+    }
+    emitContextUsage();
+}
+
+//----------------------------------------------
+
 void Agent::appendContextNote(QString text)
 {
     const QString trimmed = text.trimmed();
@@ -775,6 +1032,25 @@ void Agent::setSystemPrompt(QString prompt)
     if (_systemPrompt == prompt)
         return;
     _systemPrompt = prompt;
+    // Full context documents injected before the system prompt existed: rebuild
+    // the history once the prompt is known; the worker re-adds the documents.
+    if (!_busy && !_history.isEmpty() && _history.first().role != LlmRoleSystem)
+    {
+        bool docsOnly = true;
+        foreach (const LlmMessage &message, _history)
+        {
+            if (!isContextDocsMessage(message))
+            {
+                docsOnly = false;
+                break;
+            }
+        }
+        if (docsOnly)
+        {
+            resetHistory();
+            return;
+        }
+    }
     // An in-progress dialogue is left alone: changing system breaks the provider
     // cache prefix. The new value enters history only on reset.
     if (!historyIsOnlySystem())
@@ -813,6 +1089,19 @@ void Agent::setProjectDirectory(QString path)
 
 //----------------------------------------------
 
+void Agent::setRuntimeContextEnabled(bool enabled)
+{
+    if (_runtimeContextEnabled == enabled)
+        return;
+    _runtimeContextEnabled = enabled;
+    if (historyIsOnlySystem() && !_busy)
+        resetHistory();
+    else
+        rewriteSystemPrompt();
+}
+
+//----------------------------------------------
+
 QString Agent::projectDirectory() const
 {
     return _projectDirectory;
@@ -820,8 +1109,24 @@ QString Agent::projectDirectory() const
 
 //----------------------------------------------
 
+void Agent::setChatId(const QString &id)
+{
+    _chatId = id.trimmed();
+}
+
+//----------------------------------------------
+
+QString Agent::chatId() const
+{
+    return _chatId;
+}
+
+//----------------------------------------------
+
 QString Agent::effectiveSystemPrompt() const
 {
+    if (!_runtimeContextEnabled)
+        return _systemPrompt;
     const AppLocale *locale = AppLocale::instance();
     QString text = _systemPrompt;
     if (_projectDirectory.isEmpty())
@@ -921,6 +1226,8 @@ void Agent::setContextCap(int tokens)
 
 void Agent::applyProfileLimits(const LlmProfile &profile)
 {
+    _modelProfileId = profile.id.trimmed();
+    _modelProfileName = profile.name.trimmed();
     int iterations = profile.maxToolIterations;
     if (iterations < 2)
         iterations = kDefaultMaxToolIterations;
@@ -1217,6 +1524,14 @@ void Agent::setHistory(const QList<LlmMessage> &history)
             _history[0].content = effectiveSystemPrompt();
         _optimizer.repairToolTurns(&_history);
         dropStaleFollowUpPins(&_history);
+        int userMessages = 0;
+        foreach (const LlmMessage &message, _history)
+        {
+            if (message.role == LlmRoleUser && !message.hideInUi)
+                ++userMessages;
+        }
+        _userRequestCounter = userMessages;
+        _currentUserRequestNumber = userMessages;
     }
     emitContextUsage();
 }
@@ -1277,6 +1592,8 @@ void Agent::sendUserMessage(QString text, int ingress)
     if (_history.isEmpty())
         resetHistory();
 
+    noteUserTurn(ingress);
+
     // The context is checked BEFORE the turn is written: the request itself must not
     // turn into material for the summary it triggers, and it has to be sent after the
     // compression instead of disappearing with it.
@@ -1332,6 +1649,7 @@ void Agent::sendUserMultimodal(QString text, QJsonArray contentParts, int ingres
     if (_history.isEmpty())
         resetHistory();
 
+    noteUserTurn(ingress);
     beginUserTurn(trimmed, ingress, contentParts);
     setBusy(true);
     setPhase(PhaseChat);
@@ -1367,6 +1685,7 @@ void Agent::drainUserInjections()
     {
         // The same path an ordinary user message takes: one bubble in the chat and one
         // user message in the history, so the next request carries it.
+        noteUserTurn(pending.at(i).second);
         beginUserTurn(pending.at(i).first, pending.at(i).second);
     }
 }
@@ -1436,10 +1755,11 @@ void Agent::sendUserMessageAfterCompact(QString text, int ingress)
     // summarized (or dropped), not left beside it as a second current task.
     _followUpAnchor = trimmed;
 
+    
     int movable = 0;
     for (int i = (_history.first().role == LlmRoleSystem) ? 1 : 0; i < _history.size(); ++i)
     {
-        if (!isAnchorMessage(_history.at(i)))
+        if (!isAnchorMessage(_history.at(i)) && !isContextDocsMessage(_history.at(i)))
             ++movable;
     }
     if (movable == 0)
@@ -1448,11 +1768,13 @@ void Agent::sendUserMessageAfterCompact(QString text, int ingress)
         {
             _history = _optimizer.rebuildHistory(_history.first(), anchorMessages(),
                                                  QString(), QList<LlmMessage>());
+            emit contextCompacted();
         }
         sendUserMessage(trimmed, ingress);
         return;
     }
 
+    noteUserTurn(ingress);
     _pendingUserMessage = trimmed;
     _pendingUserIngress = ingress;
     _compactThenChat = true;
@@ -1532,6 +1854,7 @@ void Agent::abort(const QString &reason, bool askUser)
     _executingTools = false;
     flushPendingNotes();
     endModelWork();
+    failModelRequest(QString::fromUtf8("interrupted: %1").arg(why));
     if (_client)
         _client->abort();
     // Compression was interrupted: history stayed intact; the intermediate summary
@@ -1576,6 +1899,7 @@ void Agent::refreshContextUsage()
 
 void Agent::sltResponseReceived(const LlmResponse &response)
 {
+    finishModelRequest(response);
     endModelWork();
     if (!_busy)
         return;
@@ -1722,6 +2046,7 @@ void Agent::askAboutUnplannedStop(const QString &reason)
 
 void Agent::sltClientFailed(const QString &error)
 {
+    failModelRequest(error);
     endModelWork();
     // A late callback after Stop (or a cancel when the agent is already Idle).
     if (!_busy && _phase == PhaseIdle)
@@ -1767,6 +2092,10 @@ void Agent::resetHistory()
 {
     _history.clear();
     clearCompactState();
+    _pendingContextDocs.clear();
+    _userRequestCounter = 0;
+    _currentUserRequestNumber = 0;
+    _modelRequestPending = false;
     _pendingNotes.clear();
     _executingTools = false;
     _pendingContinueChat = false;
@@ -1778,6 +2107,7 @@ void Agent::resetHistory()
     system.content = effectiveSystemPrompt();
     _history.append(system);
     emitContextUsage();
+    emit historyReset();
 }
 
 //----------------------------------------------
@@ -1897,6 +2227,10 @@ void Agent::runCompact(CompactMode mode)
         // to history verbatim.
         if (isAnchorMessage(message))
             continue;
+        // The project map and lesson index are not summarized: they are
+        // re-added fresh after compaction. Delta notes are dropped with them.
+        if (isContextDocsMessage(message))
+            continue;
         if (i < keepFrom)
             oldPart.append(message);
         else
@@ -1963,6 +2297,7 @@ void Agent::requestNextSummaryChunk()
     if (!_client)
         return;
     beginModelWork();
+    beginModelRequest(request);
     _client->send(request);
 }
 
@@ -2014,6 +2349,9 @@ void Agent::applyCompactResult(QString summary)
     _summaryChunks.clear();
     _runningSummary.clear();
     _summaryChunkTotal = 0;
+    _pendingContextDocs.clear();
+    // Fresh full map and lesson index are put back from the files now.
+    emit contextCompacted();
 
     emit notice(tr("Context compacted: the model receives the task statement, a summary "
                    "of the previous work and the last messages."));
@@ -2305,6 +2643,10 @@ void Agent::requestCompletion()
     LlmRequest request;
     request.reasoning = _useReasoning && AppSettings::instance()->reasoningEnabled();
     _optimizer.repairToolTurns(&_history);
+    // Between two requests: sync the files, queue deltas, then put them at the
+    // end of the context before this request is built.
+    emit beforeModelRequest();
+    flushPendingContextDocs();
 
     request.messages = _history;
     for (int i = 0; i < request.messages.size(); ++i)
@@ -2354,6 +2696,7 @@ void Agent::requestCompletion()
     if (!_client)
         return;
     beginModelWork();
+    beginModelRequest(request);
     _client->send(request);
 }
 
@@ -2489,6 +2832,13 @@ AgentTool *Agent::findTool(QString name) const
 
 //----------------------------------------------
 
+AgentTool *Agent::installedTool(const QString &name) const
+{
+    return findTool(name);
+}
+
+//----------------------------------------------
+
 void Agent::handleToolCalls(LlmMessage message)
 {
     if (message.toolCalls.isEmpty())
@@ -2565,6 +2915,7 @@ void Agent::handleToolCalls(LlmMessage message)
                                  || call.name == QString::fromUtf8("run_tool"));
             const int span = nested ? 0 : AppSettings::instance()->beginWork();
             AppSettings::instance()->noteToolCall(tool->name());
+            appendToolCallLog(tool->name(), arguments);
             QElapsedTimer t;
             t.start();
             result = runAgentToolDetached(tool, arguments, &ok);

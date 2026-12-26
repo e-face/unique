@@ -8,7 +8,10 @@
 //----------------------------------------------
 #include <QCheckBox>
 #include <QCloseEvent>
+#include <QAbstractItemView>
+#include <QAbstractScrollArea>
 #include <QComboBox>
+#include <QPalette>
 #include <QEventLoop>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -148,6 +151,13 @@ void DebugWindow::applyTheme()
     const QString textFg = settings->textColor().name();
     const QString borderFg = settings->borderColor().name();
     const QString accent = settings->accentColor().name();
+    const bool lightTheme = settings->isLightTheme();
+    const QString comboSelection = lightTheme
+        ? QString::fromUtf8("selection-background-color: %1; selection-color: %2;")
+              .arg(settings->selectionColor().name(),
+                   settings->selectionTextColor().name())
+        : QString::fromUtf8("selection-background-color: %1; selection-color: %2;")
+              .arg(accent, textFg);
     setStyleSheet(QString::fromUtf8(
         "QWidget { background: %1; color: %4; }"
         "QLabel { background: transparent; color: %4; }"
@@ -155,14 +165,48 @@ void DebugWindow::applyTheme()
         "QComboBox { background: %3; color: %4; border: 1px solid %5;"
         " border-radius: 4px; padding: 3px 6px; }"
         "QComboBox QAbstractItemView { background: %3; color: %4;"
-        " selection-background-color: %6; selection-color: %4; }"
+        " %COMBOSEL% }"
         "QPushButton { background: %2; color: %4; border: 1px solid %5;"
         " border-radius: 4px; padding: 4px 12px; }"
         "QPushButton:hover { border: 1px solid %6; }"
         "QPushButton:pressed { background: %3; }"
         "QPlainTextEdit { background: %3; color: %4; border: 1px solid %5;"
         " border-radius: 4px; }")
-                      .arg(windowBg, panelBg, inputBg, textFg, borderFg, accent));
+                      .arg(windowBg, panelBg, inputBg, textFg, borderFg, accent)
+                      .replace(QString::fromUtf8("%COMBOSEL%"), comboSelection));
+
+    const QColor selBg = settings->selectionColor();
+    const QColor selText = settings->selectionTextColor();
+    QWidget *selectionWidgets[2] = { _workersBox, _prefixView };
+    for (int i = 0; i < 2; ++i)
+    {
+        QWidget *widget = selectionWidgets[i];
+        if (!widget)
+            continue;
+        QPalette palette = widget->palette();
+        palette.setColor(QPalette::Highlight, selBg);
+        palette.setColor(QPalette::HighlightedText, selText);
+        palette.setColor(QPalette::Inactive, QPalette::Highlight, selBg);
+        palette.setColor(QPalette::Inactive, QPalette::HighlightedText, selText);
+        widget->setPalette(palette);
+        if (QAbstractScrollArea *area = qobject_cast<QAbstractScrollArea *>(widget))
+        {
+            if (area->viewport())
+                area->viewport()->setPalette(palette);
+        }
+    }
+    if (_workersBox && _workersBox->view())
+    {
+        QAbstractItemView *view = _workersBox->view();
+        QPalette viewPalette = view->palette();
+        viewPalette.setColor(QPalette::Highlight, selBg);
+        viewPalette.setColor(QPalette::HighlightedText, selText);
+        viewPalette.setColor(QPalette::Inactive, QPalette::Highlight, selBg);
+        viewPalette.setColor(QPalette::Inactive, QPalette::HighlightedText, selText);
+        view->setPalette(viewPalette);
+        if (view->viewport())
+            view->viewport()->setPalette(viewPalette);
+    }
 }
 
 //----------------------------------------------

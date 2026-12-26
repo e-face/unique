@@ -64,6 +64,13 @@ public:
      */
     void refreshPluginTexts();
 
+    /**
+     * @brief Invoke a loaded plugin tool by its id with already prepared
+     *        arguments JSON (project_root and max_paths included by the caller).
+     * @return the tool reply; ok is false when the tool is missing or failed.
+     */
+    QString invokePluginTool(const QString &id, const QString &argumentsJson, bool *ok);
+
 private:
     ToolCatalog();
 

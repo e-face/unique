@@ -1,13 +1,14 @@
 # Builds the Linux binary of Unique for Ubuntu.
-# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-ubuntu.ps1
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-ubuntu.ps1 [-Rebuild] [-Distro Ubuntu-24.04]
 # Steps (in WSL Ubuntu-24.04, Qt 5.15 + g++):
 #   qmake -spec linux-g++ unique.pro -o Makefile.ubuntu && make -f Makefile.ubuntu -j4
+#   (incremental; -Rebuild adds make -B and plugin --rebuild)
 #   bash tools/build-treesitter-plugin.sh   (incremental, file_schema plugin)
 # Result: bin-ubuntu/Unique and bin-ubuntu/plugins/libtreesitter.so. No packaging.
 # The version comes from src\appversion.h; the script asks for no input and
 # exits with a non-zero code when any step fails.
 # Log: ___project___\tmp\build-ubuntu.log
-param([string] $Distro = 'Ubuntu-24.04')
+param([string] $Distro = 'Ubuntu-24.04', [switch] $Rebuild)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -85,11 +86,13 @@ $cmd = 'cd "' + $wslRepo + '" && sed -i ''s/\r$//'' installer/pack-deb.sh instal
 $rc = Invoke-Step 'WSL probe + strip CR from shell scripts' $wsl @('-d', $Distro, '-e', 'bash', '-c', $cmd)
 if ($rc -ne 0) { Write-Log 'FAILED: WSL probe'; exit $rc }
 
-$cmd = 'cd "' + $wslRepo + '" && /usr/bin/qmake -spec linux-g++ unique.pro -o Makefile.ubuntu && make -f Makefile.ubuntu -j4'
+$makeCmd = if ($Rebuild) { 'make -B -f Makefile.ubuntu -j4' } else { 'make -f Makefile.ubuntu -j4' }
+$cmd = 'cd "' + $wslRepo + '" && /usr/bin/qmake -spec linux-g++ unique.pro -o Makefile.ubuntu && ' + $makeCmd
 $rc = Invoke-Step 'Linux build (qmake + make)' $wsl @('-d', $Distro, '-e', 'bash', '-c', $cmd)
 if ($rc -ne 0) { Write-Log 'FAILED: Linux build'; exit $rc }
 
-$cmd = 'cd "' + $wslRepo + '" && bash tools/build-treesitter-plugin.sh'
+$pluginArg = if ($Rebuild) { ' --rebuild' } else { '' }
+$cmd = 'cd "' + $wslRepo + '" && bash tools/build-treesitter-plugin.sh' + $pluginArg
 $rc = Invoke-Step 'treesitter plugin (Linux)' $wsl @('-d', $Distro, '-e', 'bash', '-c', $cmd)
 if ($rc -ne 0) { Write-Log 'FAILED: tools/build-treesitter-plugin.sh'; exit $rc }
 

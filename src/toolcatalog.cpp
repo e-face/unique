@@ -48,6 +48,12 @@ static QString catalogueLimits(QString text)
     text.replace(QString::fromUtf8("Returns up to 200 hits"),
                  QString::fromUtf8("Returns up to %1 hits")
                      .arg(TOOL_LIMIT("search_files", "maxHitsMax")));
+    text.replace(QString::fromUtf8("up to 5 files"),
+                 QString::fromUtf8("up to %1 files")
+                     .arg(TOOL_LIMIT("search_files", "schemaFilesMax")));
+    text.replace(QString::fromUtf8("20000 characters"),
+                 QString::fromUtf8("%1 characters")
+                     .arg(TOOL_LIMIT("search_files", "schemaMaxChars")));
     text.replace(QString::fromUtf8("no more than 32"),
                  QString::fromUtf8("no more than %1")
                      .arg(TOOL_LIMIT("find_in_files", "pathsMax")));
@@ -79,6 +85,19 @@ static QString catalogueLimits(QString text)
     text.replace(QString::fromUtf8("cut at 20000 characters"),
                  QString::fromUtf8("cut at %1 characters")
                      .arg(TOOL_LIMIT("browser", "textMaxChars")));
+    text.replace(QString::fromUtf8("interval_ms 100..10000 (default 500)"),
+                 QString::fromUtf8("interval_ms %1..%2 (default %3)")
+                     .arg(TOOL_LIMIT("wait_for", "intervalMin"))
+                     .arg(TOOL_LIMIT("wait_for", "intervalMax"))
+                     .arg(TOOL_LIMIT("wait_for", "intervalDefault")));
+    text.replace(QString::fromUtf8("timeout_sec 1..1200 (default 60)"),
+                 QString::fromUtf8("timeout_sec %1..%2 (default %3)")
+                     .arg(TOOL_LIMIT("wait_for", "timeoutMin"))
+                     .arg(TOOL_LIMIT("wait_for", "timeoutMax"))
+                     .arg(TOOL_LIMIT("wait_for", "timeoutDefault")));
+    text.replace(QString::fromUtf8("reply cap 10000 characters"),
+                 QString::fromUtf8("reply cap %1 characters")
+                     .arg(TOOL_LIMIT("wait_for", "replyChars")));
     return text;
 }
 
@@ -152,6 +171,38 @@ QString pluginToolText(const QString &id, const QString &fallback,
 
 //----------------------------------------------
 
+/**
+ * @brief Calls one plugin entry point and turns its return code into text.
+ */
+static QString invokePluginEntry(UniqueToolInvokeFn invoke, const QByteArray &args, bool *ok)
+{
+    if (!invoke)
+    {
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8("Plugin tool has no entry point.");
+    }
+    QByteArray output(kPluginOutputBytes, 0);
+    int callOk = 0;
+    const int rc = invoke(args.constData(), output.data(), output.size(), &callOk);
+    if (rc != 0)
+    {
+        if (ok)
+            *ok = false;
+        if (rc > 0)
+            return QString::fromUtf8("Plugin tool reply does not fit the buffer.");
+        const QString message = QString::fromUtf8(output.constData()).trimmed();
+        return message.isEmpty()
+               ? QString::fromUtf8("Plugin tool failed.")
+               : message;
+    }
+    if (ok)
+        *ok = (callOk != 0);
+    return QString::fromUtf8(output.constData());
+}
+
+//----------------------------------------------
+
 class PluginAgentTool : public AgentTool
 {
 public:
@@ -196,8 +247,6 @@ public:
                 *ok = false;
             return QString::fromUtf8("Plugin tool has no entry point.");
         }
-        QByteArray output(kPluginOutputBytes, 0);
-        int callOk = 0;
         QByteArray args = argumentsJson.toUtf8();
         // Plugins only see the arguments string. Pass the open project so a
         // relative path in the call resolves to a project file.
@@ -219,21 +268,7 @@ public:
                        TOOL_LIMIT("file_schema", "filesMax"));
             args = QJsonDocument(obj).toJson(QJsonDocument::Compact);
         }
-        const int rc = _invoke(args.constData(), output.data(), output.size(), &callOk);
-        if (rc != 0)
-        {
-            if (ok)
-                *ok = false;
-            if (rc > 0)
-                return QString::fromUtf8("Plugin tool reply does not fit the buffer.");
-            const QString message = QString::fromUtf8(output.constData()).trimmed();
-            return message.isEmpty()
-                   ? QString::fromUtf8("Plugin tool failed.")
-                   : message;
-        }
-        if (ok)
-            *ok = (callOk != 0);
-        return QString::fromUtf8(output.constData());
+        return invokePluginEntry(_invoke, args, ok);
     }
 
 private:
@@ -265,9 +300,16 @@ const BuiltinRow kBuiltins[] = {
       "a size after a file. depth 1 to 3, at most 200 entries, optional glob such as *.cpp.",
       false },
     { "search_files", "Search in project",
-      "Searches an exact substring across project files. You can set a folder, a name mask "
-      "(for example *.cpp;*.h) and up to eight patterns at once. Returns up to 200 hits "
-      "with several lines around. Skips PDF.",
+      "Searches project files for literal substrings, or regular expressions when "
+      "regex=true, applied to each line. path may be a folder or a file, and glob "
+      "filters names; up to eight patterns. Returns up to 200 hits with context. "
+      "files_only=true lists matching files with bytes, lines and hits (cheaper; "
+      "wins over schema). A zero-match literal with regex signs (|, \\, (, [, +, {, ^, $) "
+      "hints to repeat with regex=true. name_only=true with glob lists matching paths with bytes "
+      "and lines without reading contents (glob required; pattern optional). "
+      "schema=true with language returns file_schema outlines "
+      "of up to 5 files and 20000 characters, with a hint to call file_schema "
+      "separately for the rest. Skips PDF, binary and hidden .git files.",
       false },
     { "find_in_files", "Search in files",
       "Searches explicitly named files (no more than 32) for an exact substring or a regular expression. "
@@ -279,14 +321,22 @@ const BuiltinRow kBuiltins[] = {
       false },
     { "write_file", "Write file",
       "Writes or fully overwrites project text files. "
-      "Several files in one call. A path outside the project needs confirmation.",
+      "Several files in one call. Set verify=true to re-read each written file and report "
+      "bytes read, SHA-256 match, line endings, BOM and first/last line. "
+      "A path outside the project needs confirmation.",
       false },
     { "replace_in_file", "Replace in file",
       "Replaces text in one project file: an exact fragment, or a regular expression "
       "when regex=true. If the fragment occurs more than once, the file is not changed "
       "until replacing all occurrences is enabled. Empty new text deletes the fragment. "
       "With regex=true the replacement may use \\1 or $1 capture groups. "
-      "If the fragment is missing, the file stays as it was.",
+      "If the fragment is missing, the file stays as it was. "
+      "edits=[{old,new},...] applies several replacements in order in memory and "
+      "writes the file once; a failed edit leaves the file unchanged and names its "
+      "number; the reply lists each edit and its lines. "
+      "Set verify=true to re-read the changed file and report bytes read, "
+      "SHA-256 match, line endings, BOM and shortened lines around the replacement "
+      "(one block at the end of the reply).",
       false },
     { "delete_file", "Delete file",
       "Deletes a file. Does not delete a directory. A path outside the project needs confirmation.",
@@ -311,9 +361,20 @@ const BuiltinRow kBuiltins[] = {
       "Several independent commands can be passed in one call. The user confirms a program and "
       "paths outside the project. The filter argument keeps only matching output lines before "
       "file:line extraction and before truncation: words are fixed words (case-insensitive), "
-      "regex is a regular expression. Without filter the reply is unchanged. If the program "
+      "regex is a regular expression. Without filter the reply is unchanged. "
+      "Filter output with the filter parameter, never by piping through Select-String "
+      "or Get-Content in the command line: one run is enough. A truncated reply names "
+      "the omitted line range and read_file offset. If the program "
       "waits for an input line, the last lines are shown to the user and the answer is written "
       "to its stdin. For window programs and servers the background mode is used.",
+      false },
+    { "wait_for", "Wait for condition",
+      "Polls a tool and checks a regular expression against each reply until it matches. "
+      "interval_ms 100..10000 (default 500), timeout_sec 1..1200 (default 60), reply cap "
+      "10000 characters. On a match it returns the tool reply; on timeout it returns the "
+      "waited time, poll count and last reply. wait_for cannot call itself; an unknown tool, "
+      "a bad regex, interval or timeout fails at once; a tool that needs user confirmation "
+      "is not run in a poll.",
       false },
     { "terminal_write", "Terminal: type text",
       "Types text into the interactive terminal window: a real shell on a pseudo terminal. "
@@ -899,6 +960,26 @@ void ToolCatalog::addPlugins(Agent *agent, const QStringList &enabledIds)
         agent->addTool(new PluginAgentTool(found.id, found.description,
                                            found.schema, found.invoke, agent));
     }
+}
+
+//----------------------------------------------
+
+QString ToolCatalog::invokePluginTool(const QString &id, const QString &argumentsJson,
+                                      bool *ok)
+{
+    if (ok)
+        *ok = false;
+    ensureLoaded();
+    foreach (const LoadedLibrary &library, gLibraries)
+    {
+        foreach (const PluginTool &tool, library.tools)
+        {
+            if (tool.id != id)
+                continue;
+            return invokePluginEntry(tool.invoke, argumentsJson.toUtf8(), ok);
+        }
+    }
+    return QString::fromUtf8("Plugin tool %1 is not loaded.").arg(id);
 }
 
 //----------------------------------------------

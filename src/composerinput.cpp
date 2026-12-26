@@ -35,6 +35,7 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QMoveEvent>
+#include <QAbstractScrollArea>
 #include <QPalette>
 #include <QPainter>
 #include <QPainterPath>
@@ -707,7 +708,7 @@ ComposerInput::ComposerInput(QWidget *parent)
     root->addLayout(field, 1);
     root->addLayout(toolbar);
 
-    applyTheme(QString::fromUtf8("#ffffff"), QString::fromUtf8("#ffffff"),
+    applyTheme(QString::fromUtf8("#f3f3f3"), QString::fromUtf8("#f3f3f3"),
                QString::fromUtf8("#222222"), QString::fromUtf8("#d0d0d0"),
                QString::fromUtf8("#888888"), QString::fromUtf8("#222222"));
 }
@@ -992,7 +993,7 @@ void ComposerInput::refreshContextMeter()
     else if (percent >= 60)
         chunk = QString::fromUtf8("#fdd835");
     const QString track = AppSettings::instance()->isLightTheme()
-                          ? QString::fromUtf8("#e5e5e5")
+                          ? QString::fromUtf8("#dadada")
                           : QString::fromUtf8("#5a5a5a");
     _contextMeter->setStyleSheet(
         QString::fromUtf8("QProgressBar#composerContext { background:%2; border:none;"
@@ -1003,6 +1004,9 @@ void ComposerInput::refreshContextMeter()
 }
 
 //----------------------------------------------
+
+static void composerApplySelectionPalette(QWidget *widget, const QColor &background,
+                                          const QColor &foreground);
 
 void ComposerInput::applyTheme(QString panel, QString input, QString text, QString border,
                                QString muted, QString accent)
@@ -1020,9 +1024,18 @@ void ComposerInput::applyTheme(QString panel, QString input, QString text, QStri
     // A hover built from the muted text color turns almost white on a dark
     // theme and washes the button out; derive it from the fill instead.
     const QString hover = AppSettings::instance()->isLightTheme()
-                              ? QColor(muted).lighter(170).name()
+                              ? QColor(muted).lighter(170).darker(105).name()
                               : QColor(input).lighter(155).name();
     const QString accentHover = QColor(accent).lighter(115).name();
+    AppSettings *settings = AppSettings::instance();
+    const bool lightTheme = settings->isLightTheme();
+    // The light theme uses the dark selection blue with a white selected text;
+    // the dark theme keeps its previous accent selection in the editor.
+    const QString editorSelection = lightTheme
+        ? QString::fromUtf8("selection-background-color:%1; selection-color:%2;")
+              .arg(settings->selectionColor().name(),
+                   settings->selectionTextColor().name())
+        : QString::fromUtf8("selection-background-color:%1;").arg(accent);
     setStyleSheet(QString::fromUtf8(
         "QFrame#composerInput {"
         "  background:%1; border:1px solid %2; border-radius:16px; }"
@@ -1032,7 +1045,7 @@ void ComposerInput::applyTheme(QString panel, QString input, QString text, QStri
         "  background:%1; border:none; }"
         "QPlainTextEdit#composerEditor {"
         "  background:%1; color:%3; border:none; padding:4px 6px;"
-        "  selection-background-color:%4; }"
+        "  %EDITORSEL% }"
         "QLabel#composerCapsHint { color:%5; background:transparent; border:none; }"
         "QToolButton#composerPlus {"
         "  background:%1; color:%3; border:1px solid %2; border-radius:16px;"
@@ -1078,7 +1091,12 @@ void ComposerInput::applyTheme(QString panel, QString input, QString text, QStri
         "QPushButton#composerStop:hover { background:%6; }"
         "QPushButton#composerStop:disabled { color:%5; border-color:%5; }"
         "QFrame#composerChip { background:transparent; border:none; }")
-                      .arg(input, border, text, accent, muted, hover, accentHover));
+                      .arg(input, border, text, accent, muted, hover, accentHover)
+                      .replace(QString::fromUtf8("%EDITORSEL%"), editorSelection));
+    composerApplySelectionPalette(_editor, settings->selectionColor(),
+                                  settings->selectionTextColor());
+    composerApplySelectionPalette(this, settings->selectionColor(),
+                                  settings->selectionTextColor());
     _micIdleColor = text;
     _micLiveColor = input;
     updateMicAppearance();
@@ -1696,6 +1714,26 @@ static QColor composerSelectionText(const QColor &background)
 
 //----------------------------------------------
 
+static void composerApplySelectionPalette(QWidget *widget, const QColor &background,
+                                          const QColor &foreground)
+{
+    if (!widget)
+        return;
+    QPalette palette = widget->palette();
+    palette.setColor(QPalette::Highlight, background);
+    palette.setColor(QPalette::HighlightedText, foreground);
+    palette.setColor(QPalette::Inactive, QPalette::Highlight, background);
+    palette.setColor(QPalette::Inactive, QPalette::HighlightedText, foreground);
+    widget->setPalette(palette);
+    if (QAbstractScrollArea *area = qobject_cast<QAbstractScrollArea *>(widget))
+    {
+        if (area->viewport())
+            area->viewport()->setPalette(palette);
+    }
+}
+
+//----------------------------------------------
+
 /**
  * The list that drops down from the "Actions" combo of the field.
  *
@@ -1729,12 +1767,16 @@ void ComposerInput::styleVcsActions()
     for (int i = 0; i < _vcsActions->count(); ++i)
         _vcsActions->setItemData(i, QSize(0, rowHeight), Qt::SizeHintRole);
     const QString hover = AppSettings::instance()->isLightTheme()
-                              ? QColor(_themeMuted).lighter(170).name()
+                              ? QColor(_themeMuted).lighter(170).darker(105).name()
                               : QColor(_themeInput).lighter(155).name();
-    const QColor selBg = _themeAccent.isEmpty()
-                             ? AppSettings::instance()->accentColor()
-                             : QColor(_themeAccent);
-    const QColor selText = composerSelectionText(selBg);
+    AppSettings *settings = AppSettings::instance();
+    const bool lightTheme = settings->isLightTheme();
+    const QColor selBg = lightTheme
+                             ? settings->selectionColor()
+                             : (_themeAccent.isEmpty() ? settings->accentColor()
+                                                       : QColor(_themeAccent));
+    const QColor selText = lightTheme ? settings->selectionTextColor()
+                                      : composerSelectionText(selBg);
     view->setStyleSheet(QString::fromUtf8(
         "QAbstractItemView {"
         "  background:%1; color:%3; border:1px solid %2; border-radius:8px;"
@@ -1763,16 +1805,20 @@ void ComposerInput::styleHistoryPanel()
     if (!_historyPanel)
         return;
     const QString hover = AppSettings::instance()->isLightTheme()
-                              ? QColor(_themeMuted).lighter(170).name()
+                              ? QColor(_themeMuted).lighter(170).darker(105).name()
                               : QColor(_themeInput).lighter(155).name();
     // The selected row is the accent of the theme with a contrasting text: the
     // same colours go into the style sheet and into the palette, so the row is
     // readable in a dark and in a light theme and does not depend on the
     // selection colours inherited from the main window.
-    const QColor selBg = _themeAccent.isEmpty()
-                             ? AppSettings::instance()->accentColor()
-                             : QColor(_themeAccent);
-    const QColor selText = composerSelectionText(selBg);
+    AppSettings *settings = AppSettings::instance();
+    const bool lightTheme = settings->isLightTheme();
+    const QColor selBg = lightTheme
+                             ? settings->selectionColor()
+                             : (_themeAccent.isEmpty() ? settings->accentColor()
+                                                       : QColor(_themeAccent));
+    const QColor selText = lightTheme ? settings->selectionTextColor()
+                                      : composerSelectionText(selBg);
     _historyPanel->setStyleSheet(QString::fromUtf8(
         "QListWidget#composerHistory {"
         "  background:%1; color:%3; border:1px solid %2; border-radius:10px;"

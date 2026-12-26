@@ -243,10 +243,14 @@ void TerminalScreen::applyDefaultColors()
     vterm_screen_set_default_colors(_vts, &fg, &bg);
 }
 
-void TerminalScreen::applyTheme(const QColor &background, const QColor &foreground)
+void TerminalScreen::applyTheme(const QColor &background, const QColor &foreground,
+                                const QColor &selection, const QColor &selectionText)
 {
     _background = background;
     _foreground = foreground;
+    if (selection.isValid())
+        _selectionColor = selection;
+    _selectionTextColor = selectionText;
 
     const QFont appFont = QApplication::font();
     const bool fontChanged = (font() != appFont);
@@ -506,13 +510,16 @@ void TerminalScreen::paintEvent(QPaintEvent *event)
             const QRect cellRect(c * cw, y, width * cw, ch);
             if (bg != _background)
                 painter.fillRect(cellRect, bg);
-            if (cellSelected(line, c))
+            const bool selected = cellSelected(line, c);
+            if (selected)
                 painter.fillRect(cellRect, _selectionColor);
             if (cp != 0 && cp != ' ')
             {
                 const int fontIndex = (cell.attrs.bold ? 1 : 0) | (cell.attrs.italic ? 2 : 0);
                 painter.setFont(_fonts[fontIndex]);
-                painter.setPen(fg);
+                painter.setPen(selected && _selectionTextColor.isValid()
+                                   ? _selectionTextColor
+                                   : fg);
                 painter.drawText(QPoint(c * cw, y + _fontAscent), cellToText(cell));
                 if (cell.attrs.underline)
                 {

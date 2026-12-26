@@ -15,8 +15,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QCryptographicHash>
 #include <QPair>
 #include <QRegularExpression>
+#include <QStringList>
 #include <QVector>
 
 //----------------------------------------------
@@ -172,7 +174,7 @@ QString CreateFileAgentTool::name() const
 
 //----------------------------------------------
 
-static QJsonObject filesBatchSchema(bool contentRequired)
+static QJsonObject filesBatchSchema(bool contentRequired, bool includeVerify = false)
 {
     QJsonObject path;
     path.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
@@ -210,6 +212,18 @@ static QJsonObject filesBatchSchema(bool contentRequired)
     properties.insert(QString::fromUtf8("path"), path);
     properties.insert(QString::fromUtf8("content"), content);
     properties.insert(QString::fromUtf8("files"), files);
+    if (includeVerify)
+    {
+        QJsonObject verify;
+        verify.insert(QString::fromUtf8("type"), QString::fromUtf8("boolean"));
+        verify.insert(QString::fromUtf8("description"),
+                      QString::fromUtf8("After writing, re-read each file from disk and "
+                                        "add a verification block: bytes read, SHA-256 match "
+                                        "(line endings normalized), actual line endings "
+                                        "(LF/CRLF) and count, BOM, first and last line. "
+                                        "Default false."));
+        properties.insert(QString::fromUtf8("verify"), verify);
+    }
 
     QJsonObject schema;
     schema.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
@@ -427,6 +441,9 @@ QString WriteFileAgentTool::description() const
     return QString::fromUtf8(
         "Write or overwrite text file(s) in the project. Prefer files=[{path,content},...] "
         "for several independent files in one call. Single path=/content= still works. "
+        "Set verify=true to re-read each written file from disk and append a verification "
+        "block: bytes read, SHA-256 match after line-ending normalization, actual line "
+        "endings (LF or CRLF) and count, BOM, first and last line. "
         "Paths outside need user approval. Put scratch in ___project___/tmp, not "
         "project-root tmp/.");
 }
@@ -435,12 +452,221 @@ QString WriteFileAgentTool::description() const
 
 QJsonObject WriteFileAgentTool::parametersSchema() const
 {
-    return filesBatchSchema(true);
+    return filesBatchSchema(true, true);
 }
 
 //----------------------------------------------
 
-QString WriteFileAgentTool::writeOne(QString relPath, QString content, bool *ok)
+static QByteArray normalizeWrittenLineEndings(const QByteArray &bytes)
+{
+    // QIODevice::Text turns every '\n' into CRLF on Windows, so content that
+    // already contains CRLF lands on disk as CR CR LF. Collapse any run of
+    // '\r' before '\n' (and a lone '\r') to one '\n' on both sides.
+    QByteArray out;
+    out.reserve(bytes.size());
+    for (int i = 0; i < bytes.size(); ++i)
+    {
+        const char c = bytes.at(i);
+        if (c == '\r')
+        {
+            int j = i;
+            while (j < bytes.size() && bytes.at(j) == '\r')
+                ++j;
+            if (j < bytes.size() && bytes.at(j) == '\n')
+            {
+                i = j - 1;
+                continue;
+            }
+            out.append('\n');
+            i = j - 1;
+        }
+        else if (c == '\n')
+            out.append('\n');
+        else
+            out.append(c);
+    }
+    return out;
+}
+
+static QString sha256Hex(const QByteArray &bytes)
+{
+    return QString::fromLatin1(
+                QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+}
+
+static bool hasUtf8Bom(const QByteArray &raw)
+{
+    return raw.size() >= 3
+           && static_cast<unsigned char>(raw.at(0)) == 0xEF
+           && static_cast<unsigned char>(raw.at(1)) == 0xBB
+           && static_cast<unsigned char>(raw.at(2)) == 0xBF;
+}
+
+static QString lineEndingSummary(const QByteArray &raw)
+{
+    int crlf = 0;
+    int lf = 0;
+    int cr = 0;
+    for (int i = 0; i < raw.size(); ++i)
+    {
+        const char c = raw.at(i);
+        if (c == '\r')
+        {
+            int j = i;
+            while (j < raw.size() && raw.at(j) == '\r')
+                ++j;
+            if (j < raw.size() && raw.at(j) == '\n')
+            {
+                ++crlf;
+                i = j;
+            }
+            else
+            {
+                cr += (j - i);
+                i = j - 1;
+            }
+        }
+        else if (c == '\n')
+            ++lf;
+    }
+    QStringList parts;
+    if (crlf)
+        parts.append(QString::fromUtf8("CRLF (%1)").arg(crlf));
+    if (lf)
+        parts.append(QString::fromUtf8("LF (%1)").arg(lf));
+    if (cr)
+        parts.append(QString::fromUtf8("CR (%1)").arg(cr));
+    if (parts.isEmpty())
+        return QString::fromUtf8("нет");
+    return parts.join(QString::fromUtf8(", "));
+}
+
+static QString verificationTextLine(const QByteArray &raw, bool first)
+{
+    QString text = ProjectWorkspace::decodeText(raw);
+    if (text.startsWith(QChar(0xFEFF)))
+        text.remove(0, 1);
+    text.replace(QString::fromUtf8("\r\n"), QString::fromUtf8("\n"));
+    text.replace(QChar('\r'), QChar('\n'));
+    QStringList lines = text.split(QChar('\n'));
+    while (!lines.isEmpty() && lines.last().isEmpty())
+        lines.removeLast();
+    if (lines.isEmpty())
+        return QString::fromUtf8("\"\"");
+    QString line = first ? lines.first() : lines.last();
+    line.replace(QChar('\t'), QChar(' '));
+    if (line.size() > 80)
+        line = line.left(80) + QString::fromUtf8("…");
+    return QString::fromUtf8("\"%1\"").arg(line);
+}
+
+static QString contextAroundLine(const QByteArray &raw, int lineNumber)
+{
+    QString text = ProjectWorkspace::decodeText(raw);
+    if (text.startsWith(QChar(0xFEFF)))
+        text.remove(0, 1);
+    text.replace(QString::fromUtf8("\r\n"), QString::fromUtf8("\n"));
+    text.replace(QChar('\r'), QChar('\n'));
+    QStringList lines = text.split(QChar('\n'));
+    if (lines.isEmpty())
+        return QString();
+    const int target = qBound(1, lineNumber, lines.size());
+    const int from = qMax(1, target - 1);
+    const int to = qMin(lines.size(), target + 1);
+    QStringList out;
+    for (int i = from; i <= to; ++i)
+    {
+        QString line = lines.at(i - 1);
+        line.replace(QChar('\t'), QChar(' '));
+        line.replace(QChar('\r'), QChar(' '));
+        if (line.size() > 80)
+            line = line.left(80) + QString::fromUtf8("…");
+        out.append(QString::fromUtf8("    %1: \"%2\"").arg(i).arg(line));
+    }
+    return out.join(QString::fromUtf8("\n"));
+}
+
+/**
+ * @brief Re-read the just written file and build the verify=true report block.
+ *        Hashes are compared after normalizing line endings (QIODevice::Text
+ *        writes CRLF on Windows). Sets @p verified true only when the file was
+ *        read and its SHA-256 matched the written content. When @p contextLine
+ *        is positive (replace_in_file), up to three shortened lines around
+ *        that line are shown as well.
+ */
+static QString verificationBlock(const QString &absolutePath, const QString &content,
+                                 bool *verified, int contextLine = 0)
+{
+    if (verified)
+        *verified = false;
+    QFile file(absolutePath);
+    if (!file.open(QIODevice::ReadOnly))
+    {
+        return QString::fromUtf8(
+                    "Проверка записи (verify): провал (FAILED) — "
+                    "не удалось перечитать файл с диска: %1")
+                .arg(file.errorString());
+    }
+    const QByteArray raw = file.readAll();
+    if (file.error() != QFile::NoError)
+    {
+        const QString error = file.errorString();
+        file.close();
+        return QString::fromUtf8(
+                    "Проверка записи (verify): провал (FAILED) — "
+                    "ошибка чтения файла с диска: %1")
+                .arg(error);
+    }
+    file.close();
+
+    const QByteArray written = content.toUtf8();
+    const QString writtenHash = sha256Hex(normalizeWrittenLineEndings(written));
+    const QString readHash = sha256Hex(normalizeWrittenLineEndings(raw));
+    const bool match = (writtenHash == readHash);
+
+    QStringList lines;
+    lines.append(QString::fromUtf8("Проверка записи (verify): %1")
+                 .arg(match ? QString::fromUtf8("OK")
+                            : QString::fromUtf8("провал (FAILED)")));
+    lines.append(QString::fromUtf8("  прочитано с диска: %1 байт").arg(raw.size()));
+    if (match)
+    {
+        lines.append(QString::fromUtf8("  содержимое: совпало (SHA-256 match)"));
+        lines.append(QString::fromUtf8(
+                         "  SHA-256 (переводы строк нормализованы): %1").arg(readHash));
+    }
+    else
+    {
+        lines.append(QString::fromUtf8("  содержимое: не совпало (SHA-256 mismatch)"));
+        lines.append(QString::fromUtf8("  SHA-256 записанного: %1").arg(writtenHash));
+        lines.append(QString::fromUtf8("  SHA-256 прочитанного: %1").arg(readHash));
+    }
+    lines.append(QString::fromUtf8("  переводы строк на диске: %1")
+                 .arg(lineEndingSummary(raw)));
+    lines.append(QString::fromUtf8("  BOM: %1")
+                 .arg(hasUtf8Bom(raw) ? QString::fromUtf8("есть (UTF-8)")
+                                      : QString::fromUtf8("нет")));
+    lines.append(QString::fromUtf8("  первая строка: %1")
+                 .arg(verificationTextLine(raw, true)));
+    lines.append(QString::fromUtf8("  последняя строка: %1")
+                 .arg(verificationTextLine(raw, false)));
+    if (contextLine > 0)
+    {
+        const QString context = contextAroundLine(raw, contextLine);
+        if (!context.isEmpty())
+        {
+            lines.append(QString::fromUtf8("  строки вокруг замены:"));
+            lines.append(context);
+        }
+    }
+    if (verified)
+        *verified = match;
+    return lines.join(QString::fromUtf8("\n"));
+}
+
+//----------------------------------------------
+
+QString WriteFileAgentTool::writeOne(QString relPath, QString content, bool verify, bool *ok)
 {
     QString error;
     if (content.toUtf8().size() > ProjectWorkspace::maxWriteBytes())
@@ -498,11 +724,20 @@ QString WriteFileAgentTool::writeOne(QString relPath, QString content, bool *ok)
     const QString shown = _workspace->toRelative(absolute);
     if (_owner)
         _owner->noteFileChanged(shown);
-    if (ok)
+    QString response = QString::fromUtf8("Wrote file: %1 (%2 bytes)")
+                           .arg(shown)
+                           .arg(QFileInfo(absolute).size());
+    if (verify)
+    {
+        bool verified = false;
+        response += QString::fromUtf8("\n")
+                    + verificationBlock(absolute, content, &verified);
+        if (ok)
+            *ok = verified;
+    }
+    else if (ok)
         *ok = true;
-    return QString::fromUtf8("Wrote file: %1 (%2 bytes)")
-           .arg(shown)
-           .arg(QFileInfo(absolute).size());
+    return response;
 }
 
 //----------------------------------------------
@@ -528,7 +763,15 @@ QString ReplaceInFileAgentTool::description() const
 {
     return QString::fromUtf8(
         "Replace text in one project file. Use this instead of a python or "
-        "PowerShell patch script. path is the file. By default old is an exact "
+        "PowerShell patch script. Provide either edits=[{old,new},...] for several "
+        "replacements in one call, or top-level old and new for one replacement. "
+        "With edits, all pairs are applied in order to the text in memory and the "
+        "file is written once; if any edit fails (old is missing, old is ambiguous "
+        "with replace_all=false, or regex is invalid), the file stays unchanged and "
+        "the error names the failing edit by its 1-based number. replace_all, regex "
+        "and verify apply to every edit. With edits, the reply lists each edit's "
+        "number and changed lines, and verify=true adds one verification block at "
+        "the end. path is the file. By default old is an exact "
         "fragment and new is its replacement: old must not be empty, an empty new "
         "deletes the fragment, replace_all defaults to false, and if old occurs "
         "more than once the file is not changed and the call reports how many times "
@@ -541,7 +784,11 @@ QString ReplaceInFileAgentTool::description() const
         "deletes every match. An invalid expression is reported with its character "
         "offset and the file is not changed. With regex=true and replace_all=false "
         "the call names the lines of several matches. If old is missing, the file "
-        "is not changed.");
+        "is not changed. Set verify=true to re-read the changed file from disk and "
+        "append a verification block: bytes read, SHA-256 match after line-ending "
+        "normalization, actual line endings (LF or CRLF) and count, BOM, and one or "
+        "two shortened lines around the replacement. A failed check makes the call "
+        "unsuccessful.");
 }
 
 //----------------------------------------------
@@ -552,6 +799,38 @@ QJsonObject ReplaceInFileAgentTool::parametersSchema() const
     path.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
     path.insert(QString::fromUtf8("description"),
                 QString::fromUtf8("File path relative to the project directory."));
+
+    QJsonObject editOld;
+    editOld.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    editOld.insert(QString::fromUtf8("description"),
+                   QString::fromUtf8("Fragment to find; must not be empty. With "
+                                     "regex=true it is a regular expression."));
+    QJsonObject editNew;
+    editNew.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    editNew.insert(QString::fromUtf8("description"),
+                   QString::fromUtf8("Replacement text; empty deletes the fragment. "
+                                     "With regex=true it is a replacement template: "
+                                     "\\1...\\9 or $1...$9 are capture groups, \\n a "
+                                     "newline."));
+    QJsonObject editProperties;
+    editProperties.insert(QString::fromUtf8("old"), editOld);
+    editProperties.insert(QString::fromUtf8("new"), editNew);
+    QJsonArray editRequired;
+    editRequired.append(QString::fromUtf8("old"));
+    editRequired.append(QString::fromUtf8("new"));
+    QJsonObject editItem;
+    editItem.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
+    editItem.insert(QString::fromUtf8("properties"), editProperties);
+    editItem.insert(QString::fromUtf8("required"), editRequired);
+    QJsonObject edits;
+    edits.insert(QString::fromUtf8("type"), QString::fromUtf8("array"));
+    edits.insert(QString::fromUtf8("items"), editItem);
+    edits.insert(QString::fromUtf8("description"),
+                 QString::fromUtf8("Several replacements for one file, each an object "
+                                   "{old, new}. Applied in order to the text in memory and "
+                                   "written once; a failed edit leaves the file unchanged "
+                                   "and names its edit number. Use either edits or top-level "
+                                   "old/new."));
 
     QJsonObject oldText;
     oldText.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
@@ -579,42 +858,31 @@ QJsonObject ReplaceInFileAgentTool::parametersSchema() const
                                    "replacement template. Default false (exact "
                                    "fragment)."));
 
+    QJsonObject verify;
+    verify.insert(QString::fromUtf8("type"), QString::fromUtf8("boolean"));
+    verify.insert(QString::fromUtf8("description"),
+                  QString::fromUtf8("Re-read the changed file and append one verification "
+                                    "block at the end: bytes read, SHA-256 match, line "
+                                    "endings, BOM and shortened lines around the replacement. "
+                                    "Default false."));
+
     QJsonObject properties;
     properties.insert(QString::fromUtf8("path"), path);
+    properties.insert(QString::fromUtf8("edits"), edits);
     properties.insert(QString::fromUtf8("old"), oldText);
     properties.insert(QString::fromUtf8("new"), newText);
     properties.insert(QString::fromUtf8("replace_all"), replaceAll);
     properties.insert(QString::fromUtf8("regex"), regex);
+    properties.insert(QString::fromUtf8("verify"), verify);
 
     QJsonArray required;
     required.append(QString::fromUtf8("path"));
-    required.append(QString::fromUtf8("old"));
-    required.append(QString::fromUtf8("new"));
 
     QJsonObject schema;
     schema.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
     schema.insert(QString::fromUtf8("properties"), properties);
     schema.insert(QString::fromUtf8("required"), required);
     return schema;
-}
-
-//----------------------------------------------
-
-static int countFragments(const QString &text, const QString &fragment)
-{
-    if (fragment.isEmpty())
-        return 0;
-    int count = 0;
-    int from = 0;
-    while (from <= text.size() - fragment.size())
-    {
-        const int at = text.indexOf(fragment, from);
-        if (at < 0)
-            break;
-        count += 1;
-        from = at + fragment.size();
-    }
-    return count;
 }
 
 //----------------------------------------------
@@ -717,6 +985,158 @@ static QString expandRegexReplacement(const QString &replacement,
 
 //----------------------------------------------
 
+struct ReplacementStep
+{
+    QString updated;
+    int     count;
+    int     firstLine;
+    QString lineList;
+};
+
+/**
+ * @brief Applies one replacement to text in memory. Does not touch the file.
+ *        The messages match the single-replacement messages; callers prefix
+ *        them with the edit number when applying an edits array.
+ */
+static bool applyReplacementToText(const QString &previous, const QString &fragment,
+                                   const QString &replacement, bool useRegex,
+                                   bool replaceAll, ReplacementStep *result,
+                                   QString *error, bool *softFailure)
+{
+    if (softFailure)
+        *softFailure = false;
+    if (fragment.isEmpty())
+    {
+        if (error)
+            *error = QString::fromUtf8("old is empty.");
+        return false;
+    }
+    if (useRegex)
+    {
+        QRegularExpression expression(fragment);
+        if (!expression.isValid())
+        {
+            if (error)
+                *error = QString::fromUtf8("Invalid regular expression at offset %1: %2")
+                        .arg(expression.patternErrorOffset())
+                        .arg(expression.errorString());
+            return false;
+        }
+        QVector<int> starts;
+        QRegularExpressionMatchIterator scan = expression.globalMatch(previous);
+        while (scan.hasNext())
+        {
+            const QRegularExpressionMatch match = scan.next();
+            starts.append(match.capturedStart());
+        }
+        const int count = starts.size();
+        if (count == 0)
+        {
+            if (error)
+                *error = QString::fromUtf8(
+                            "No match for the regular expression. File unchanged.");
+            if (softFailure)
+                *softFailure = true;
+            return false;
+        }
+        if (count > 1 && !replaceAll)
+        {
+            if (error)
+                *error = QString::fromUtf8(
+                            "Regular expression occurs %1 times (lines %2). File unchanged. "
+                            "Pass a more specific expression, or set replace_all=true.")
+                        .arg(count)
+                        .arg(matchLinesText(previous, starts));
+            if (softFailure)
+                *softFailure = true;
+            return false;
+        }
+        const bool crlf = previous.contains(QString::fromUtf8("\r\n"));
+        QString updated;
+        int last = 0;
+        QRegularExpressionMatchIterator it = expression.globalMatch(previous);
+        while (it.hasNext())
+        {
+            const QRegularExpressionMatch match = it.next();
+            updated += previous.mid(last, match.capturedStart() - last);
+            QString piece = expandRegexReplacement(replacement, match);
+            if (crlf)
+                piece.replace(QChar('\n'), QString::fromUtf8("\r\n"));
+            updated += piece;
+            last = match.capturedEnd();
+        }
+        updated += previous.mid(last);
+        if (result)
+        {
+            result->updated = updated;
+            result->count = count;
+            result->firstLine = lineNumberAt(previous, starts.first());
+            result->lineList = matchLinesText(previous, starts);
+        }
+        return true;
+    }
+
+    QString needle = fragment;
+    QString repl = replacement;
+    QVector<int> starts;
+    int from = 0;
+    while (from <= previous.size() - needle.size())
+    {
+        const int at = previous.indexOf(needle, from);
+        if (at < 0)
+            break;
+        starts.append(at);
+        from = at + needle.size();
+    }
+    if (starts.isEmpty() && needle.contains(QChar('\n'))
+        && previous.contains(QString::fromUtf8("\r\n")))
+    {
+        needle.replace(QChar('\n'), QString::fromUtf8("\r\n"));
+        repl.replace(QChar('\n'), QString::fromUtf8("\r\n"));
+        from = 0;
+        while (from <= previous.size() - needle.size())
+        {
+            const int at = previous.indexOf(needle, from);
+            if (at < 0)
+                break;
+            starts.append(at);
+            from = at + needle.size();
+        }
+    }
+    const int count = starts.size();
+    if (count == 0)
+    {
+        if (error)
+            *error = QString::fromUtf8("Fragment not found. File unchanged.");
+        if (softFailure)
+            *softFailure = true;
+        return false;
+    }
+    if (count > 1 && !replaceAll)
+    {
+        if (error)
+            *error = QString::fromUtf8(
+                        "Fragment occurs %1 times. File unchanged. "
+                        "Pass a longer old fragment, or set replace_all=true.")
+                    .arg(count);
+        if (softFailure)
+            *softFailure = true;
+        return false;
+    }
+    QString updated = previous;
+    updated.replace(needle, repl);
+    if (result)
+    {
+        result->updated = updated;
+        result->count = count;
+        result->firstLine = lineNumberAt(previous, starts.first());
+        result->lineList = matchLinesText(previous, starts);
+    }
+    return true;
+}
+
+//----------------------------------------------
+
 QString ReplaceInFileAgentTool::invoke(QString argumentsJson, bool *ok)
 {
     QString error;
@@ -734,20 +1154,93 @@ QString ReplaceInFileAgentTool::invoke(QString argumentsJson, bool *ok)
     }
 
     const QString relPath = args.value(QString::fromUtf8("path")).toString().trimmed();
-    QString fragment = args.value(QString::fromUtf8("old")).toString();
-    QString replacement = args.value(QString::fromUtf8("new")).toString();
     const bool replaceAll = args.value(QString::fromUtf8("replace_all")).toBool(false);
+    const bool useRegex = args.value(QString::fromUtf8("regex")).toBool(false);
+    const bool verify = args.value(QString::fromUtf8("verify")).toBool(false);
     if (relPath.isEmpty())
     {
         if (ok)
             *ok = false;
         return QString::fromUtf8("path is empty.");
     }
-    if (fragment.isEmpty())
+
+    struct EditText
     {
-        if (ok)
-            *ok = false;
-        return QString::fromUtf8("old is empty.");
+        QString oldText;
+        QString newText;
+    };
+    QList<EditText> editTexts;
+    bool editsMode = false;
+    QString fragment;
+    QString replacement;
+    if (args.contains(QString::fromUtf8("edits")))
+    {
+        const QJsonValue editsValue = args.value(QString::fromUtf8("edits"));
+        if (!editsValue.isArray())
+        {
+            if (ok)
+                *ok = false;
+            return QString::fromUtf8("edits must be an array of {old, new} objects.");
+        }
+        const QJsonArray array = editsValue.toArray();
+        if (array.isEmpty())
+        {
+            if (ok)
+                *ok = false;
+            return QString::fromUtf8("edits is empty.");
+        }
+        if (!args.value(QString::fromUtf8("old")).toString().isEmpty()
+            || args.contains(QString::fromUtf8("new")))
+        {
+            if (ok)
+                *ok = false;
+            return QString::fromUtf8("Provide either edits or old/new, not both.");
+        }
+        for (int i = 0; i < array.size(); ++i)
+        {
+            const QJsonValue value = array.at(i);
+            if (!value.isObject())
+            {
+                if (ok)
+                    *ok = false;
+                return QString::fromUtf8("Edit %1: expected an object with old and new.")
+                        .arg(i + 1);
+            }
+            const QJsonObject item = value.toObject();
+            const bool oldOk = item.contains(QString::fromUtf8("old"))
+                    && item.value(QString::fromUtf8("old")).isString();
+            const bool newOk = !item.contains(QString::fromUtf8("new"))
+                    || item.value(QString::fromUtf8("new")).isString();
+            if (!oldOk || !newOk)
+            {
+                if (ok)
+                    *ok = false;
+                return QString::fromUtf8("Edit %1: old and new must be strings.")
+                        .arg(i + 1);
+            }
+            EditText edit;
+            edit.oldText = item.value(QString::fromUtf8("old")).toString();
+            edit.newText = item.value(QString::fromUtf8("new")).toString();
+            if (edit.oldText.isEmpty())
+            {
+                if (ok)
+                    *ok = false;
+                return QString::fromUtf8("Edit %1: old is empty.").arg(i + 1);
+            }
+            editTexts.append(edit);
+        }
+        editsMode = true;
+    }
+    else
+    {
+        fragment = args.value(QString::fromUtf8("old")).toString();
+        replacement = args.value(QString::fromUtf8("new")).toString();
+        if (fragment.isEmpty())
+        {
+            if (ok)
+                *ok = false;
+            return QString::fromUtf8("old is empty.");
+        }
     }
 
     QString absolute;
@@ -789,90 +1282,54 @@ QString ReplaceInFileAgentTool::invoke(QString argumentsJson, bool *ok)
     }
 
     const QString previous = ProjectWorkspace::decodeText(raw);
-    const bool useRegex = args.value(QString::fromUtf8("regex")).toBool(false);
     QString updated;
     int count = 0;
-    if (useRegex)
+    int firstMatchLine = 0;
+    QStringList editReports;
+    if (editsMode)
     {
-        QRegularExpression expression(fragment);
-        if (!expression.isValid())
+        updated = previous;
+        for (int i = 0; i < editTexts.size(); ++i)
         {
-            if (ok)
-                *ok = false;
-            return QString::fromUtf8("Invalid regular expression at offset %1: %2")
-                .arg(expression.patternErrorOffset())
-                .arg(expression.errorString());
+            ReplacementStep step;
+            QString stepError;
+            bool softFailure = false;
+            if (!applyReplacementToText(updated, editTexts.at(i).oldText,
+                                        editTexts.at(i).newText, useRegex,
+                                        replaceAll, &step, &stepError, &softFailure))
+            {
+                Q_UNUSED(softFailure);
+                if (ok)
+                    *ok = false;
+                QString message = QString::fromUtf8("Edit %1: %2")
+                                      .arg(i + 1).arg(stepError);
+                if (!message.contains(QString::fromUtf8("File unchanged.")))
+                    message += QString::fromUtf8(" File unchanged.");
+                return message;
+            }
+            if (i == 0)
+                firstMatchLine = step.firstLine;
+            editReports.append(QString::fromUtf8("Edit %1: %2 occurrence(s), lines %3")
+                                   .arg(i + 1).arg(step.count).arg(step.lineList));
+            updated = step.updated;
+            count += step.count;
         }
-        QVector<int> starts;
-        QRegularExpressionMatchIterator scan = expression.globalMatch(previous);
-        while (scan.hasNext())
-        {
-            const QRegularExpressionMatch match = scan.next();
-            starts.append(match.capturedStart());
-        }
-        count = starts.size();
-        if (count == 0)
-        {
-            if (ok)
-                *ok = true;
-            return QString::fromUtf8(
-                "No match for the regular expression. File unchanged.");
-        }
-        if (count > 1 && !replaceAll)
-        {
-            if (ok)
-                *ok = true;
-            return QString::fromUtf8(
-                "Regular expression occurs %1 times (lines %2). File unchanged. "
-                "Pass a more specific expression, or set replace_all=true.")
-                .arg(count)
-                .arg(matchLinesText(previous, starts));
-        }
-        // A file with CRLF line ends keeps them: a newline made by the template
-        // becomes CRLF, as the exact mode does with a multi-line replacement.
-        const bool crlf = previous.contains(QString::fromUtf8("\r\n"));
-        int last = 0;
-        QRegularExpressionMatchIterator it = expression.globalMatch(previous);
-        while (it.hasNext())
-        {
-            const QRegularExpressionMatch match = it.next();
-            updated += previous.mid(last, match.capturedStart() - last);
-            QString piece = expandRegexReplacement(replacement, match);
-            if (crlf)
-                piece.replace(QChar('\n'), QString::fromUtf8("\r\n"));
-            updated += piece;
-            last = match.capturedEnd();
-        }
-        updated += previous.mid(last);
     }
     else
     {
-        QString needle = fragment;
-        count = countFragments(previous, needle);
-        if (count == 0 && needle.contains(QChar('\n')) && previous.contains(QString::fromUtf8("\r\n")))
-        {
-            needle.replace(QChar('\n'), QString::fromUtf8("\r\n"));
-            replacement.replace(QChar('\n'), QString::fromUtf8("\r\n"));
-            count = countFragments(previous, needle);
-        }
-        if (count == 0)
+        ReplacementStep step;
+        QString stepError;
+        bool softFailure = false;
+        if (!applyReplacementToText(previous, fragment, replacement, useRegex,
+                                    replaceAll, &step, &stepError, &softFailure))
         {
             if (ok)
-                *ok = true;
-            return QString::fromUtf8("Fragment not found. File unchanged.");
+                *ok = softFailure;
+            return stepError;
         }
-        if (count > 1 && !replaceAll)
-        {
-            if (ok)
-                *ok = true;
-            return QString::fromUtf8(
-                "Fragment occurs %1 times. File unchanged. "
-                "Pass a longer old fragment, or set replace_all=true.")
-                .arg(count);
-        }
-
-        updated = previous;
-        updated.replace(needle, replacement);
+        updated = step.updated;
+        count = step.count;
+        firstMatchLine = step.firstLine;
     }
     if (updated.toUtf8().size() > ProjectWorkspace::maxWriteBytes())
     {
@@ -901,11 +1358,32 @@ QString ReplaceInFileAgentTool::invoke(QString argumentsJson, bool *ok)
     const QString shown = _workspace->toRelative(absolute);
     if (_owner)
         _owner->noteFileChanged(shown);
-    if (ok)
+    QString response;
+    if (editsMode)
+    {
+        response = QString::fromUtf8("Replaced %1 edit(s) in %2.")
+                       .arg(editTexts.size())
+                       .arg(shown);
+        foreach (const QString &line, editReports)
+            response += QString::fromUtf8("\n") + line;
+    }
+    else
+    {
+        response = QString::fromUtf8("Replaced %1 occurrence(s) in %2.")
+                       .arg(count)
+                       .arg(shown);
+    }
+    if (verify)
+    {
+        bool verified = false;
+        response += QString::fromUtf8("\n")
+                    + verificationBlock(absolute, updated, &verified, firstMatchLine);
+        if (ok)
+            *ok = verified;
+    }
+    else if (ok)
         *ok = true;
-    return QString::fromUtf8("Replaced %1 occurrence(s) in %2.")
-        .arg(count)
-        .arg(shown);
+    return response;
 }
 
 //----------------------------------------------
@@ -933,15 +1411,16 @@ QString WriteFileAgentTool::invoke(QString argumentsJson, bool *ok)
         return error;
     }
 
+    const bool verify = args.value(QString::fromUtf8("verify")).toBool(false);
     if (entries.size() == 1)
-        return writeOne(entries.first().first, entries.first().second, ok);
+        return writeOne(entries.first().first, entries.first().second, verify, ok);
 
     QString report;
     int okCount = 0;
     for (int i = 0; i < entries.size(); ++i)
     {
         bool oneOk = false;
-        const QString body = writeOne(entries.at(i).first, entries.at(i).second, &oneOk);
+        const QString body = writeOne(entries.at(i).first, entries.at(i).second, verify, &oneOk);
         if (oneOk)
             ++okCount;
         report += QString::fromUtf8("===== %1 =====\n%2\n")

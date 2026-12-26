@@ -1,6 +1,8 @@
 #!/bin/sh
 # Builds the Linux packages of Unique from the Linux build.
-# Usage: tools/build-linux-dist.sh [path-to-Unique-binary]
+# Usage: tools/build-linux-dist.sh [--rebuild] [path-to-Unique-binary]
+#   --rebuild  rebuild the file_schema plugin from scratch (make -B);
+#              the default run only rebuilds it when sources are newer.
 # Produces, in dist/:
 #   unique_<version>_ubuntu_amd64.deb
 #   unique_<version>_debian_amd64.deb
@@ -13,6 +15,11 @@
 set -e
 
 REPO=/mnt/d/PROJECTS/github/unique
+REBUILD=0
+if [ "${1:-}" = "--rebuild" ]; then
+    REBUILD=1
+    shift
+fi
 BINARY=${1:-$REPO/bin-ubuntu/Unique}
 
 if [ ! -x "$BINARY" ]; then
@@ -28,7 +35,10 @@ fi
 # pack-deb.sh copies bin-ubuntu/plugins and refuses a stage without the plugin,
 # so build the Linux shared object when it is missing or older than its sources.
 TS_PLUGIN="$REPO/bin-ubuntu/plugins/libtreesitter.so"
-if [ ! -f "$TS_PLUGIN" ] || [ -n "$(find "$REPO/plugins/treesitter" -type f -newer "$TS_PLUGIN" | head -1)" ]; then
+if [ "$REBUILD" = "1" ]; then
+    echo "Rebuilding the file_schema plugin for Linux"
+    bash "$REPO/tools/build-treesitter-plugin.sh" --rebuild
+elif [ ! -f "$TS_PLUGIN" ] || [ -n "$(find "$REPO/plugins/treesitter" -type f -newer "$TS_PLUGIN" | head -1)" ]; then
     echo "Building the file_schema plugin for Linux"
     bash "$REPO/tools/build-treesitter-plugin.sh"
 fi

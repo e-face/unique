@@ -1979,15 +1979,10 @@ void MainWindow::sendRootComposerMessage(QString text, QJsonArray contentParts)
         session->worker()->clearWorkPlan();
         if (!resume)
             session->worker()->setTask(text);
-        QString prefix = session->worker()->composeStartPrefix();
+        // The full map and lesson index are delivered at creation, reset and after
+        // compaction; an ordinary user message carries only change notes.
         if (resume)
-        {
-            if (!prefix.isEmpty())
-                prefix += QString::fromUtf8("\n\n");
-            prefix += stopped;
-        }
-        if (!prefix.isEmpty())
-            session->agent()->injectContext(prefix);
+            session->agent()->injectContext(stopped);
     }
     // A real user request starts here: it is the clock of the knowledge base.
     KnowledgeStore::instance()->bumpRequests();
@@ -7807,6 +7802,10 @@ void MainWindow::applyAppStyle()
     const QString border = s->borderColor().name();
     const QString muted = s->mutedTextColor().name();
     const QString select = s->selectionColor().name();
+    const QString selectText = s->selectionTextColor().name();
+    // Keep the previous dark-theme selected-row text (the theme text colour)
+    // while the light theme takes the explicit light text on the blue selection.
+    const QString selectedItemText = s->isLightTheme() ? selectText : text;
     const QString scroll = s->scrollbarColor().name();
     const QString hover = s->isLightTheme()
                           ? QColor(s->windowColor()).darker(104).name()
@@ -7823,6 +7822,17 @@ void MainWindow::applyAppStyle()
     // one: without this call it keeps the light palette of its constructor.
     if (_composerBar)
         _composerBar->applyTheme(panel, input, text, border, muted, accent);
+
+    // The QSS below styles most fields, but QTextBrowser and other widgets that
+    // paint selection through the palette need the same pair; setting it on the
+    // window makes children inherit it as well.
+    QPalette selectionPalette = palette();
+    selectionPalette.setColor(QPalette::Highlight, s->selectionColor());
+    selectionPalette.setColor(QPalette::HighlightedText, s->selectionTextColor());
+    selectionPalette.setColor(QPalette::Inactive, QPalette::Highlight, s->selectionColor());
+    selectionPalette.setColor(QPalette::Inactive, QPalette::HighlightedText,
+                              s->selectionTextColor());
+    setPalette(selectionPalette);
 
     setStyleSheet(QString::fromUtf8(
         "QMainWindow { background:%1; color:%2; }"
@@ -7865,11 +7875,11 @@ void MainWindow::applyAppStyle()
         "  border:none; outline:none; }"
         "QTreeView::branch { background:transparent; image:none; border-image:none; }"
         "QTreeView::item { color:%2; padding:3px 4px; border-radius:6px; }"
-        "QTreeView::item:selected { background:%7; color:%2; }"
+        "QTreeView::item:selected { background:%7; color:%9; }"
         "QTreeView::item:hover { background:%HOVER%; }"
         "QListWidget { background:%3; color:%2; border:1px solid %6; border-radius:8px; }"
         "QListWidget::item { padding:4px 6px; border-radius:6px; }"
-        "QListWidget::item:selected { background:%7; color:%2; }"
+        "QListWidget::item:selected { background:%7; color:%9; }"
         "QGroupBox { color:%2; border:1px solid %6; border-radius:8px;"
         "  margin-top:12px; padding:16px 12px 12px 12px; background:%3;"
         "  font-weight:bold; }"
@@ -7880,10 +7890,11 @@ void MainWindow::applyAppStyle()
         "QLabel { color:%2; }"
         "QLineEdit, QComboBox, QPlainTextEdit, QSpinBox, QTextEdit {"
         "  background:%5; color:%2; border:1px solid %6;"
-        "  border-radius:8px; padding:6px 8px; selection-background-color:%7; }"
+        "  border-radius:8px; padding:6px 8px; selection-background-color:%7;"
+        "  selection-color:%8; }"
         "QComboBox::drop-down { border:none; width:22px; }"
         "QComboBox QAbstractItemView { background:%3; color:%2; border:1px solid %6;"
-        "  border-radius:8px; selection-background-color:%7; }"
+        "  border-radius:8px; selection-background-color:%7; selection-color:%8; }"
         "QPushButton { background:%3; color:%2; border:1px solid %6;"
         "  border-radius:8px; padding:6px 14px; }"
         "QPushButton:hover { background:%HOVER%; }"
@@ -7928,6 +7939,8 @@ void MainWindow::applyAppStyle()
                       .arg(input)
                       .arg(border)
                       .arg(select)
+                      .arg(selectText)
+                      .arg(selectedItemText)
                       .replace(QString::fromUtf8("%MUTED%"), muted)
                       .replace(QString::fromUtf8("%SCROLL%"), scroll)
                       .replace(QString::fromUtf8("%HOVER%"), hover)

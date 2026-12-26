@@ -86,6 +86,12 @@ private slots:
     void sltAnchorClicked(const QUrl &url);
 
 private:
+    enum BodyPartKind
+    {
+        BodyMarkdown = 0,
+        BodyEscaped = 1,
+        BodyHtml = 2
+    };
     void applyCollapsed();
     void layoutRail();
     void refreshRail();
@@ -101,11 +107,10 @@ private:
     QFrame      *_bubble;
     QFrame      *_rail;
     QString      _bodyHtml;
-    QString      _bodySource;
     QString      _imageBase;
-    // Ordered chunks appended before the body is built: content, and true when
-    // content is Markdown source that must be rendered on expansion.
-    QList<QPair<QString, bool> > _pendingBody;
+    // Body source fragments in display order: (BodyPartKind, data). The HTML
+    // cache above is built from them and rebuilt when theme or font size changes.
+    QList<QPair<int, QString> > _bodyParts;
     bool         _bodyBuilt;
     QString      _preview;
     QTextBrowser *_view;

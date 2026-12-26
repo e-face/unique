@@ -202,12 +202,15 @@ int main(int argc, char *argv[])
         if (!families.isEmpty())
             fontFamily = families.first();
     }
+    QFont appFont = app.font();
     if (!fontFamily.isEmpty())
-    {
-        QFont appFont = app.font();
         appFont.setFamily(fontFamily);
-        app.setFont(appFont);
-    }
+    // Smooth text rendering: keep the existing strategy bits and add explicit
+    // antialiasing and quality preference, whether or not the font file was found.
+    QFont::StyleStrategy strategy = appFont.styleStrategy();
+    strategy = QFont::StyleStrategy(strategy | QFont::PreferAntialias | QFont::PreferQuality);
+    appFont.setStyleStrategy(strategy);
+    app.setFont(appFont);
 
     AppSettings::instance()->load();
     AppLocale::instance()->setLanguage(AppSettings::instance()->uiLanguage());

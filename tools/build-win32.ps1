@@ -1,15 +1,18 @@
 # Builds the Windows 32-bit binary of Unique.
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-win32.ps1
+#        powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-win32.ps1 -Rebuild
 # Steps:
 #   qmake -o Makefile unique.pro                 (Qt 5.9.9 mingw53_32)
-#   mingw32-make -B -f Makefile.Release -j4      (windeployqt and
+#   mingw32-make -f Makefile.Release -j4         (incremental: only changed
+#                                                 files; -B only with -Rebuild;
+#                                                 windeployqt and
 #                                                 tools\sync-config.cmd run
 #                                                 from QMAKE_POST_LINK)
 # Result: bin\Unique.exe and the 32-bit runtime next to it. No packaging.
 # The version comes from src\appversion.h; the script asks for no input and
 # exits with a non-zero code when any step fails.
 # Log: ___project___\tmp\build-win32.log
-param()
+param([switch]$Rebuild)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -57,7 +60,7 @@ if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Force
 $script:logFile = Join-Path $logDir 'build-win32.log'
 [System.IO.File]::WriteAllText($script:logFile, '', (New-Object System.Text.UTF8Encoding($false)))
 
-Write-Log ("Unique build-win32: version " + $version + ", repo " + $repo)
+Write-Log ("Unique build-win32: version " + $version + ", repo " + $repo + $(if ($Rebuild) { ", FULL REBUILD (-Rebuild)" } else { ", incremental" }))
 $qtBin = 'C:\Qt\Qt5.9.9\5.9.9\mingw53_32\bin'
 $mingwBin = 'C:\Qt\Qt5.9.9\Tools\mingw530_32\bin'
 $qmake = Join-Path $qtBin 'qmake.exe'
@@ -69,7 +72,17 @@ $env:PATH = $mingwBin + ';' + $qtBin + ';' + $env:PATH
 $rc = Invoke-Step 'qmake (32-bit)' $qmake @('-o', 'Makefile', 'unique.pro')
 if ($rc -ne 0) { Write-Log 'FAILED: qmake'; exit $rc }
 
-$rc = Invoke-Step 'mingw32-make (32-bit, -B)' $make @('-B', '-f', 'Makefile.Release', '-j4')
+if ($Rebuild)
+{
+    $makeLabel = 'mingw32-make (32-bit, full rebuild -B)'
+    $makeArgs = @('-B', '-f', 'Makefile.Release', '-j4')
+}
+else
+{
+    $makeLabel = 'mingw32-make (32-bit, incremental)'
+    $makeArgs = @('-f', 'Makefile.Release', '-j4')
+}
+$rc = Invoke-Step $makeLabel $make $makeArgs
 if ($rc -ne 0) { Write-Log 'FAILED: mingw32-make'; exit $rc }
 
 $exe = 'bin\Unique.exe'

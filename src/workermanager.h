@@ -23,9 +23,15 @@ class Worker;
  */
 struct ToolRun
 {
+    ToolRun()
+        : clarifying(false)
+    {
+    }
+
     QString          id;
     QPointer<Worker> caller;
     QString          message;
+    bool             clarifying;
 };
 
 //----------------------------------------------
@@ -266,7 +272,7 @@ public:
      * It goes into the worker's first message, not the system prompt, so
      * the request prefix stays stable for the provider cache.
      */
-    QString startupContextFor(Worker *worker) const;
+    QString startupContextFor(Worker *worker, bool includeCard = true) const;
     /**
      * @brief The team schema and the worker's place in it.
      *
@@ -282,6 +288,9 @@ public:
     void releaseFilePaths(Worker *worker);
     QString fileOwnershipSummary() const;
     QString workspaceCardText() const;
+    /** Update the live workers with card/index changes or send full docs. */
+    void syncContextDocs();
+    void deliverFullContextDocs(Worker *worker, bool force = false);
     void noteTaskCompleted();
 
     /**
@@ -307,6 +316,11 @@ private slots:
     void sltToolStateChanged();
     void sltToolFinished();
     void sltPumpTools();
+    void sltKnowledgeIndexChanged();
+    void sltSyncContextDocs();
+    void sltAgentBeforeModelRequest();
+    void sltAgentHistoryReset();
+    void sltAgentContextCompacted();
 
 private:
     QString promptFor(Worker *worker) const;
@@ -376,6 +390,37 @@ private:
     int                             _spawnCount;
     int                             _completeCount;
     QTimer                         *_limitsApplyTimer;
+
+    struct ContextDocsState
+    {
+        ContextDocsState()
+            : hasFull(false)
+        {
+        }
+        bool    hasFull;
+        QString cardHeld;
+        QString indexHeld;
+    };
+    void connectAgentSignals(Worker *worker);
+    Worker *workerByAgent(QObject *agent) const;
+    bool isDocsRecipient(Worker *worker) const;
+    void ensureDocsSnapshots();
+    QString buildFullDocsText(const QString &card, const QString &index) const;
+    QStringList docsRecipients() const;
+
+    QTimer                         *_docsTimer;
+    bool                            _docsSnapshotsReady;
+    bool                            _docsSyncing;
+    QString                         _cardSnapshot;
+    QString                         _indexSnapshot;
+    QHash<Worker *, ContextDocsState> _docsState;
+    mutable QString                 _cardPathCache;
+    mutable QString                 _cardRawCache;
+    mutable QString                 _cardTextCache;
+    mutable qint64                  _cardMtimeCache;
+    mutable qint64                  _cardSizeCache;
+    mutable bool                    _cardExistsCache;
+    mutable bool                    _cardCacheReady;
 };
 
 #endif // WORKERMANAGER_H

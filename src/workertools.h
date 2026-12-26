@@ -6,6 +6,7 @@
 class ProjectWorkspace;
 class Worker;
 class WorkerManager;
+class Agent;
 
 //----------------------------------------------
 
@@ -263,6 +264,34 @@ private:
     ShellWindow      *_runningShell;
     QEventLoop       *_runningLoop;
     bool              _interrupted;
+};
+
+//----------------------------------------------
+
+/**
+ * @brief Poll another tool with a regular expression until it matches or the timeout ends.
+ *
+ * The wait runs in a QEventLoop with a timer, so the window stays responsive
+ * and Agent::abort()/interrupt() breaks it at once. Polling calls go straight
+ * to the tool and never reach the journal or the tool call counter.
+ */
+class WaitForAgentTool : public AgentTool
+{
+public:
+    explicit WaitForAgentTool(Agent *agent, Worker *owner = 0, QObject *parent = 0);
+
+    virtual QString     name() const;
+    virtual QString     description() const;
+    virtual QJsonObject parametersSchema() const;
+    virtual QString     invoke(QString argumentsJson, bool *ok);
+    virtual void        interrupt();
+
+private:
+    Agent      *_agent;
+    Worker     *_owner;
+    QEventLoop *_loop;
+    bool        _interrupted;
+    bool        _active;
 };
 
 //----------------------------------------------

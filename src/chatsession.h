@@ -181,6 +181,10 @@ public:
     static bool loadChat(QString id, ChatSnapshot *shot);
     /// True when the chat file of @p id already exists on disk.
     static bool hasChatFile(const QString &id);
+    /// Append-only tool call log of the chat: chatsDir()/<safe id>.calls.log.
+    static QString toolCallLogPath(QString id);
+    static bool appendToolCall(const QString &id, const QString &caller,
+                               const QString &toolName, const QString &argumentsJson);
     static bool saveChat(const ChatSnapshot &shot);
     static void removeChat(QString id);
     static bool saveUiState(const ProjectUiState &ui);

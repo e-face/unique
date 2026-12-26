@@ -318,6 +318,7 @@ public:
     QColor  workerCardTextColor() const;
     QColor  workerCardMutedColor() const;
     QColor  selectionColor() const;
+    QColor  selectionTextColor() const;
     QColor  scrollbarColor() const;
     bool    isLightTheme() const;
     /** Worker chat feed background: the window in a light theme, a slightly darker panel in a dark one. */
@@ -678,6 +679,7 @@ private:
     void ensureWorkerProfileIds(WorkspaceSettings *bundle);
     QString newProfileId();
     void applyLightDefaults();
+    void migrateLightBackgrounds();
     bool projectWorkspaceSeeded() const;
     void seedProjectFromDefaults();
     void loadProjectWorkspace();

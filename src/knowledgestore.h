@@ -2,7 +2,7 @@
 #define KNOWLEDGESTORE_H
 
 #include "workertypes.h"
-//----------------------------------------------
+#include <QObject>
 #include <QList>
 #include <QSet>
 #include <QString>
@@ -68,8 +68,9 @@ struct KnowledgeNote
  * file under ___project___/knowledge/. An item lives for
  * AppSettings::knowledgeIdleRequests() user requests without the model opening its file.
  */
-class KnowledgeStore
+class KnowledgeStore : public QObject
 {
+    Q_OBJECT
 public:
     static KnowledgeStore *instance();
 
@@ -108,6 +109,10 @@ public:
     /** Drop the cache after clearing or recreating ___project___. */
     void invalidate();
 
+signals:
+    /** The rendered index or the file changed; listeners re-read it. */
+    void indexChanged();
+
 private:
     KnowledgeStore();
     void ensureLoaded();
@@ -132,6 +137,10 @@ private:
     QList<KnowledgeNote>  _notes;
     int                  _requestCounter;
     bool                 _dirtyUses;
+    bool                 _inLoad;
+    bool                 _loadedExists;
+    qint64               _loadedMtime;
+    qint64               _loadedSize;
 };
 
 #endif // KNOWLEDGESTORE_H

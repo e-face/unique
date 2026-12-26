@@ -141,6 +141,7 @@ bool agentToolNeedsMainThread(AgentTool *tool)
         return true;
     static const QSet<QString> mainTools = {
         QString::fromUtf8("run_command"),
+        QString::fromUtf8("wait_for"),
         QString::fromUtf8("terminal_write"),
         QString::fromUtf8("terminal_read"),
         QString::fromUtf8("web_search"),

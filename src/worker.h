@@ -160,7 +160,7 @@ public:
     /** True after a run was stopped before the tool finished. Cleared on the next run. */
     bool toolInterrupted() const;
     void setToolInterrupted(bool on);
-    void beginToolRun(QString message);
+    void beginToolRun(QString message, bool clarifying = false);
     bool waitingForTool() const;
     void setWaitingForTool(bool waiting);
     /**
@@ -204,6 +204,8 @@ public:
 
     void startTask();
     QString composeStartPrefix() const;
+    QString composeStartPrefixWithoutDocs() const;
+    QString composeStartPrefixInternal(bool includeDocs) const;
     QString composeStartMessage() const;
     void complete(QString result, bool ok);
     void noteFileChanged(QString path);

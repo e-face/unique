@@ -7,6 +7,7 @@
 #include "projectworkspace.h"
 #include "runcommandutil.h"
 #include "toollimits.h"
+#include "toolrunner.h"
 #include "worker.h"
 #include "workermanager.h"
 //----------------------------------------------
@@ -2254,6 +2255,8 @@ QString CreateToolTool::description() const
         "from those functions. The same model answers as a worker and does not "
         "answer as a tool when the task needs a function the tool does not have. "
         "Do not tell it to implement that operation itself, in any language. "
+        "The task you pass to run_tool is formed by you and must be exhaustive: "
+        "state step by step what to do and what result to return. "
         "Workers can delete a tool with delete_tool.");
 }
 
@@ -2270,7 +2273,9 @@ QJsonObject CreateToolTool::parametersSchema() const
     purpose.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
     purpose.insert(QString::fromUtf8("description"),
                    QString::fromUtf8(
-                       "What the tool does on every run and what it must report."));
+                       "What the tool does on every run and what it must report. "
+                       "The worker forms the tool task: it must state step by step "
+                       "what to do and what result to return."));
 
     QJsonObject presetId;
     presetId.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
@@ -2529,6 +2534,8 @@ QString RunToolTool::description() const
         "Run a shared tool and wait for its report. One caller at a time (others queue). "
         "If this tool is the specialist for the part, you must use this call. "
         "Before you write the task, read this tool's functions= in the system prefix. "
+        "The task is formed by you and must be exhaustive: state step by step "
+        "what to do and what result to return. "
         "Do not tell it to implement "
         "that operation itself, in any language. "
         "The same model answers as a worker "
@@ -2559,7 +2566,9 @@ QJsonObject RunToolTool::parametersSchema() const
     request.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
     request.insert(QString::fromUtf8("description"),
                    QString::fromUtf8(
-                       "For an llm tool: what to do. For an image/audio/video/speech/"
+                       "For an llm tool: the task, formed by you and exhaustive: state "
+                       "step by step what to do and what result to return. "
+                       "For an image/audio/video/speech/"
                        "embedding tool: one JSON object whose keys are that tool's "
                        "params in the system prefix. Not a chat instruction."));
 
@@ -2818,6 +2827,398 @@ void RunCommandAgentTool::interrupt()
         _runningLoop->quit();
 }
 
+//----------------------------------------------
+
+static QJsonValue waitForFirstArg(const QJsonObject &args, const QStringList &keys)
+{
+    foreach (const QString &key, keys)
+    {
+        if (args.contains(key))
+            return args.value(key);
+    }
+    return QJsonValue(QJsonValue::Undefined);
+}
+
+static bool waitForReadInt(const QJsonObject &args, const QStringList &keys,
+                           int defaultValue, int minimum, int maximum,
+                           const QString &label, int *out, QString *error)
+{
+    const QJsonValue value = waitForFirstArg(args, keys);
+    if (value.isUndefined() || value.isNull())
+    {
+        *out = defaultValue;
+        return true;
+    }
+    if (!value.isDouble())
+    {
+        if (error)
+            *error = QString::fromUtf8("%1 must be an integer.").arg(label);
+        return false;
+    }
+    const double number = value.toDouble();
+    const qint64 rounded = qRound64(number);
+    if (double(rounded) != number)
+    {
+        if (error)
+            *error = QString::fromUtf8("%1 must be an integer.").arg(label);
+        return false;
+    }
+    if (rounded < minimum || rounded > maximum)
+    {
+        if (error)
+            *error = QString::fromUtf8("%1 must be %2..%3 (got %4).")
+                         .arg(label).arg(minimum).arg(maximum).arg(rounded);
+        return false;
+    }
+    *out = int(rounded);
+    return true;
+}
+
+static bool waitForPathOutsideProject(const QString &rawPath, const QString &projectDir)
+{
+    const QString path = rawPath.trimmed();
+    if (path.isEmpty())
+        return false;
+    if (projectDir.trimmed().isEmpty())
+    {
+        return QDir::isAbsolutePath(path)
+               || path.startsWith(QString::fromUtf8(".."))
+               || path.contains(QString::fromUtf8(":/"))
+               || path.contains(QString::fromUtf8(":\\"));
+    }
+    const QDir root(projectDir);
+    const QString rootAbs = QDir::cleanPath(root.absolutePath());
+    const QString targetAbs = QDir::cleanPath(root.absoluteFilePath(path));
+    const QString prefix = rootAbs.endsWith(QChar('/')) ? rootAbs : rootAbs + QChar('/');
+    return !(targetAbs == rootAbs
+             || targetAbs.startsWith(prefix, Qt::CaseInsensitive));
+}
+
+static bool waitForToolNeedsConfirmation(const QString &name, const QJsonObject &arguments,
+                                         const QString &projectDir)
+{
+    // Tools that show a permission or question dialog and block until the user
+    // answers. A poll must never open such a dialog behind the model's back.
+    static const char *names[] = {
+        "run_command", "request_permission", "ask_user",
+        "read_settings", "edit_settings", "web_search", "read_page",
+        "browser_open", 0
+    };
+    for (int i = 0; names[i]; ++i)
+    {
+        if (name == QLatin1String(names[i]))
+            return true;
+    }
+    if (name == QString::fromUtf8("read_pdf"))
+    {
+        const QString url = arguments.value(QString::fromUtf8("url")).toString().trimmed();
+        return url.startsWith(QString::fromUtf8("http://"), Qt::CaseInsensitive)
+               || url.startsWith(QString::fromUtf8("https://"), Qt::CaseInsensitive);
+    }
+    const bool fileTool = name == QString::fromUtf8("create_file")
+                          || name == QString::fromUtf8("write_file")
+                          || name == QString::fromUtf8("replace_in_file")
+                          || name == QString::fromUtf8("delete_file")
+                          || name == QString::fromUtf8("rename_file");
+    if (!fileTool || !AppSettings::instance()->outsideFilesControlEnabled())
+        return false;
+    if (waitForPathOutsideProject(
+                arguments.value(QString::fromUtf8("path")).toString(), projectDir))
+        return true;
+    if (waitForPathOutsideProject(
+                arguments.value(QString::fromUtf8("new_path")).toString(), projectDir))
+        return true;
+    return false;
+}
+
+static QString waitForClipReply(const QString &text, int limit, bool withMarker)
+{
+    if (limit < 1 || text.size() <= limit)
+        return text;
+    if (!withMarker)
+        return text.left(limit);
+    if (limit <= 1)
+        return QString::fromUtf8("…");
+    return text.left(limit - 1) + QString::fromUtf8("…");
+}
+
+WaitForAgentTool::WaitForAgentTool(Agent *agent, Worker *owner, QObject *parent)
+    : AgentTool(parent)
+    , _agent(agent)
+    , _owner(owner)
+    , _loop(0)
+    , _interrupted(false)
+    , _active(false)
+{
+}
+
+//----------------------------------------------
+
+void WaitForAgentTool::interrupt()
+{
+    _interrupted = true;
+    if (_loop)
+        _loop->quit();
+}
+
+//----------------------------------------------
+
+QString WaitForAgentTool::name() const
+{
+    return QString::fromUtf8("wait_for");
+}
+
+//----------------------------------------------
+
+QString WaitForAgentTool::description() const
+{
+    return QString::fromUtf8(
+        "Calls a tool again and again every interval_ms until pattern matches its reply, "
+        "the timeout expires or the user stops it. tool is the tool name, arguments is "
+        "its JSON object, pattern is a QRegularExpression tested against each reply "
+        "(no multiline mode). On a match it returns the tool reply as is (cut at %7 "
+        "characters) and succeeds. On timeout or interruption it returns an error with "
+        "how long it waited, the poll count and the last reply cut to %7 characters. "
+        "wait_for cannot call itself: recursion is an error. An unknown tool, a bad "
+        "regular expression, interval_ms outside %1..%2 (default %3) or timeout_sec "
+        "outside %4..%5 (default %6) fails at once without polling. A tool that needs "
+        "user confirmation is not run in a poll: the error names it.")
+        .arg(TOOL_LIMIT("wait_for", "intervalMin"))
+        .arg(TOOL_LIMIT("wait_for", "intervalMax"))
+        .arg(TOOL_LIMIT("wait_for", "intervalDefault"))
+        .arg(TOOL_LIMIT("wait_for", "timeoutMin"))
+        .arg(TOOL_LIMIT("wait_for", "timeoutMax"))
+        .arg(TOOL_LIMIT("wait_for", "timeoutDefault"))
+        .arg(TOOL_LIMIT("wait_for", "replyChars"));
+}
+
+//----------------------------------------------
+
+QJsonObject WaitForAgentTool::parametersSchema() const
+{
+    QJsonObject tool;
+    tool.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    tool.insert(QString::fromUtf8("description"),
+                QString::fromUtf8("Name of the installed tool to call on every poll. "
+                                  "wait_for cannot call itself."));
+
+    QJsonObject arguments;
+    arguments.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
+    arguments.insert(QString::fromUtf8("description"),
+                     QString::fromUtf8("JSON object of arguments passed to that tool. Default {}."));
+
+    QJsonObject pattern;
+    pattern.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    pattern.insert(QString::fromUtf8("description"),
+                   QString::fromUtf8("Regular expression checked against the reply text of "
+                                     "each poll. No multiline mode is needed."));
+
+    QJsonObject interval;
+    interval.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
+    interval.insert(QString::fromUtf8("description"),
+                    QString::fromUtf8("Polling interval in milliseconds, %1..%2. Default %3.")
+                        .arg(TOOL_LIMIT("wait_for", "intervalMin"))
+                        .arg(TOOL_LIMIT("wait_for", "intervalMax"))
+                        .arg(TOOL_LIMIT("wait_for", "intervalDefault")));
+
+    QJsonObject timeout;
+    timeout.insert(QString::fromUtf8("type"), QString::fromUtf8("integer"));
+    timeout.insert(QString::fromUtf8("description"),
+                   QString::fromUtf8("Wait timeout in seconds, %1..%2. Default %3.")
+                       .arg(TOOL_LIMIT("wait_for", "timeoutMin"))
+                       .arg(TOOL_LIMIT("wait_for", "timeoutMax"))
+                       .arg(TOOL_LIMIT("wait_for", "timeoutDefault")));
+
+    QJsonObject properties;
+    properties.insert(QString::fromUtf8("tool"), tool);
+    properties.insert(QString::fromUtf8("arguments"), arguments);
+    properties.insert(QString::fromUtf8("pattern"), pattern);
+    properties.insert(QString::fromUtf8("interval_ms"), interval);
+    properties.insert(QString::fromUtf8("timeout_sec"), timeout);
+
+    QJsonArray required;
+    required.append(QString::fromUtf8("tool"));
+    required.append(QString::fromUtf8("pattern"));
+
+    QJsonObject schema;
+    schema.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
+    schema.insert(QString::fromUtf8("properties"), properties);
+    schema.insert(QString::fromUtf8("required"), required);
+    return schema;
+}
+
+//----------------------------------------------
+
+QString WaitForAgentTool::invoke(QString argumentsJson, bool *ok)
+{
+    if (ok)
+        *ok = false;
+    if (_active)
+        return QString::fromUtf8(
+            "wait_for cannot call itself: recursion is not allowed.");
+    QJsonObject args;
+    QString error;
+    if (!parseObject(argumentsJson, &args, &error))
+        return error;
+
+    const QJsonValue toolValue = waitForFirstArg(
+                args, QStringList() << QString::fromUtf8("tool")
+                                    << QString::fromUtf8("tool_name")
+                                    << QString::fromUtf8("name"));
+    if (!toolValue.isString() || toolValue.toString().trimmed().isEmpty())
+        return QString::fromUtf8("tool is required.");
+    const QString toolName = toolValue.toString().trimmed();
+
+    const QJsonValue patternValue = waitForFirstArg(
+                args, QStringList() << QString::fromUtf8("pattern")
+                                    << QString::fromUtf8("condition")
+                                    << QString::fromUtf8("regex")
+                                    << QString::fromUtf8("exit_regex"));
+    if (!patternValue.isString() || patternValue.toString().isEmpty())
+        return QString::fromUtf8("pattern is required.");
+    const QString pattern = patternValue.toString();
+    const QRegularExpression regex(pattern);
+    if (!regex.isValid())
+        return QString::fromUtf8("Invalid regex: %1").arg(regex.errorString());
+
+    QJsonObject innerArgs;
+    const QJsonValue argsValue = waitForFirstArg(
+                args, QStringList() << QString::fromUtf8("arguments")
+                                    << QString::fromUtf8("args"));
+    if (!argsValue.isUndefined() && !argsValue.isNull())
+    {
+        if (argsValue.isObject())
+        {
+            innerArgs = argsValue.toObject();
+        }
+        else if (argsValue.isString())
+        {
+            QJsonParseError parseError;
+            const QJsonDocument doc = QJsonDocument::fromJson(
+                        argsValue.toString().toUtf8(), &parseError);
+            if (parseError.error != QJsonParseError::NoError || !doc.isObject())
+                return QString::fromUtf8("arguments must be a JSON object.");
+            innerArgs = doc.object();
+        }
+        else
+        {
+            return QString::fromUtf8("arguments must be a JSON object.");
+        }
+    }
+
+    int intervalMs = 0;
+    if (!waitForReadInt(args,
+                        QStringList() << QString::fromUtf8("interval_ms")
+                                      << QString::fromUtf8("interval")
+                                      << QString::fromUtf8("poll_ms"),
+                        TOOL_LIMIT("wait_for", "intervalDefault"),
+                        TOOL_LIMIT("wait_for", "intervalMin"),
+                        TOOL_LIMIT("wait_for", "intervalMax"),
+                        QString::fromUtf8("interval_ms"), &intervalMs, &error))
+        return error;
+
+    int timeoutSec = 0;
+    if (!waitForReadInt(args,
+                        QStringList() << QString::fromUtf8("timeout_sec")
+                                      << QString::fromUtf8("timeout")
+                                      << QString::fromUtf8("timeout_seconds"),
+                        TOOL_LIMIT("wait_for", "timeoutDefault"),
+                        TOOL_LIMIT("wait_for", "timeoutMin"),
+                        TOOL_LIMIT("wait_for", "timeoutMax"),
+                        QString::fromUtf8("timeout_sec"), &timeoutSec, &error))
+        return error;
+
+    if (toolName.compare(QString::fromUtf8("wait_for"), Qt::CaseInsensitive) == 0)
+        return QString::fromUtf8(
+            "wait_for cannot call itself: recursion is not allowed.");
+    if (waitForToolNeedsConfirmation(toolName, innerArgs,
+                                     _agent ? _agent->projectDirectory() : QString()))
+        return QString::fromUtf8(
+            "Tool %1 requires user confirmation and cannot be called inside wait_for.")
+                .arg(toolName);
+    if (!_agent)
+        return QString::fromUtf8("Agent is missing.");
+    AgentTool *target = _agent->installedTool(toolName);
+    if (!target)
+        return QString::fromUtf8("Unknown tool: %1").arg(toolName);
+
+    const QString innerArguments = QString::fromUtf8(
+                QJsonDocument(innerArgs).toJson(QJsonDocument::Compact));
+    if (_owner)
+        _owner->noteWorkAction();
+
+    _interrupted = false;
+    _active = true;
+    QEventLoop loop;
+    QTimer waitTimer;
+    waitTimer.setSingleShot(true);
+    QObject::connect(&waitTimer, SIGNAL(timeout()), &loop, SLOT(quit()));
+    _loop = &loop;
+
+    const qint64 timeoutMs = qint64(timeoutSec) * 1000;
+    const int replyLimit = TOOL_LIMIT("wait_for", "replyChars");
+    QElapsedTimer clock;
+    clock.start();
+    int polls = 0;
+    QString lastReply;
+    bool matched = false;
+
+    while (!_interrupted)
+    {
+        bool innerOk = false;
+        lastReply = runAgentToolDetached(target, innerArguments, &innerOk);
+        ++polls;
+        if (regex.match(lastReply).hasMatch())
+        {
+            matched = true;
+            break;
+        }
+        const qint64 elapsed = clock.elapsed();
+        if (elapsed >= timeoutMs)
+            break;
+        qint64 waitMs = intervalMs;
+        const qint64 remaining = timeoutMs - elapsed;
+        if (waitMs > remaining)
+            waitMs = remaining;
+        if (waitMs <= 0)
+            break;
+        waitTimer.start(int(waitMs));
+        loop.exec();
+        if (_interrupted)
+            break;
+    }
+    _loop = 0;
+    _active = false;
+    const qint64 waitedMs = clock.elapsed();
+    if (_interrupted)
+    {
+        QString last = waitForClipReply(lastReply, replyLimit, true);
+        if (last.isEmpty())
+            last = QString::fromUtf8("(empty)");
+        return QString::fromUtf8(
+                    "Wait interrupted after %1 s (%2 ms); %3 poll(s). Last reply: %4")
+                .arg(double(waitedMs) / 1000.0, 0, 'f', 2)
+                .arg(waitedMs)
+                .arg(polls)
+                .arg(last);
+    }
+    if (matched)
+    {
+        if (ok)
+            *ok = true;
+        return waitForClipReply(lastReply, replyLimit, false);
+    }
+    QString last = waitForClipReply(lastReply, replyLimit, true);
+    if (last.isEmpty())
+        last = QString::fromUtf8("(empty)");
+    return QString::fromUtf8(
+                "Wait timed out after %1 s (%2 ms); %3 poll(s). Last reply: %4")
+            .arg(double(waitedMs) / 1000.0, 0, 'f', 2)
+            .arg(waitedMs)
+            .arg(polls)
+            .arg(last);
+}
+
 TerminalAgentTool::TerminalAgentTool(Mode mode, Worker *owner, QObject *parent)
     : AgentTool(parent)
     , _mode(mode)
@@ -2961,7 +3362,11 @@ QString RunCommandAgentTool::description() const
         "filter keeps only matching output lines before file:line extraction and before any "
         "truncation: {\"words\":[\"error\",\"warning\"]} keeps a line containing any fixed "
         "word (case-insensitive), {\"regex\":\"^src/.*\\\\.cpp:[0-9]+\"} keeps a line matching "
-        "the regular expression. Without filter the reply is unchanged. If the program waits "
+        "the regular expression. Without filter the reply is unchanged. Filter output "
+        "with the filter parameter, never by piping through Select-String or Get-Content "
+        "in the command line: one run is enough. If the middle of the reply is omitted "
+        "as chars omitted, the reply names the omitted line range and the read_file offset "
+        "to continue. If the program waits "
         "for a line (Y/N, pause, set /p), the last lines are shown to the user and their "
         "answer is written to stdin. Do not pipe through more. For GUI/servers set "
         "background=true. Scratch output in ___project___/tmp, not project-root tmp/.")
@@ -3031,7 +3436,9 @@ QJsonObject RunCommandAgentTool::parametersSchema() const
     filter.insert(QString::fromUtf8("description"),
                   QString::fromUtf8("Optional output filter applied to the full command output "
                                     "before file:line extraction and before truncation. Only "
-                                    "matching lines remain in the reply. Give words=[...] and/or "
+                                    "matching lines remain in the reply. Use this parameter "
+                                    "instead of Select-String or Get-Content in the command "
+                                    "line; one run is enough. Give words=[...] and/or "
                                     "regex=\"...\"."));
     filter.insert(QString::fromUtf8("properties"), filterProperties);
 
@@ -4050,6 +4457,7 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
         displayOutput = filterRunOutput(output, filter);
 
     QString replyBody;
+    int continuationOffset = 1;
     if (filter.active())
     {
         if (displayOutput.isEmpty())
@@ -4121,9 +4529,22 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
             {
                 const int head = budget * 5 / 8;
                 const int tail = budget - head;
+                const int omittedChars = output.size() - head - tail;
+                const int tailStart = output.size() - tail;
+                const int firstOmittedLine = output.left(head).count(QChar('\n')) + 1;
+                int lastOmittedLine = output.left(tailStart).count(QChar('\n'));
+                if (tailStart > 0 && output.at(tailStart - 1) != QChar('\n'))
+                    ++lastOmittedLine;
+                if (lastOmittedLine < firstOmittedLine)
+                    lastOmittedLine = firstOmittedLine;
+                continuationOffset = firstOmittedLine;
                 replyBody = output.left(head)
-                            + QString::fromUtf8("\n...[%1 chars omitted]...\n")
-                                  .arg(output.size() - head - tail)
+                            + QString::fromUtf8(
+                                  "\n...[%1 chars omitted, lines %2-%3; "
+                                  "read them with read_file offset=%2]...\n")
+                                  .arg(omittedChars)
+                                  .arg(firstOmittedLine)
+                                  .arg(lastOmittedLine)
                             + output.right(tail);
             }
         }
@@ -4134,8 +4555,9 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
     {
         replyBody += QString::fromUtf8(
                          "\nfull log: %1\n"
-                         "Continue with ONE call: read_file path=\"%1\" offset=1")
-                         .arg(logRel);
+                         "Continue with ONE call: read_file path=\"%1\" offset=%2")
+                         .arg(logRel)
+                         .arg(continuationOffset);
     }
     if (!trailerNote.isEmpty())
         replyBody += QString::fromUtf8("\nNote: %1").arg(trailerNote);

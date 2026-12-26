@@ -444,9 +444,9 @@ void Worker::sendFollowUp(QString message)
     // runs on its own when context approaches the limit.
     if (isTool())
     {
-        // For a tool, every message is a standalone run.
-        _session->agent()->sendUserMessageAfterCompact(trimmed,
-                                                       AgentUserIngressAssignment);
+        // A clarification continues the current run's conversation; new tasks
+        // reset the history in beginToolRun().
+        _session->agent()->sendUserMessage(trimmed, AgentUserIngressAssignment);
         return;
     }
     // Do not disguise group action prompts as a follow-up from the parent
@@ -1064,33 +1064,47 @@ bool Worker::toolIsFree() const
 
 //----------------------------------------------
 
-void Worker::beginToolRun(QString message)
+void Worker::beginToolRun(QString message, bool clarifying)
 {
-    // A tool's first run is an ordinary task through the
-    // manager queue. Later runs continue the same conversation so
-    // accumulated experience (commands, paths, errors) is not lost.
+    // A new task starts from scratch: the tool sees only the system prompt and
+    // this request. A clarification continues the run that is still in progress.
     const QString trimmed = message.trimmed();
     if (trimmed.isEmpty())
         return;
     _toolInterrupted = false;
     _changedFiles.clear();
     WorkerManager *manager = qobject_cast<WorkerManager *>(parent());
-    if (!_toolStarted)
+    const bool media = manager
+            && workerTaskKindIsMediaExecutor(manager->modalityOf(this));
+    // Media tools keep their previous behaviour (every run is a follow-up).
+    if (media && _toolStarted)
     {
-        _toolStarted = true;
-        _task = trimmed;
-        // After restore a tool may be marked as having answered.
-        // Otherwise requestStart() silently refuses to start it.
-        _completed = false;
-        if (answeredState(_state))
-            setState(WorkerStateIdle);
-        if (manager)
-            manager->requestStart(this);
-        else
-            startTask();
+        beginFollowUp(trimmed);
         return;
     }
-    beginFollowUp(trimmed);
+    if (!media && _toolStarted && clarifying)
+    {
+        beginFollowUp(trimmed);
+        return;
+    }
+    _toolStarted = true;
+    _task = trimmed;
+    // After restore a tool may be marked as having answered.
+    // Otherwise requestStart() silently refuses to start it.
+    _completed = false;
+    if (!media && _session && _session->agent())
+    {
+        // Content may be loaded lazily; load it before clearing so the old
+        // snapshot cannot come back in startTask().
+        _session->ensureContentLoaded();
+        _session->agent()->clearHistory();
+    }
+    if (answeredState(_state))
+        setState(WorkerStateIdle);
+    if (manager)
+        manager->requestStart(this);
+    else
+        startTask();
 }
 
 //----------------------------------------------
@@ -1520,11 +1534,29 @@ void Worker::forceReportToParent()
 
 QString Worker::composeStartPrefix() const
 {
+    return composeStartPrefixInternal(true);
+}
+
+//----------------------------------------------
+
+QString Worker::composeStartPrefixWithoutDocs() const
+{
+    return composeStartPrefixInternal(false);
+}
+
+//----------------------------------------------
+
+QString Worker::composeStartPrefixInternal(bool includeDocs) const
+{
+    // A tool is outside the worker tree: no workspace card, lesson index,
+    // tree state or parent handoff. Its context is tool.txt plus the request.
+    if (isTool())
+        return QString();
     QStringList parts;
     WorkerManager *manager = qobject_cast<WorkerManager *>(parent());
     if (manager)
     {
-        const QString startup = manager->startupContextFor(const_cast<Worker *>(this));
+        const QString startup = manager->startupContextFor(const_cast<Worker *>(this), includeDocs);
         if (!startup.trimmed().isEmpty())
             parts.append(startup);
     }
@@ -1556,9 +1588,12 @@ QString Worker::composeStartPrefix() const
             "group_vote only.\n");
         parts.append(handoff);
     }
-    const QString hint = KnowledgeStore::instance()->hintFor(_type, _task);
-    if (!hint.isEmpty())
-        parts.append(hint);
+    if (includeDocs)
+    {
+        const QString hint = KnowledgeStore::instance()->hintFor(_type, _task);
+        if (!hint.isEmpty())
+            parts.append(hint);
+    }
     // The state of the tree closes the prefix: a worker reads it right before its task.
     if (manager)
     {
@@ -1632,7 +1667,9 @@ void Worker::startTask()
         return;
     }
 
-    QString prefix = composeStartPrefix();
+    if (manager)
+        manager->deliverFullContextDocs(this, false);
+    QString prefix = manager ? composeStartPrefixWithoutDocs() : composeStartPrefix();
     if (manager)
     {
         const QString schema = manager->teamSchemaNoteFor(this);

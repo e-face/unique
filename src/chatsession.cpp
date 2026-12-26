@@ -6,6 +6,7 @@
 #include "workermanager.h"
 #include "workertypes.h"
 //----------------------------------------------
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -41,6 +42,7 @@ ChatSession::ChatSession(QObject *parent)
     connect(_agent, SIGNAL(notice(QString)), this, SLOT(sltMarkDirty()));
     connect(_agent, SIGNAL(serviceNotice(QString)), this, SLOT(sltMarkDirty()));
     connect(_agent, SIGNAL(toolBudgetStopRequested()), this, SLOT(sltToolBudgetStop()));
+    _agent->setChatId(_id);
     // Any stop that does not come from finish_task/complete_task (network error,
     // empty reply, an exhausted budget, a stopped command) is confirmed by the
     // user, with the reason in the question.
@@ -204,6 +206,8 @@ void ChatSession::setId(QString id)
     const QString trimmed = id.trimmed();
     if (!trimmed.isEmpty())
         _id = trimmed;
+    if (_agent)
+        _agent->setChatId(_id);
 }
 
 //----------------------------------------------
@@ -488,6 +492,222 @@ QString ChatStore::safeId(QString id)
 QString ChatStore::chatFilePath(QString id)
 {
     return chatsDir() + QChar('/') + safeId(id) + QString::fromUtf8(".json");
+}
+
+//----------------------------------------------
+
+QString ChatStore::toolCallLogPath(QString id)
+{
+    return chatsDir() + QChar('/') + safeId(id) + QString::fromUtf8(".calls.log");
+}
+
+//----------------------------------------------
+
+/** Maximum length of one string value inside the shortened arguments. */
+static const int kToolCallTextChars = 160;
+/** Total length of one log line (one call), in characters. */
+static const int kToolCallLineChars = 1000;
+
+/**
+ * @brief true for argument keys whose value is file content and must not be logged.
+ */
+static bool isOmittedToolArgumentKey(const QString &key)
+{
+    return key == QString::fromUtf8("content")
+           || key == QString::fromUtf8("new")
+           || key == QString::fromUtf8("old");
+}
+
+static QString toolArgumentSizeMarker(int chars)
+{
+    return QString::fromUtf8("<%1 симв.>").arg(chars);
+}
+
+static QString shortenToolCallText(const QString &text, int maxChars)
+{
+    if (text.size() <= maxChars)
+        return text;
+    return text.left(maxChars) + QString::fromUtf8("…");
+}
+
+static int rawValueChars(const QJsonValue &value)
+{
+    if (value.isString())
+        return value.toString().size();
+    if (value.isArray())
+        return QString::fromUtf8(QJsonDocument(value.toArray()).toJson(QJsonDocument::Compact)).size();
+    if (value.isObject())
+        return QString::fromUtf8(QJsonDocument(value.toObject()).toJson(QJsonDocument::Compact)).size();
+    if (value.isNull() || value.isUndefined())
+        return 0;
+    if (value.isBool())
+        return value.toBool() ? 4 : 5;
+    if (value.isDouble()) {
+        const double number = value.toDouble();
+        if (number == double(qint64(number)))
+            return QString::number(qint64(number)).size();
+        return QString::number(number).size();
+    }
+    return 0;
+}
+
+/**
+ * @brief Shorten one argument value recursively: content/new/old become a size
+ *        marker, long strings are cut with an ellipsis, nesting and all other
+ *        keys stay as they are.
+ */
+static QJsonValue shortenToolArgumentValue(const QJsonValue &value, const QString &key,
+                                           int maxTextChars)
+{
+    if (isOmittedToolArgumentKey(key))
+        return toolArgumentSizeMarker(rawValueChars(value));
+    if (value.isString())
+        return shortenToolCallText(value.toString(), maxTextChars);
+    if (value.isObject()) {
+        const QJsonObject in = value.toObject();
+        QJsonObject out;
+        for (QJsonObject::const_iterator it = in.constBegin(); it != in.constEnd(); ++it)
+            out.insert(it.key(), shortenToolArgumentValue(it.value(), it.key(), maxTextChars));
+        return out;
+    }
+    if (value.isArray()) {
+        const QJsonArray in = value.toArray();
+        QJsonArray out;
+        for (int i = 0; i < in.size(); ++i)
+            out.append(shortenToolArgumentValue(in.at(i), QString(), maxTextChars));
+        return out;
+    }
+    return value;
+}
+
+static QJsonObject toolArgumentsObject(const QString &argumentsJson)
+{
+    QJsonParseError error;
+    const QJsonDocument doc = QJsonDocument::fromJson(argumentsJson.toUtf8(), &error);
+    if (error.error == QJsonParseError::NoError && doc.isObject())
+        return doc.object();
+    if (argumentsJson.trimmed().isEmpty())
+        return QJsonObject();
+    // Keep the column a JSON object even when the model sent broken JSON,
+    // without copying the potentially huge raw text into the log.
+    QJsonObject out;
+    out.insert(QString::fromUtf8("_invalid"),
+               toolArgumentSizeMarker(argumentsJson.size()));
+    return out;
+}
+
+static QString shortenedToolArgumentsJson(const QJsonObject &raw, int maxTextChars)
+{
+    QJsonObject out;
+    for (QJsonObject::const_iterator it = raw.constBegin(); it != raw.constEnd(); ++it)
+        out.insert(it.key(), shortenToolArgumentValue(it.value(), it.key(), maxTextChars));
+    return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
+}
+
+/**
+ * @brief Number of complete lines already in the append-only call log.
+ */
+static int toolCallLogLines(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return 0;
+    int lines = 0;
+    bool lastWasNewline = true;
+    char buffer[8192];
+    for (;;) {
+        const qint64 got = file.read(buffer, sizeof(buffer));
+        if (got <= 0)
+            break;
+        for (qint64 i = 0; i < got; ++i) {
+            if (buffer[i] == '\n')
+                ++lines;
+        }
+        lastWasNewline = (buffer[got - 1] == '\n');
+    }
+    if (file.size() > 0 && !lastWasNewline)
+        ++lines;
+    file.close();
+    return lines;
+}
+
+static QString singleLineField(QString text, int maxChars)
+{
+    text.replace(QChar('\t'), QChar(' '));
+    text.replace(QChar('\n'), QChar(' '));
+    text.replace(QChar('\r'), QChar(' '));
+    if (maxChars > 0 && text.size() > maxChars)
+        text = text.left(maxChars) + QString::fromUtf8("…");
+    return text;
+}
+
+bool ChatStore::appendToolCall(const QString &id, const QString &caller,
+                               const QString &toolName, const QString &argumentsJson)
+{
+    const QString chatId = id.trimmed();
+    if (chatId.isEmpty()) {
+        qWarning("unique: не удалось записать лог вызовов %s: пустой id чата",
+                 qPrintable(toolCallLogPath(chatId)));
+        return false;
+    }
+    const QString dirPath = chatsDir();
+    QDir dir;
+    if (!dir.exists(dirPath) && !dir.mkpath(dirPath)) {
+        qWarning("unique: не удалось записать лог вызовов %s: не удалось создать каталог %s",
+                 qPrintable(toolCallLogPath(chatId)), qPrintable(dirPath));
+        return false;
+    }
+
+    const QString path = toolCallLogPath(chatId);
+    const int sequence = toolCallLogLines(path) + 1;
+    const QString time = QDateTime::currentDateTime().toString(Qt::ISODate);
+    const QString callerField = singleLineField(
+                caller.trimmed().isEmpty() ? QString::fromUtf8("unknown") : caller.trimmed(), 160);
+    const QString toolField = singleLineField(toolName.trimmed(), 80);
+    const QString chatField = singleLineField(chatId, 80);
+    const QJsonObject raw = toolArgumentsObject(argumentsJson);
+
+    QString line;
+    static const int limits[] = { 160, 120, 80, 60, 40, 24, 12, 4 };
+    for (size_t i = 0; i < sizeof(limits) / sizeof(limits[0]); ++i) {
+        const QString args = shortenedToolArgumentsJson(raw, limits[i]);
+        line = QString::fromUtf8("%1\t%2\t%3\t%4\t%5\t%6")
+                   .arg(sequence)
+                   .arg(time)
+                   .arg(chatField)
+                   .arg(callerField)
+                   .arg(toolField)
+                   .arg(args);
+        if (line.size() <= kToolCallLineChars)
+            break;
+    }
+    if (line.size() > kToolCallLineChars)
+        line = line.left(kToolCallLineChars - 1) + QString::fromUtf8("…");
+
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
+        qWarning("unique: не удалось записать лог вызовов %s: %s",
+                 qPrintable(path), qPrintable(file.errorString()));
+        return false;
+    }
+    const QByteArray bytes = line.toUtf8();
+    const qint64 written = file.write(bytes);
+    const qint64 newline = written == bytes.size() ? file.write("\n", 1) : -1;
+    bool ok = (written == bytes.size()) && (newline == 1);
+    if (!ok) {
+        QString reason = file.errorString();
+        if (reason.trimmed().isEmpty())
+            reason = QString::fromUtf8("записано %1 из %2 байт").arg(written).arg(bytes.size());
+        qWarning("unique: не удалось записать лог вызовов %s: %s",
+                 qPrintable(path), qPrintable(reason));
+    }
+    else if (!file.flush()) {
+        ok = false;
+        qWarning("unique: не удалось записать лог вызовов %s: %s",
+                 qPrintable(path), qPrintable(file.errorString()));
+    }
+    file.close();
+    return ok;
 }
 
 //----------------------------------------------
@@ -856,6 +1076,7 @@ void ChatStore::removeChat(QString id)
 {
     if (id.isEmpty())
         return;
+    // The chat json goes away, its append-only .calls.log stays on disk.
     QFile::remove(chatFilePath(id));
 }
 

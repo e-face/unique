@@ -1,9 +1,16 @@
 #!/bin/bash
 # Builds the file_schema plugin (tree-sitter) into bin-ubuntu/plugins/libtreesitter.so.
+# Usage: tools/build-treesitter-plugin.sh [--rebuild]
+# Incremental make by default; --rebuild passes -B.
 # Toolchain: Qt 5.15 qmake + gcc/g++ (the same as build-linux-dist.sh).
 # The tree-sitter runtime and the grammars are not tracked by git:
 # 3rdparty/tree-sitter must be filled as written in plugins/treesitter/README.md.
 set -e
+
+REBUILD=0
+if [ "${1:-}" = "--rebuild" ] || [ "${1:-}" = "rebuild" ]; then
+    REBUILD=1
+fi
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -22,7 +29,11 @@ fi
 mkdir -p "$ROOT/build/plugins-treesitter-linux" "$ROOT/bin-ubuntu/plugins"
 cd "$ROOT/build/plugins-treesitter-linux"
 qmake "$ROOT/plugins/treesitter/treesitter.pro" -o Makefile
-make -j4
+if [ "$REBUILD" = "1" ]; then
+    make -B -j4
+else
+    make -j4
+fi
 
 # Translations: plain UTF-8 text, the plugin loads it itself
 # (plugins/common/plugintranslate.h). No lrelease, no .qm.

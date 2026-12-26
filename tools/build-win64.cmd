@@ -1,9 +1,15 @@
 @echo off
 rem Builds the 64-bit release and the x64 MSI.
 rem Needs Visual Studio 2017/2019/2022 with the C++ toolset and Qt 5.9.9 msvc2017_64.
-rem Usage: tools\build-win64.cmd
+rem Usage: tools\build-win64.cmd [--rebuild]
+rem Incremental nmake release by default; --rebuild adds /A for a full rebuild.
 rem The 64-bit runtime goes to bin64\: bin\ belongs to the 32-bit build.
 setlocal
+set REBUILD=0
+set NMAKE_A=
+if /i "%~1"=="--rebuild" set REBUILD=1
+if /i "%~1"=="rebuild" set REBUILD=1
+if "%REBUILD%"=="1" set NMAKE_A=/A
 set QT64=C:\Qt\Qt5.9.9\5.9.9\msvc2017_64
 set OUT64=%~dp0..\bin64
 
@@ -33,7 +39,7 @@ rem QMAKE_POST_LINK deploys Qt into $(DESTDIR), so without -after the 64-bit
 rem runtime would land in the 32-bit bin\.
 "%QT64%\bin\qmake.exe" ..\unique.pro -spec win32-msvc "CONFIG+=release" "QMAKE_MSC_VER=1916" -after "DESTDIR=%OUT64%"
 if errorlevel 1 goto :fail
-nmake /nologo release
+nmake /nologo %NMAKE_A% release
 if errorlevel 1 goto :fail
 popd
 

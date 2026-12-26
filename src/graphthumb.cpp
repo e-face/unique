@@ -33,7 +33,7 @@ GraphThumb::GraphThumb(QWidget *parent)
     lay->setContentsMargins(12, 12, 12, 12);
     lay->addWidget(_preview, 1);
 
-    applyTheme(QString::fromUtf8("#ffffff"), QString::fromUtf8("#222222"),
+    applyTheme(QString::fromUtf8("#f3f3f3"), QString::fromUtf8("#222222"),
                QString::fromUtf8("#c8c8c8"), QString::fromUtf8("#888888"));
 }
 

@@ -41,7 +41,9 @@ public:
     explicit TerminalScreen(QWidget *parent = 0);
     ~TerminalScreen();
 
-    void applyTheme(const QColor &background, const QColor &foreground);
+    void applyTheme(const QColor &background, const QColor &foreground,
+                    const QColor &selection = QColor(),
+                    const QColor &selectionText = QColor());
     /** Parse a chunk of output coming from the pty. */
     void feed(const QByteArray &chunk);
     /** Clear the screen and reset the emulator state. */
@@ -151,6 +153,7 @@ private:
     QColor _background;
     QColor _foreground;
     QColor _selectionColor;
+    QColor _selectionTextColor;
     QFont _fonts[4];
     int _fontAscent;
     int _cellH;

@@ -73,11 +73,11 @@ QString MarkdownFormatter::formatInline(QString text)
     QRegExp code(QString::fromUtf8("`([^`]+)`"));
     text.replace(code, light
                  ? QString::fromUtf8(
-                       "<span style=\"background:#f3f3f3;color:#9a3412;padding:1px 5px;"
-                       "border-radius:3px;font-family:'DejaVu Sans Mono',monospace;font-size:%1pt;\">\\1</span>").arg(px)
+                       "<span style=\"color:#8a5a00;"
+                       "font-family:'DejaVu Sans Mono',monospace;font-size:%1pt;\">\\1</span>").arg(px)
                  : QString::fromUtf8(
-                       "<span style=\"background:#2a2a2a;color:#ffe082;padding:1px 5px;"
-                       "border-radius:3px;font-family:'DejaVu Sans Mono',monospace;font-size:%1pt;\">\\1</span>").arg(px));
+                       "<span style=\"color:#ffe082;"
+                       "font-family:'DejaVu Sans Mono',monospace;font-size:%1pt;\">\\1</span>").arg(px));
 
     QRegExp bold(QString::fromUtf8("\\*\\*([^*]+)\\*\\*"));
     text.replace(bold, QString::fromUtf8("<b>\\1</b>"));
@@ -809,7 +809,7 @@ QString MarkdownFormatter::toHtml(QString markdown, QString imageBaseDir)
                     const QString codePx = markdownCodeFont();
                     codeBlocks.append((light
                                        ? QString::fromUtf8(
-                                             "<pre style=\"background:#f6f8fa;color:#1f1f1f;"
+                                             "<pre style=\"background:#ebedef;color:#000000;"
                                              "padding:10px 12px;border-radius:6px;border:1px solid #e5e5e5;"
                                              "font-family:'DejaVu Sans Mono',monospace;font-size:%2pt;"
                                              "white-space:pre-wrap;\">%1</pre>")

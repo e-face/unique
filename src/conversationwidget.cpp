@@ -7,6 +7,7 @@
 #include "markdownformatter.h"
 #include "pathlinker.h"
 //----------------------------------------------
+#include <QAbstractScrollArea>
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
 #include <QCheckBox>
@@ -17,6 +18,7 @@
 #include <QFileInfo>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QPalette>
 #include <QTextCharFormat>
 #include <QTextCursor>
 #include <QDir>
@@ -57,6 +59,28 @@
 static const int kMaxVisibleBubbles  = 250;
 static const int kMaxDisplayLogItems = 1500;
 static const int kLiveActionHeight   = 24;
+
+//----------------------------------------------
+
+// Selection colours go to the widget itself and to the viewport of a scroll
+// area: QTextBrowser paints its selected text through this palette, not QSS.
+static void applySelectionPalette(QWidget *widget, const QColor &background,
+                                  const QColor &foreground)
+{
+    if (!widget)
+        return;
+    QPalette palette = widget->palette();
+    palette.setColor(QPalette::Highlight, background);
+    palette.setColor(QPalette::HighlightedText, foreground);
+    palette.setColor(QPalette::Inactive, QPalette::Highlight, background);
+    palette.setColor(QPalette::Inactive, QPalette::HighlightedText, foreground);
+    widget->setPalette(palette);
+    if (QAbstractScrollArea *area = qobject_cast<QAbstractScrollArea *>(widget))
+    {
+        if (area->viewport())
+            area->viewport()->setPalette(palette);
+    }
+}
 
 //----------------------------------------------
 
@@ -436,9 +460,8 @@ ChatMessageFrame::ChatMessageFrame(QString title, QString sourceText, QString pr
     , _bubble(0)
     , _rail(0)
     , _bodyHtml()
-    , _bodySource(sourceText)
     , _imageBase(imageBase)
-    , _pendingBody()
+    , _bodyParts()
     , _bodyBuilt(false)
     , _preview(firstPhrase(preview))
     , _view(new ChatTextView(this))
@@ -504,6 +527,8 @@ ChatMessageFrame::ChatMessageFrame(QString title, QString sourceText, QString pr
     if (!alignRight)
         row->addStretch(1);
 
+    // The body keeps source fragments only; HTML is a theme-dependent cache.
+    _bodyParts.append(qMakePair(int(BodyMarkdown), sourceText));
     applyTheme();
 }
 
@@ -533,9 +558,13 @@ void ChatMessageFrame::applyTheme()
     refreshRail();
     if (_view)
     {
+        const QColor selBg = s->selectionColor();
+        const QColor selText = s->selectionTextColor();
         _view->setStyleSheet(QString::fromUtf8(
-            "QTextBrowser { background: transparent; border: none; padding: 0; color:%1; }")
-                                 .arg(text));
+            "QTextBrowser { background: transparent; border: none; padding: 0; color:%1;"
+            " selection-background-color:%2; selection-color:%3; }")
+                                 .arg(text, selBg.name(), selText.name()));
+        applySelectionPalette(_view, selBg, selText);
         QFont docFont = _view->document()->defaultFont();
         docFont.setPointSize(qBound(8, s->fontPointSize(), 24));
         _view->document()->setDefaultFont(docFont);
@@ -548,6 +577,11 @@ void ChatMessageFrame::applyTheme()
                                                     .arg(text, accent,
                                                          QString::number(qBound(8, s->fontPointSize(), 24))));
     }
+    // The body HTML embeds theme colors (inline code and pre blocks) and font
+    // sizes. Treat it as a cache: drop it and rebuild from the source fragments
+    // when expanded; a collapsed bubble stays lazy and builds nothing here.
+    _bodyBuilt = false;
+    _bodyHtml.clear();
     // Rebuild the caption HTML: the author color depends on the light or dark theme.
     applyCollapsed();
 }
@@ -638,16 +672,27 @@ void ChatMessageFrame::ensureBodyBuilt()
 {
     if (_bodyBuilt)
         return;
-    _bodyHtml = MarkdownFormatter::toHtml(_bodySource, _imageBase);
-    for (int i = 0; i < _pendingBody.size(); ++i)
+    QString html;
+    for (int i = 0; i < _bodyParts.size(); ++i)
     {
-        const QPair<QString, bool> &chunk = _pendingBody.at(i);
-        if (chunk.second)
-            _bodyHtml += MarkdownFormatter::toHtml(chunk.first, _imageBase);
+        const int kind = _bodyParts.at(i).first;
+        const QString &data = _bodyParts.at(i).second;
+        if (kind == BodyMarkdown)
+        {
+            html += MarkdownFormatter::toHtml(data, _imageBase);
+        }
+        else if (kind == BodyEscaped)
+        {
+            html += QString::fromUtf8("<p style=\"white-space:pre-wrap;\">");
+            html += MarkdownFormatter::escapeHtml(data);
+            html += QString::fromUtf8("</p>");
+        }
         else
-            _bodyHtml += chunk.first;
+        {
+            html += data;
+        }
     }
-    _pendingBody.clear();
+    _bodyHtml = html;
     _bodyBuilt = true;
 }
 
@@ -655,13 +700,14 @@ void ChatMessageFrame::ensureBodyBuilt()
 
 void ChatMessageFrame::appendEscapedParagraph(QString text)
 {
-    QString chunk = QString::fromUtf8("<p style=\"white-space:pre-wrap;\">");
-    chunk += MarkdownFormatter::escapeHtml(text);
-    chunk += QString::fromUtf8("</p>");
+    _bodyParts.append(qMakePair(int(BodyEscaped), text));
     if (_bodyBuilt)
+    {
+        QString chunk = QString::fromUtf8("<p style=\"white-space:pre-wrap;\">");
+        chunk += MarkdownFormatter::escapeHtml(text);
+        chunk += QString::fromUtf8("</p>");
         _bodyHtml += chunk;
-    else
-        _pendingBody.append(qMakePair(chunk, false));
+    }
     applyCollapsed();
 }
 
@@ -670,10 +716,11 @@ void ChatMessageFrame::appendEscapedParagraph(QString text)
 void ChatMessageFrame::appendHtmlParagraph(QString html, QString previewSource)
 {
     Q_UNUSED(previewSource);
+    // Ready HTML is kept verbatim as an HTML source part; it is not rendered
+    // from Markdown, so a theme change keeps it unchanged.
+    _bodyParts.append(qMakePair(int(BodyHtml), html));
     if (_bodyBuilt)
         _bodyHtml += html;
-    else
-        _pendingBody.append(qMakePair(html, false));
     applyCollapsed();
 }
 
@@ -681,10 +728,9 @@ void ChatMessageFrame::appendHtmlParagraph(QString html, QString previewSource)
 
 void ChatMessageFrame::appendMarkdownParagraph(QString sourceText)
 {
+    _bodyParts.append(qMakePair(int(BodyMarkdown), sourceText));
     if (_bodyBuilt)
         _bodyHtml += MarkdownFormatter::toHtml(sourceText, _imageBase);
-    else
-        _pendingBody.append(qMakePair(sourceText, true));
     applyCollapsed();
 }
 
@@ -2004,7 +2050,7 @@ void ConversationWidget::applyTheme()
     const QString text = s->textColor().name();
     const QString chatBg = s->chatBackgroundColor().name();
     const QString bubble = s->isLightTheme()
-                           ? QString::fromUtf8("#f3f4f6")
+                           ? QString::fromUtf8("#e8e9eb")
                            : s->panelColor().lighter(114).name();
     const QString input = s->inputColor().name();
     const QString user = s->chatUserColor().name();
@@ -2016,13 +2062,13 @@ void ConversationWidget::applyTheme()
                           ? QColor(s->windowColor()).darker(104).name()
                           : bubble;
     const QString permBg = s->isLightTheme()
-                           ? QString::fromUtf8("#fef2f2")
+                           ? QString::fromUtf8("#f2e7e7")
                            : QString::fromUtf8("#b44532");
     const QString permBorder = s->isLightTheme()
                                ? QString::fromUtf8("#fca5a5")
                                : QString::fromUtf8("#e06a4f");
     const QString permBtn = s->isLightTheme()
-                            ? QString::fromUtf8("#ffffff")
+                            ? QString::fromUtf8("#f3f3f3")
                             : QString::fromUtf8("#8f3424");
     setStyleSheet(QString::fromUtf8(
         "ConversationWidget { background:%1; color:%2; }"
@@ -2044,9 +2090,10 @@ void ConversationWidget::applyTheme()
         "  border:1px solid %PERMBORDER%; border-radius:8px; }"
         "QLabel { color:%2; background:transparent; }"
         "QTextBrowser { color:%2; background:transparent; border:none;"
-        "  padding:0; margin:0; }"
+        "  padding:0; margin:0; selection-background-color:%SELBG%; selection-color:%SELTEXT%; }"
         "QPlainTextEdit { background:%3; color:%2; border:1px solid %7;"
-        "  border-radius:10px; padding:8px; }"
+        "  border-radius:10px; padding:8px; selection-background-color:%SELBG%;"
+        "  selection-color:%SELTEXT%; }"
         "QPushButton { background:%PANEL%; color:%2; border:1px solid %7;"
         "  border-radius:8px; padding:6px 14px; }"
         "QPushButton:hover { background:%HOVER%; }"
@@ -2057,7 +2104,13 @@ void ConversationWidget::applyTheme()
                       .replace(QString::fromUtf8("%PANEL%"), s->panelColor().name())
                       .replace(QString::fromUtf8("%PERMBG%"), permBg)
                       .replace(QString::fromUtf8("%PERMBORDER%"), permBorder)
-                      .replace(QString::fromUtf8("%PERMBTN%"), permBtn));
+                      .replace(QString::fromUtf8("%PERMBTN%"), permBtn)
+                      .replace(QString::fromUtf8("%SELBG%"), s->selectionColor().name())
+                      .replace(QString::fromUtf8("%SELTEXT%"), s->selectionTextColor().name()));
+
+    applySelectionPalette(this, s->selectionColor(), s->selectionTextColor());
+    applySelectionPalette(_input, s->selectionColor(), s->selectionTextColor());
+    applySelectionPalette(_consoleEdit, s->selectionColor(), s->selectionTextColor());
 
     applyChatLiveActionStyle();
 

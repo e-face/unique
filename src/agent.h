@@ -54,6 +54,13 @@ public:
      */
     QString invokeTool(QString name, QString argumentsJson, bool *ok);
     /**
+     * @brief Installed tool by its exact name for a direct nested call.
+     *
+     * wait_for uses it to poll a tool without the journal line and the tool
+     * call counter of Agent::invokeTool.
+     */
+    AgentTool *installedTool(const QString &name) const;
+    /**
      * @brief Note in the chat/journal (media-tool progress and similar).
      */
     void postNotice(QString text);
@@ -73,6 +80,11 @@ public:
     void rewriteSystemPrompt();
     void setProjectDirectory(QString path);
     QString projectDirectory() const;
+    /** Runtime suffix (project directory, answer language, MCP) in the system prompt. */
+    void setRuntimeContextEnabled(bool enabled);
+    /** Explicit chat id for the append-only tool call log (set by ChatSession). */
+    void setChatId(const QString &id);
+    QString chatId() const;
     void setMaxToolIterations(int count);
     /**
      * @brief Extra context ceiling (tokens). 0 means the model window.
@@ -129,6 +141,18 @@ public:
      * @brief Add text to the model history without showing it in the chat.
      */
     void injectContext(QString text);
+    /**
+     * @brief Append the full project map / lesson index as a service message.
+     *        Safe at start, reset and after compaction; never shown in the chat.
+     */
+    void injectContextDocs(const QString &text);
+    /**
+     * @brief Queue a context-document change note; it is appended at the next
+     *        request boundary, never between a tool call and its result.
+     */
+    void queueContextDocsUpdate(const QString &text);
+    void clearPendingContextDocs();
+    bool hasPendingContextDocs() const;
     /**
      * @brief The last assistant reply did not finish the task.
      *        Hide it in the chat and the journal; the model still has it.
@@ -215,6 +239,12 @@ signals:
     void busyChanged(bool busy);
     /** A model reply is fully handled: the loop is between two requests. */
     void requestCompleted();
+    /** Emitted just before the history is sent: a safe boundary to queue updates. */
+    void beforeModelRequest();
+    /** History was reset to the system prompt only. */
+    void historyReset();
+    /** The history was rebuilt by compaction; full context documents are re-added. */
+    void contextCompacted();
     void compactingChanged(bool compacting);
     void contextUsageChanged(int usedTokens, int limitTokens);
     void usageUpdated(int promptTokens, int completionTokens, int totalTokens,
@@ -279,7 +309,13 @@ private:
     LlmTool toolDescription(AgentTool *tool) const;
     AgentTool *findTool(QString name) const;
     void handleToolCalls(LlmMessage message);
+    void appendToolCallLog(const QString &toolName, const QString &argumentsJson);
+    void noteUserTurn(int ingress);
+    void beginModelRequest(const LlmRequest &request);
+    void finishModelRequest(const LlmResponse &response);
+    void failModelRequest(const QString &error);
     void flushPendingNotes();
+    void flushPendingContextDocs();
     void ensureToolCallIds(LlmMessage *message) const;
     bool isBrokenToolHistoryError(QString error) const;
     QString effectiveSystemPrompt() const;
@@ -309,6 +345,9 @@ private:
     QString            _systemPrompt;
     QList<QPair<QString, int> > _queuedInjections;
     QString            _projectDirectory;
+    bool               _runtimeContextEnabled;
+    QString            _chatId;
+    QStringList        _pendingContextDocs;
     Phase              _phase;
     int                _maxToolIterations;
     int                _toolBudgetChunk;
@@ -317,6 +356,17 @@ private:
     bool               _tracksContext;
     int                _lastEstimated;
     int                _modelWorkId;
+    int                _userRequestCounter;
+    int                _currentUserRequestNumber;
+    QString            _modelProfileId;
+    QString            _modelProfileName;
+    bool               _modelRequestPending;
+    QElapsedTimer      _modelRequestTimer;
+    int                _modelRequestChars;
+    QString            _modelRequestProfile;
+    QString            _modelRequestProfileName;
+    QString            _modelRequestModel;
+    int                _modelRequestUserNumber;
     bool               _busy;
     bool               _compactThenChat;
     bool               _overflowRetried;

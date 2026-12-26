@@ -5,6 +5,7 @@
 #include "pdfpage.h"
 #include "pdftext.h"
 #include "projectworkspace.h"
+#include "toolcatalog.h"
 #include "worker.h"
 //----------------------------------------------
 #include <QBuffer>
@@ -162,32 +163,47 @@ struct TextHit
 
 QString searchText(const QString &body, const QStringList &patterns, bool asRegex,
                    bool ignoreCase, int context, int maxHits, bool *truncated,
-                   int *foundCount, QString *error)
+                   int *foundCount, QString *error, bool countOnly = false)
 {
-    QRegularExpression re;
+    QList<QRegularExpression> regexes;
     if (asRegex)
     {
         QRegularExpression::PatternOptions options = QRegularExpression::NoPatternOption;
         if (ignoreCase)
             options |= QRegularExpression::CaseInsensitiveOption;
-        re.setPattern(patterns.at(0));
-        re.setPatternOptions(options);
-        if (!re.isValid())
+        foreach (const QString &pattern, patterns)
         {
-            if (error)
-                *error = QString::fromUtf8("Invalid regex: %1").arg(re.errorString());
-            return QString();
+            QRegularExpression re;
+            re.setPattern(pattern);
+            re.setPatternOptions(options);
+            if (!re.isValid())
+            {
+                if (error)
+                    *error = QString::fromUtf8("Invalid regex: %1").arg(re.errorString());
+                return QString();
+            }
+            regexes.append(re);
         }
     }
 
     const QStringList lines = body.split(QChar('\n'));
     const Qt::CaseSensitivity sense = ignoreCase ? Qt::CaseInsensitive : Qt::CaseSensitive;
     QList<TextHit> hits;
+    int matchedLines = 0;
     for (int i = 0; i < lines.size(); ++i)
     {
         bool matched = false;
         if (asRegex)
-            matched = re.match(lines.at(i)).hasMatch();
+        {
+            foreach (const QRegularExpression &re, regexes)
+            {
+                if (re.match(lines.at(i)).hasMatch())
+                {
+                    matched = true;
+                    break;
+                }
+            }
+        }
         else
         {
             foreach (const QString &pattern, patterns)
@@ -201,19 +217,24 @@ QString searchText(const QString &body, const QStringList &patterns, bool asRege
         }
         if (!matched)
             continue;
-        if (hits.size() >= maxHits)
+        if (matchedLines >= maxHits)
         {
             if (truncated)
                 *truncated = true;
             break;
         }
+        ++matchedLines;
+        if (countOnly)
+            continue;
         TextHit hit;
         hit.line = i + 1;
         hit.text = clipLine(lines.at(i));
         hits.append(hit);
     }
     if (foundCount)
-        *foundCount = hits.size();
+        *foundCount = matchedLines;
+    if (countOnly)
+        return QString();
 
     QString report;
     foreach (const TextHit &hit, hits)
@@ -275,6 +296,194 @@ QString readTextFile(const QString &absolute, QString *error)
         return QString();
     }
     return QString::fromUtf8(raw);
+}
+
+//----------------------------------------------
+
+int bodyLineCount(const QString &body)
+{
+    if (body.isEmpty())
+        return 0;
+    int lines = body.count(QChar('\n'));
+    if (!body.endsWith(QChar('\n')))
+        ++lines;
+    return lines;
+}
+
+//----------------------------------------------
+
+static bool patternLooksLikeRegex(const QStringList &patterns)
+{
+    const QString signs = QString::fromUtf8("|\\+([{^$");
+    foreach (const QString &pattern, patterns)
+    {
+        for (int i = 0; i < signs.size(); ++i)
+        {
+            if (pattern.contains(signs.at(i)))
+                return true;
+        }
+    }
+    return false;
+}
+
+static QString noMatchesReport(int scanned, const QStringList &patterns, bool asRegex)
+{
+    QString reply = QString::fromUtf8("No matches in %1 file(s).").arg(scanned);
+    if (!asRegex && patternLooksLikeRegex(patterns))
+        reply += QString::fromUtf8(
+                    "\nNo matches as a literal substring; the pattern looks like a "
+                    "regular expression. Repeat with regex=true.");
+    return reply;
+}
+
+//----------------------------------------------
+
+/**
+ * @brief Counts lines by scanning raw bytes only: no UTF-8 decoding, no regex
+ *        and no content search. Used by the name_only mode of search_files.
+ */
+qint64 rawFileLineCount(const QString &absolute)
+{
+    QFile file(absolute);
+    if (!file.open(QIODevice::ReadOnly))
+        return 0;
+    qint64 lines = 0;
+    bool any = false;
+    char last = 0;
+    char buffer[65536];
+    while (true)
+    {
+        const qint64 got = file.read(buffer, sizeof(buffer));
+        if (got <= 0)
+            break;
+        any = true;
+        for (qint64 i = 0; i < got; ++i)
+        {
+            if (buffer[i] == '\n')
+                ++lines;
+        }
+        last = buffer[got - 1];
+    }
+    if (any && last != '\n')
+        ++lines;
+    return lines;
+}
+
+//----------------------------------------------
+
+/**
+ * @brief Outlines matched files through the file_schema plugin with limits.
+ *
+ * The plugin stays the only schema builder. Only the first schemaFilesMax files
+ * are sent, and the total schema text is kept within schemaMaxChars. Files not
+ * included (or cut by the character limit) are named in a hint that asks for a
+ * separate file_schema call.
+ */
+QString schemaSearchReport(ProjectWorkspace *workspace, const QStringList &relatives,
+                           const QString &language, bool *ok, QString *error)
+{
+    const int maxFiles = TOOL_LIMIT("search_files", "schemaFilesMax");
+    const int maxChars = TOOL_LIMIT("search_files", "schemaMaxChars");
+    const int take = qMin(relatives.size(), maxFiles);
+
+    QJsonArray paths;
+    for (int i = 0; i < take; ++i)
+        paths.append(relatives.at(i));
+    QJsonObject pluginArgs;
+    pluginArgs.insert(QString::fromUtf8("language"), language);
+    pluginArgs.insert(QString::fromUtf8("paths"), paths);
+    const QString root = workspace ? workspace->root() : QString();
+    if (!root.isEmpty())
+        pluginArgs.insert(QString::fromUtf8("project_root"), root);
+    pluginArgs.insert(QString::fromUtf8("max_paths"), maxFiles);
+
+    bool pluginOk = false;
+    const QString output = ToolCatalog::instance()->invokePluginTool(
+                QString::fromUtf8("file_schema"),
+                QString::fromUtf8(QJsonDocument(pluginArgs).toJson(QJsonDocument::Compact)),
+                &pluginOk);
+
+    QList<QString> blocks;
+    const QString marker = QString::fromUtf8("[[schema ");
+    int pos = 0;
+    while (true)
+    {
+        const int start = output.indexOf(marker, pos);
+        if (start < 0)
+            break;
+        const int next = output.indexOf(marker, start + marker.size());
+        if (next < 0)
+        {
+            blocks.append(output.mid(start));
+            break;
+        }
+        blocks.append(output.mid(start, next - start));
+        pos = next;
+    }
+    if (blocks.isEmpty())
+    {
+        if (error)
+            *error = output.trimmed().isEmpty()
+                     ? QString::fromUtf8("file_schema returned no schema.")
+                     : output.trimmed();
+        if (ok)
+            *ok = false;
+        return QString();
+    }
+
+    QString response;
+    int used = 0;
+    bool truncated = false;
+    QStringList omitted;
+    for (int i = 0; i < blocks.size(); ++i)
+    {
+        const QString &block = blocks.at(i);
+        if (used + block.size() <= maxChars)
+        {
+            response += block;
+            used += block.size();
+            continue;
+        }
+        const int left = maxChars - used;
+        if (left > 0)
+        {
+            QString part = block.left(left);
+            const int cut = part.lastIndexOf(QChar('\n'));
+            part = cut >= 0 ? part.left(cut + 1) : QString();
+            response += part;
+            response += QString::fromUtf8("\n… (schema truncated at %1 characters)\n")
+                            .arg(maxChars);
+        }
+        truncated = true;
+        if (i < relatives.size())
+            omitted.append(relatives.at(i));
+        for (int j = i + 1; j < blocks.size() && j < relatives.size(); ++j)
+            omitted.append(relatives.at(j));
+        break;
+    }
+    for (int i = blocks.size(); i < take; ++i)
+        omitted.append(relatives.at(i));
+    for (int i = take; i < relatives.size(); ++i)
+        omitted.append(relatives.at(i));
+
+    if (truncated || !omitted.isEmpty())
+    {
+        QStringList shown;
+        const int shownMax = qMin(omitted.size(), 12);
+        for (int i = 0; i < shownMax; ++i)
+            shown.append(omitted.at(i));
+        QString names = shown.join(QString::fromUtf8(", "));
+        if (omitted.size() > shownMax)
+            names += QString::fromUtf8(", …");
+        response += QString::fromUtf8(
+                    "\nSchema output truncated (max %1 file(s), %2 characters). "
+                    "Call file_schema separately for: %3\n")
+                    .arg(maxFiles).arg(maxChars).arg(names);
+    }
+    if (ok)
+        *ok = true;
+    Q_UNUSED(pluginOk);
+    return response.trimmed();
 }
 
 //----------------------------------------------
@@ -934,17 +1143,35 @@ QString SearchFilesAgentTool::name() const
 QString SearchFilesAgentTool::description() const
 {
     return QString::fromUtf8(
-        "Literal substring search across project files. Use this instead of findstr, "
-        "Select-String, or a script. pattern is one string, or patterns is up to %1. "
+        "LOOKUP TOOLS: Search project files and logs in ___project___/tmp with the built-in lookup tools, never with findstr, Select-String, or find through run_command. Filter command output with run_command's filter parameter or by searching its log with the lookup tools, not with findstr/Select-String/find on the command line. "
+        "Literal substring, or regex=true per line, search across project files and logs in ___project___/tmp. pattern is one literal substring or a regular expression when regex=true; patterns is up to %1 such strings. "
         "path is a file or a folder (default: project root). glob filters names, "
         "for example *.cpp;*.h. ignore_case defaults to false. context is %2..%3 lines "
         "around a hit. max_hits defaults to %4 and cannot exceed %5. "
-        "PDF files are skipped; use read_pdf for those.")
+        "regex=true treats the pattern (or each pattern) as a regular expression "
+        "applied to each line, like find_in_files; the default stays a literal substring. "
+        "If regex=false and a pattern contains regex signs (|, \\, (, [, +, {, ^, $), a "
+        "zero-match reply hints to repeat with regex=true. "
+        "files_only=true returns only the matching files with size in bytes, line count "
+        "and hit count: it is much cheaper in tokens and is best for an overview; it "
+        "follows max_hits and lists the same files as the full reply. "
+        "name_only=true with glob (for example *.cpp;*.h or src/*tool*) searches file names "
+        "and relative paths recursively without reading contents; glob is required, pattern "
+        "and patterns are optional; it returns matching project-relative paths with size in "
+        "bytes and line count, max_hits counts files, and on truncation it suggests narrowing "
+        "glob or path. "
+        "schema=true with language (a parser id, required and never guessed, the same "
+        "ids as file_schema) returns file_schema outlines of matching files: at most "
+        "%6 files and %7 characters; files or parts beyond the limit are named with a "
+        "hint to call file_schema separately. If both files_only and schema are true, "
+        "files_only wins. PDF and binary files are skipped; use read_pdf for those.")
         .arg(TOOL_LIMIT("search_files", "patternsMax"))
         .arg(TOOL_LIMIT("search_files", "contextMin"))
         .arg(TOOL_LIMIT("search_files", "contextMax"))
         .arg(TOOL_LIMIT("search_files", "maxHitsDefault"))
-        .arg(TOOL_LIMIT("search_files", "maxHitsMax"));
+        .arg(TOOL_LIMIT("search_files", "maxHitsMax"))
+        .arg(TOOL_LIMIT("search_files", "schemaFilesMax"))
+        .arg(TOOL_LIMIT("search_files", "schemaMaxChars"));
 }
 
 //----------------------------------------------
@@ -954,7 +1181,7 @@ QJsonObject SearchFilesAgentTool::parametersSchema() const
     QJsonObject pattern;
     pattern.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
     pattern.insert(QString::fromUtf8("description"),
-                   QString::fromUtf8("One literal substring to find."));
+                   QString::fromUtf8("Literal substring, or a regular expression when regex=true, to find."));
 
     QJsonObject item;
     item.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
@@ -962,7 +1189,7 @@ QJsonObject SearchFilesAgentTool::parametersSchema() const
     patterns.insert(QString::fromUtf8("type"), QString::fromUtf8("array"));
     patterns.insert(QString::fromUtf8("items"), item);
     patterns.insert(QString::fromUtf8("description"),
-                    QString::fromUtf8("Up to %1 literal substrings, searched together.")
+                    QString::fromUtf8("Up to %1 literal substrings, or regular expressions when regex=true, searched together.")
                         .arg(TOOL_LIMIT("search_files", "patternsMax")));
 
     QJsonObject path;
@@ -994,6 +1221,42 @@ QJsonObject SearchFilesAgentTool::parametersSchema() const
                        .arg(TOOL_LIMIT("search_files", "maxHitsMax"))
                        .arg(TOOL_LIMIT("search_files", "maxHitsDefault")));
 
+    QJsonObject regex;
+    regex.insert(QString::fromUtf8("type"), QString::fromUtf8("boolean"));
+    regex.insert(QString::fromUtf8("description"),
+                 QString::fromUtf8("Treat pattern or patterns as regular expressions applied "
+                                   "to each line, like find_in_files. Default false: literal substrings."));
+
+    QJsonObject filesOnly;
+    filesOnly.insert(QString::fromUtf8("type"), QString::fromUtf8("boolean"));
+    filesOnly.insert(QString::fromUtf8("description"),
+                     QString::fromUtf8("Return only matching files with size in bytes, line count "
+                                       "and hit count. Much cheaper in tokens for an overview. "
+                                       "Wins over schema when both are true."));
+
+    QJsonObject nameOnly;
+    nameOnly.insert(QString::fromUtf8("type"), QString::fromUtf8("boolean"));
+    nameOnly.insert(QString::fromUtf8("description"),
+                    QString::fromUtf8("Search file names and relative paths only, without reading "
+                                      "contents. Requires glob (for example *.cpp;*.h or src/*tool*); "
+                                      "pattern and patterns are optional. Returns matching paths with "
+                                      "size in bytes and line count; max_hits counts files."));
+
+    QJsonObject schemaFlag;
+    schemaFlag.insert(QString::fromUtf8("type"), QString::fromUtf8("boolean"));
+    schemaFlag.insert(QString::fromUtf8("description"),
+                      QString::fromUtf8("Return file_schema outlines of matching files (up to %1 "
+                                        "files, %2 characters). Requires language, which is never guessed.")
+                          .arg(TOOL_LIMIT("search_files", "schemaFilesMax"))
+                          .arg(TOOL_LIMIT("search_files", "schemaMaxChars")));
+
+    QJsonObject language;
+    language.insert(QString::fromUtf8("type"), QString::fromUtf8("string"));
+    language.insert(QString::fromUtf8("description"),
+                    QString::fromUtf8("Parser id required by schema=true, never guessed: cpp, c, python, "
+                                      "javascript, typescript, csharp, java, go, rust, bash, json, xml, "
+                                      "markdown, pascal, php, r, fortran, assembly, ada."));
+
     QJsonObject properties;
     properties.insert(QString::fromUtf8("pattern"), pattern);
     properties.insert(QString::fromUtf8("patterns"), patterns);
@@ -1002,6 +1265,11 @@ QJsonObject SearchFilesAgentTool::parametersSchema() const
     properties.insert(QString::fromUtf8("ignore_case"), ignoreCase);
     properties.insert(QString::fromUtf8("context"), context);
     properties.insert(QString::fromUtf8("max_hits"), maxHits);
+    properties.insert(QString::fromUtf8("regex"), regex);
+    properties.insert(QString::fromUtf8("files_only"), filesOnly);
+    properties.insert(QString::fromUtf8("name_only"), nameOnly);
+    properties.insert(QString::fromUtf8("schema"), schemaFlag);
+    properties.insert(QString::fromUtf8("language"), language);
 
     QJsonObject schema;
     schema.insert(QString::fromUtf8("type"), QString::fromUtf8("object"));
@@ -1028,29 +1296,7 @@ QString SearchFilesAgentTool::invoke(QString argumentsJson, bool *ok)
         return QString::fromUtf8("Workspace is missing.");
     }
 
-    QStringList patterns;
-    const QString one = args.value(QString::fromUtf8("pattern")).toString();
-    if (!one.isEmpty())
-        patterns.append(one);
-    const QJsonArray many = args.value(QString::fromUtf8("patterns")).toArray();
-    for (int i = 0; i < many.size() && patterns.size() < kMaxPatterns; ++i)
-    {
-        const QString pattern = many.at(i).toString();
-        if (!pattern.isEmpty() && !patterns.contains(pattern))
-            patterns.append(pattern);
-    }
-    if (patterns.isEmpty())
-    {
-        if (ok)
-            *ok = false;
-        return QString::fromUtf8("Provide pattern or patterns.");
-    }
-
-    const bool ignoreCase = args.value(QString::fromUtf8("ignore_case")).toBool(false);
-    const int context = clampContext(args.value(QString::fromUtf8("context")).toInt(0),
-                                     "search_files");
-    const int maxHits = clampHits(args.value(QString::fromUtf8("max_hits")).toInt(0),
-                                  "search_files");
+    const bool nameOnly = args.value(QString::fromUtf8("name_only")).toBool(false);
     QStringList globs;
     foreach (const QString &part, args.value(QString::fromUtf8("glob")).toString().split(QChar(';')))
     {
@@ -1058,15 +1304,73 @@ QString SearchFilesAgentTool::invoke(QString argumentsJson, bool *ok)
         if (!glob.isEmpty())
             globs.append(glob);
     }
+    if (nameOnly && globs.isEmpty())
+    {
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8("glob is required when name_only=true (for example *.cpp;*.h or src/*tool*).");
+    }
+
+    QStringList patterns;
+    if (!nameOnly)
+    {
+        const QString one = args.value(QString::fromUtf8("pattern")).toString();
+        if (!one.isEmpty())
+            patterns.append(one);
+        const QJsonArray many = args.value(QString::fromUtf8("patterns")).toArray();
+        for (int i = 0; i < many.size() && patterns.size() < kMaxPatterns; ++i)
+        {
+            const QString pattern = many.at(i).toString();
+            if (!pattern.isEmpty() && !patterns.contains(pattern))
+                patterns.append(pattern);
+        }
+        if (patterns.isEmpty())
+        {
+            if (ok)
+                *ok = false;
+            return QString::fromUtf8("Provide pattern or patterns.");
+        }
+    }
+
+    const bool ignoreCase = args.value(QString::fromUtf8("ignore_case")).toBool(false);
+    const bool asRegex = !nameOnly && args.value(QString::fromUtf8("regex")).toBool(false);
+    const bool filesOnly = !nameOnly && args.value(QString::fromUtf8("files_only")).toBool(false);
+    const bool schemaMode = !nameOnly
+                            && !filesOnly
+                            && args.value(QString::fromUtf8("schema")).toBool(false);
+    const QString language = args.value(QString::fromUtf8("language")).toString().trimmed();
+    if (schemaMode && language.isEmpty())
+    {
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8("language is required when schema=true; it is never guessed.");
+    }
+    const int context = clampContext(args.value(QString::fromUtf8("context")).toInt(0),
+                                     "search_files");
+    const int maxHits = clampHits(args.value(QString::fromUtf8("max_hits")).toInt(0),
+                                  "search_files");
 
     const QString requested = args.value(QString::fromUtf8("path")).toString().trimmed();
     QStringList files;
     QString resolveError;
     QString asFile;
+    bool traversalTruncated = false;
     if (!requested.isEmpty()
         && _workspace->resolvePath(requested, true, false, &asFile, &resolveError))
     {
-        files.append(asFile);
+        if (!nameOnly)
+        {
+            files.append(asFile);
+        }
+        else
+        {
+            const QString relative = _workspace->toRelative(asFile);
+            const bool inChats = relative.startsWith(QString::fromUtf8("___project___/chats"))
+                    || relative.startsWith(QString::fromUtf8("___project___\\chats"));
+            if (!inChats && !skippedExtension(QFileInfo(asFile).fileName())
+                && globHit(relative, globs))
+                files.append(asFile);
+        }
     }
     else
     {
@@ -1084,7 +1388,10 @@ QString SearchFilesAgentTool::invoke(QString argumentsJson, bool *ok)
             it.next();
             seen += 1;
             if (seen > 20000)
+            {
+                traversalTruncated = true;
                 break;
+            }
             const QString absolute = it.filePath();
             if (!_workspace->contains(absolute))
                 continue;
@@ -1102,6 +1409,142 @@ QString SearchFilesAgentTool::invoke(QString argumentsJson, bool *ok)
 
     if (_owner)
         _owner->noteWorkAction();
+
+    if (nameOnly)
+    {
+        const int take = qMin(files.size(), maxHits);
+        QStringList lines;
+        for (int i = 0; i < take; ++i)
+        {
+            const QString &absolute = files.at(i);
+            lines.append(QString::fromUtf8("%1: %2 bytes, %3 lines")
+                             .arg(_workspace->toRelative(absolute))
+                             .arg(QFileInfo(absolute).size())
+                             .arg(rawFileLineCount(absolute)));
+        }
+        if (lines.isEmpty())
+        {
+            if (ok)
+                *ok = true;
+            return QString::fromUtf8("No matches.");
+        }
+        QString report = lines.join(QChar('\n'));
+        if (files.size() > maxHits)
+            report += QString::fromUtf8(
+                        "\nStopped at max_hits %1 (%2 files matched). "
+                        "Narrow glob or path for fewer results.")
+                        .arg(maxHits).arg(files.size());
+        else if (traversalTruncated)
+            report += QString::fromUtf8(
+                        "\nStopped after scanning 20000 files. "
+                        "Narrow glob or path for fewer results.");
+        if (ok)
+            *ok = true;
+        return report;
+    }
+
+    if (filesOnly)
+    {
+        QStringList lines;
+        int scanned = 0;
+        int totalHits = 0;
+        foreach (const QString &absolute, files)
+        {
+            if (totalHits >= maxHits)
+                break;
+            QString readError;
+            const QString body = readTextFile(absolute, &readError);
+            if (body.isEmpty())
+                continue;
+            scanned += 1;
+            bool fileTruncated = false;
+            int added = 0;
+            QString matchError;
+            searchText(body, patterns, asRegex, ignoreCase, 0, maxHits - totalHits,
+                       &fileTruncated, &added, &matchError, true);
+            if (!matchError.isEmpty())
+            {
+                if (ok)
+                    *ok = false;
+                return matchError;
+            }
+            if (added <= 0)
+                continue;
+            int hitsInFile = added;
+            if (fileTruncated)
+            {
+                bool ignoredTruncated = false;
+                int allHits = 0;
+                QString allError;
+                searchText(body, patterns, asRegex, ignoreCase, 0, 2147483647,
+                           &ignoredTruncated, &allHits, &allError, true);
+                if (allError.isEmpty())
+                    hitsInFile = allHits;
+            }
+            const QString relative = _workspace->toRelative(absolute);
+            lines.append(QString::fromUtf8("%1: %2 bytes, %3 lines, %4 hits")
+                             .arg(relative)
+                             .arg(QFileInfo(absolute).size())
+                             .arg(bodyLineCount(body))
+                             .arg(hitsInFile));
+            totalHits += added;
+        }
+        if (lines.isEmpty())
+        {
+            if (ok)
+                *ok = true;
+            return noMatchesReport(scanned, patterns, asRegex);
+        }
+        if (ok)
+            *ok = true;
+        return lines.join(QChar('\n'));
+    }
+
+    if (schemaMode)
+    {
+        QStringList matched;
+        int scanned = 0;
+        foreach (const QString &absolute, files)
+        {
+            QString readError;
+            const QString body = readTextFile(absolute, &readError);
+            if (body.isEmpty())
+                continue;
+            scanned += 1;
+            bool fileTruncated = false;
+            int added = 0;
+            QString matchError;
+            searchText(body, patterns, asRegex, ignoreCase, 0, 1,
+                       &fileTruncated, &added, &matchError, true);
+            if (!matchError.isEmpty())
+            {
+                if (ok)
+                    *ok = false;
+                return matchError;
+            }
+            if (added > 0)
+                matched.append(_workspace->toRelative(absolute));
+        }
+        if (matched.isEmpty())
+        {
+            if (ok)
+                *ok = true;
+            return noMatchesReport(scanned, patterns, asRegex);
+        }
+        bool schemaOk = false;
+        QString schemaError;
+        const QString schemaText = schemaSearchReport(_workspace, matched, language,
+                                                      &schemaOk, &schemaError);
+        if (!schemaOk)
+        {
+            if (ok)
+                *ok = false;
+            return schemaError;
+        }
+        if (ok)
+            *ok = true;
+        return schemaText;
+    }
 
     QString report;
     int hits = 0;
@@ -1121,8 +1564,16 @@ QString SearchFilesAgentTool::invoke(QString argumentsJson, bool *ok)
         scanned += 1;
         bool fileTruncated = false;
         int added = 0;
-        const QString found = searchText(body, patterns, false, ignoreCase, context,
-                                         maxHits - hits, &fileTruncated, &added, 0);
+        QString matchError;
+        const QString found = searchText(body, patterns, asRegex, ignoreCase, context,
+                                         maxHits - hits, &fileTruncated, &added,
+                                         &matchError);
+        if (!matchError.isEmpty())
+        {
+            if (ok)
+                *ok = false;
+            return matchError;
+        }
         if (found.isEmpty())
             continue;
         const QString relative = _workspace->toRelative(absolute);
@@ -1139,7 +1590,7 @@ QString SearchFilesAgentTool::invoke(QString argumentsJson, bool *ok)
     {
         if (ok)
             *ok = true;
-        return QString::fromUtf8("No matches in %1 file(s).").arg(scanned);
+        return noMatchesReport(scanned, patterns, asRegex);
     }
     if (truncated || hits >= maxHits)
         report += QString::fromUtf8("Stopped at max_hits %1.\n").arg(maxHits);

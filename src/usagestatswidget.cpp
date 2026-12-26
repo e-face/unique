@@ -133,9 +133,8 @@ void UsageStatsWidget::paintEvent(QPaintEvent *event)
     const bool light = s->isLightTheme();
     const QColor text = s->textColor();
     const QColor muted = s->mutedTextColor();
-    const QColor panel = light ? QColor(QString::fromUtf8("#ffffff"))
-                               : s->panelColor();
-    const QColor track = light ? QColor(QString::fromUtf8("#e8e8e8"))
+    const QColor panel = s->panelColor();
+    const QColor track = light ? QColor(QString::fromUtf8("#dddddd"))
                                : QColor(QString::fromUtf8("#3a3a3a"));
     const QColor promptC = QColor(QString::fromUtf8(light ? "#2563eb" : "#5aa2ff"));
     const QColor complC = QColor(QString::fromUtf8(light ? "#16a34a" : "#6a9955"));

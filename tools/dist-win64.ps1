@@ -1,12 +1,12 @@
 # Builds Unique for Windows 64-bit and packs the MSI, all in one run.
-# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tools\dist-win64.ps1
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tools\dist-win64.ps1 [-Rebuild]
 # Steps:
-#   tools\build-win64.ps1                      (MSVC 2022 x64, bin64\Unique.exe,
+#   tools\build-win64.ps1 [-Rebuild]            (MSVC 2022 x64, bin64\Unique.exe,
 #                                               64-bit treesitter plugin, stage)
 #   installer\build-msi.ps1 -Only x64           -> dist\Unique-<ver>-win64.msi
 # The version comes from src\appversion.h; the script asks for no input and
 # exits with a non-zero code when any step fails.
-param()
+param([switch]$Rebuild)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -56,7 +56,9 @@ $script:logFile = Join-Path $logDir 'dist-win64.log'
 
 Write-Log ("Unique dist-win64: version " + $version + ", repo " + $repo)
 
-$rc = Invoke-Step 'build-win64.ps1 (MSVC x64 + plugin + stage)' 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'tools\build-win64.ps1'))
+$buildArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'tools\build-win64.ps1'))
+if ($Rebuild) { $buildArgs += '-Rebuild' }
+$rc = Invoke-Step 'build-win64.ps1 (MSVC x64 + plugin + stage)' 'powershell.exe' $buildArgs
 if ($rc -ne 0) { Write-Log 'FAILED: tools\build-win64.ps1'; exit $rc }
 
 $rc = Invoke-Step 'MSI win64' 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'installer\build-msi.ps1'), '-Only', 'x64')

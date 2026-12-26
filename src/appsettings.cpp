@@ -109,13 +109,13 @@ AppSettings::AppSettings(QObject *parent)
     , _autocompleteMaxTokens(24)
     , _autocompleteDelayMs(600)
     , _fontPointSize(11)
-    , _textColor(QString::fromUtf8("#1a1a1a"))
-    , _windowColor(QString::fromUtf8("#f7f7f8"))
-    , _panelColor(QString::fromUtf8("#ffffff"))
+    , _textColor(QString::fromUtf8("#000000"))
+    , _windowColor(QString::fromUtf8("#ececed"))
+    , _panelColor(QString::fromUtf8("#f3f3f3"))
     , _accentColor(QString::fromUtf8("#1565c0"))
-    , _chatUserColor(QString::fromUtf8("#ffffff"))
-    , _chatAssistantColor(QString::fromUtf8("#ffffff"))
-    , _chatOtherColor(QString::fromUtf8("#f3f4f6"))
+    , _chatUserColor(QString::fromUtf8("#f3f3f3"))
+    , _chatAssistantColor(QString::fromUtf8("#f3f3f3"))
+    , _chatOtherColor(QString::fromUtf8("#e8e9eb"))
     , _nextWorkId(0)
     , _statsTimer(0)
     , _persistTimer(0)
@@ -846,37 +846,42 @@ void AppSettings::load()
     else
     {
         _textColor = QColor(settings.value(QString::fromUtf8("ui/textColor"),
-                                           QString::fromUtf8("#1a1a1a")).toString());
+                                           QString::fromUtf8("#000000")).toString());
         _windowColor = QColor(settings.value(QString::fromUtf8("ui/windowColor"),
-                                             QString::fromUtf8("#f7f7f8")).toString());
+                                             QString::fromUtf8("#ececed")).toString());
         _panelColor = QColor(settings.value(QString::fromUtf8("ui/panelColor"),
-                                            QString::fromUtf8("#ffffff")).toString());
+                                            QString::fromUtf8("#f3f3f3")).toString());
         _accentColor = QColor(settings.value(QString::fromUtf8("ui/accentColor"),
                                              QString::fromUtf8("#1565c0")).toString());
         _chatUserColor = QColor(settings.value(QString::fromUtf8("ui/chatUserColor"),
-                                               QString::fromUtf8("#ffffff")).toString());
+                                               QString::fromUtf8("#f3f3f3")).toString());
         _chatAssistantColor = QColor(settings.value(QString::fromUtf8("ui/chatAssistantColor"),
-                                                    QString::fromUtf8("#ffffff")).toString());
+                                                    QString::fromUtf8("#f3f3f3")).toString());
         _chatOtherColor = QColor(settings.value(QString::fromUtf8("ui/chatOtherColor"),
-                                                QString::fromUtf8("#f3f4f6")).toString());
+                                                QString::fromUtf8("#e8e9eb")).toString());
         if (!_textColor.isValid())
-            _textColor = QColor(QString::fromUtf8("#1a1a1a"));
+            _textColor = QColor(QString::fromUtf8("#000000"));
         if (!_windowColor.isValid())
-            _windowColor = QColor(QString::fromUtf8("#f7f7f8"));
+            _windowColor = QColor(QString::fromUtf8("#ececed"));
         if (!_panelColor.isValid())
-            _panelColor = QColor(QString::fromUtf8("#ffffff"));
+            _panelColor = QColor(QString::fromUtf8("#f3f3f3"));
         if (!_accentColor.isValid())
             _accentColor = QColor(QString::fromUtf8("#1565c0"));
         if (!_chatUserColor.isValid())
-            _chatUserColor = QColor(QString::fromUtf8("#ffffff"));
+            _chatUserColor = QColor(QString::fromUtf8("#f3f3f3"));
         if (!_chatAssistantColor.isValid())
-            _chatAssistantColor = QColor(QString::fromUtf8("#ffffff"));
+            _chatAssistantColor = QColor(QString::fromUtf8("#f3f3f3"));
         if (!_chatOtherColor.isValid())
-            _chatOtherColor = QColor(QString::fromUtf8("#f3f4f6"));
+            _chatOtherColor = QColor(QString::fromUtf8("#e8e9eb"));
     }
     _themeName = settings.value(QString::fromUtf8("ui/theme")).toString().trimmed();
     if (!_themeName.isEmpty() && !applyTheme(_themeName))
         _themeName.clear();
+    // The old light-theme default was #1a1a1a. A saved default value is
+    // migrated to pure black; custom colors and the dark theme stay untouched.
+    if (isLightTheme() && _textColor == QColor(QString::fromUtf8("#1a1a1a")))
+        _textColor = QColor(QString::fromUtf8("#000000"));
+    migrateLightBackgrounds();
     loadUsage(&settings, &_globalUsage);
     loadToolCalls();
     _projectUsage.clear();
@@ -1401,7 +1406,7 @@ void AppSettings::setChatOtherColor(QColor color)
 QColor AppSettings::inputColor() const
 {
     if (isLightTheme())
-        return QColor(QString::fromUtf8("#ffffff"));
+        return QColor(QString::fromUtf8("#f3f3f3"));
     QColor c = _panelColor.lighter(118);
     if (!c.isValid())
         c = QColor(QString::fromUtf8("#454545"));
@@ -1415,7 +1420,7 @@ QColor AppSettings::toolbarColor() const
     // Flat background matching the window, with no band of a different brightness.
     if (isLightTheme())
         return _windowColor.isValid() ? _windowColor
-                                      : QColor(QString::fromUtf8("#f7f7f8"));
+                                      : QColor(QString::fromUtf8("#ececed"));
     QColor c = _windowColor.lighter(185);
     if (!c.isValid())
         c = QColor(QString::fromUtf8("#4f4f4f"));
@@ -1438,16 +1443,16 @@ QColor AppSettings::workerCardColor(WorkerType type, bool root) const
     switch (type)
     {
     case WorkerTypeExecutor:
-        return QColor(QString::fromUtf8(light ? "#e4f2ea" : "#26332c"));
+        return QColor(QString::fromUtf8(light ? "#d9e7df" : "#26332c"));
     case WorkerTypeTester:
-        return QColor(QString::fromUtf8(light ? "#f7f1e4" : "#34302a"));
+        return QColor(QString::fromUtf8(light ? "#ece6d9" : "#34302a"));
     case WorkerTypeTool:
-        return QColor(QString::fromUtf8(light ? "#efe8f6" : "#2f2a37"));
+        return QColor(QString::fromUtf8(light ? "#e4ddeb" : "#2f2a37"));
     case WorkerTypeManager:
     default:
         if (root)
-            return QColor(QString::fromUtf8(light ? "#d5e4f4" : "#28313d"));
-        return QColor(QString::fromUtf8(light ? "#e7f0f8" : "#262f39"));
+            return QColor(QString::fromUtf8(light ? "#cbd9e9" : "#28313d"));
+        return QColor(QString::fromUtf8(light ? "#dce5ed" : "#262f39"));
     }
 }
 
@@ -1477,8 +1482,17 @@ QColor AppSettings::mutedTextColor() const
 
 QColor AppSettings::selectionColor() const
 {
-    return isLightTheme() ? QColor(QString::fromUtf8("#ececec"))
-                          : QColor(QString::fromUtf8("#1a5580"));
+    // The dark selection blue reads well on the light background too; the light
+    // theme used to return #ececec, which merged with the text.
+    return QColor(QString::fromUtf8("#1a5580"));
+}
+
+//----------------------------------------------
+
+QColor AppSettings::selectionTextColor() const
+{
+    // White text stays readable on the #1a5580 selection blue in both themes.
+    return QColor(QString::fromUtf8("#ffffff"));
 }
 
 //----------------------------------------------
@@ -1935,13 +1949,33 @@ void AppSettings::setMainWindowDockSplit(int leftWidth, int projectHeight, int g
 
 void AppSettings::applyLightDefaults()
 {
-    _textColor = QColor(QString::fromUtf8("#1a1a1a"));
-    _windowColor = QColor(QString::fromUtf8("#f7f7f8"));
-    _panelColor = QColor(QString::fromUtf8("#ffffff"));
+    _textColor = QColor(QString::fromUtf8("#000000"));
+    _windowColor = QColor(QString::fromUtf8("#ececed"));
+    _panelColor = QColor(QString::fromUtf8("#f3f3f3"));
     _accentColor = QColor(QString::fromUtf8("#1565c0"));
-    _chatUserColor = QColor(QString::fromUtf8("#ffffff"));
-    _chatAssistantColor = QColor(QString::fromUtf8("#ffffff"));
-    _chatOtherColor = QColor(QString::fromUtf8("#f3f4f6"));
+    _chatUserColor = QColor(QString::fromUtf8("#f3f3f3"));
+    _chatAssistantColor = QColor(QString::fromUtf8("#f3f3f3"));
+    _chatOtherColor = QColor(QString::fromUtf8("#e8e9eb"));
+}
+
+//----------------------------------------------
+
+void AppSettings::migrateLightBackgrounds()
+{
+    // The old light-theme backgrounds were 5% lighter. Only exact old defaults
+    // are migrated; custom user colours and the dark theme stay untouched.
+    if (!isLightTheme())
+        return;
+    if (_windowColor == QColor(QString::fromUtf8("#f7f7f8")))
+        _windowColor = QColor(QString::fromUtf8("#ececed"));
+    if (_panelColor == QColor(QString::fromUtf8("#ffffff")))
+        _panelColor = QColor(QString::fromUtf8("#f3f3f3"));
+    if (_chatUserColor == QColor(QString::fromUtf8("#ffffff")))
+        _chatUserColor = QColor(QString::fromUtf8("#f3f3f3"));
+    if (_chatAssistantColor == QColor(QString::fromUtf8("#ffffff")))
+        _chatAssistantColor = QColor(QString::fromUtf8("#f3f3f3"));
+    if (_chatOtherColor == QColor(QString::fromUtf8("#f3f4f6")))
+        _chatOtherColor = QColor(QString::fromUtf8("#e8e9eb"));
 }
 
 //----------------------------------------------
@@ -2030,6 +2064,9 @@ bool AppSettings::applyTheme(const QString &displayName)
     }
     file.endGroup();
 
+    if (isLightTheme() && _textColor == QColor(QString::fromUtf8("#1a1a1a")))
+        _textColor = QColor(QString::fromUtf8("#000000"));
+    migrateLightBackgrounds();
     _themeName = displayName;
     return true;
 }

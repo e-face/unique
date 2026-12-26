@@ -24,6 +24,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPainter>
+#include <QPalette>
 #include <QPolygon>
 #include <QProcess>
 #include <QPushButton>
@@ -1090,6 +1091,9 @@ void ProjectTreeDock::applyTheme()
     const QString border = s->borderColor().name();
     const QString muted = s->mutedTextColor().name();
     const QString select = s->selectionColor().name();
+    const QString selectText = s->selectionTextColor().name();
+    // Dark theme keeps the theme text colour on the selected row as before.
+    const QString selectedItemText = s->isLightTheme() ? selectText : text;
     const QString hover = s->isLightTheme()
                           ? QColor(s->windowColor()).darker(104).name()
                           : select;
@@ -1117,9 +1121,18 @@ void ProjectTreeDock::applyTheme()
         "QTreeView#projectTree::item { color:%2; background:transparent;"
         "  padding:2px 4px; border-radius:6px; }"
         "QTreeView#projectTree::item:hover { background:%4; }"
-        "QTreeView#projectTree::item:selected { background:%3; color:%2; }"
+        "QTreeView#projectTree::item:selected { background:%3; color:%5; }"
         "QTreeView#projectTree::branch { background:transparent; image:none; border-image:none; }")
-                             .arg(panel, text, select, hover));
+                             .arg(panel, text, select, hover, selectedItemText));
+    QPalette treePalette = _tree->palette();
+    treePalette.setColor(QPalette::Highlight, s->selectionColor());
+    treePalette.setColor(QPalette::HighlightedText, s->selectionTextColor());
+    treePalette.setColor(QPalette::Inactive, QPalette::Highlight, s->selectionColor());
+    treePalette.setColor(QPalette::Inactive, QPalette::HighlightedText,
+                         s->selectionTextColor());
+    _tree->setPalette(treePalette);
+    if (_tree->viewport())
+        _tree->viewport()->setPalette(treePalette);
     Q_UNUSED(win);
 }
 

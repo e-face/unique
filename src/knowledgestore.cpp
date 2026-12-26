@@ -66,8 +66,13 @@ struct LegacyLesson
 //----------------------------------------------
 
 KnowledgeStore::KnowledgeStore()
-    : _requestCounter(0)
+    : QObject(0)
+    , _requestCounter(0)
     , _dirtyUses(false)
+    , _inLoad(false)
+    , _loadedExists(false)
+    , _loadedMtime(0)
+    , _loadedSize(0)
 {
 }
 
@@ -213,12 +218,25 @@ double KnowledgeStore::similarity(const QSet<QString> &a, const QSet<QString> &b
 void KnowledgeStore::ensureLoaded()
 {
     const QString dir = ChatStore::storeDir();
-    if (dir == _loadedDir)
+    if (dir != _loadedDir)
+    {
+        if (!_loadedDir.isEmpty() && _dirtyUses)
+            save();
+        _loadedDir = dir;
+        load();
         return;
-    if (!_loadedDir.isEmpty() && _dirtyUses)
-        save();
-    _loadedDir = dir;
-    load();
+    }
+    // External edit: re-read by mtime and size before the next read or save.
+    const QString path = filePath();
+    const QFileInfo info(path);
+    const bool exists = info.exists() && info.isFile();
+    const qint64 mtime = exists ? info.lastModified().toMSecsSinceEpoch() : 0;
+    const qint64 size = exists ? info.size() : 0;
+    if (exists != _loadedExists || mtime != _loadedMtime || size != _loadedSize)
+    {
+        load();
+        emit indexChanged();
+    }
 }
 
 //----------------------------------------------
@@ -230,6 +248,10 @@ void KnowledgeStore::invalidate()
     _requestCounter = 0;
     _dirtyUses = false;
     _loadedDir.clear();
+    _inLoad = false;
+    _loadedExists = false;
+    _loadedMtime = 0;
+    _loadedSize = 0;
 }
 
 //----------------------------------------------
@@ -419,11 +441,22 @@ int KnowledgeStore::requestCounter() const
 
 void KnowledgeStore::load()
 {
+    struct LoadGuard
+    {
+        bool *flag;
+        explicit LoadGuard(bool *f) : flag(f) { *flag = true; }
+        ~LoadGuard() { *flag = false; }
+    } loadGuard(&_inLoad);
     _entries.clear();
     _notes.clear();
     _requestCounter = 0;
     _dirtyUses = false;
-    QFile file(filePath());
+    const QString path = filePath();
+    const QFileInfo stamp(path);
+    _loadedExists = stamp.exists() && stamp.isFile();
+    _loadedMtime = _loadedExists ? stamp.lastModified().toMSecsSinceEpoch() : 0;
+    _loadedSize = _loadedExists ? stamp.size() : 0;
+    QFile file(path);
     if (!file.exists() || !file.open(QIODevice::ReadOnly))
         return;
     // Read and close at once: the migration rewrites this very file, and Windows
@@ -674,6 +707,12 @@ bool KnowledgeStore::save()
     if (!file.commit())
         return false;
     _dirtyUses = false;
+    const QFileInfo stamp(path);
+    _loadedExists = stamp.exists() && stamp.isFile();
+    _loadedMtime = _loadedExists ? stamp.lastModified().toMSecsSinceEpoch() : 0;
+    _loadedSize = _loadedExists ? stamp.size() : 0;
+    if (!_inLoad)
+        emit indexChanged();
     return true;
 }
 

@@ -19,10 +19,13 @@
 #include "mcphub.h"
 #include "mcpcontroltool.h"
 #include "toolcatalog.h"
+#include "knowledgestore.h"
 //----------------------------------------------
+#include <QDateTime>
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
+#include <QMap>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -55,6 +58,13 @@ WorkerManager::WorkerManager(ProjectWorkspace *workspace, QObject *parent)
     , _spawnCount(0)
     , _completeCount(0)
     , _limitsApplyTimer(0)
+    , _docsTimer(0)
+    , _docsSnapshotsReady(false)
+    , _docsSyncing(false)
+    , _cardMtimeCache(0)
+    , _cardSizeCache(0)
+    , _cardExistsCache(false)
+    , _cardCacheReady(false)
 {
     // The counters live in the same ini as the program settings, so they survive a restart.
     {
@@ -66,6 +76,12 @@ WorkerManager::WorkerManager(ProjectWorkspace *workspace, QObject *parent)
             this, SLOT(sltLimitsChanged()));
     connect(AppSettings::instance(), SIGNAL(workerPresetsChanged()),
             this, SLOT(sltPresetsChanged()));
+    connect(KnowledgeStore::instance(), SIGNAL(indexChanged()),
+            this, SLOT(sltKnowledgeIndexChanged()));
+    _docsTimer = new QTimer(this);
+    _docsTimer->setInterval(500);
+    connect(_docsTimer, SIGNAL(timeout()), this, SLOT(sltSyncContextDocs()));
+    _docsTimer->start();
 }
 
 //----------------------------------------------
@@ -420,6 +436,8 @@ Worker *WorkerManager::createRoot(ChatSession *session)
     Worker *worker = createWorker(WorkerTypeExecutor,
                                   session ? session->id() : QString(), session,
                                   0, QString(), profileId, rootPresetId);
+    if (worker)
+        deliverFullContextDocs(worker, false);
     emit treeChanged();
     return worker;
 }
@@ -455,6 +473,7 @@ Worker *WorkerManager::createWorker(WorkerType type, QString id, ChatSession *se
     if (type != WorkerTypeTool)
         worker->setPersonName(allocatePersonName());
     _workers.append(worker);
+    connectAgentSignals(worker);
     connect(worker, SIGNAL(stateChanged()), this, SLOT(sltScheduleQueuePump()));
     connect(worker, SIGNAL(finished()), this, SLOT(sltScheduleQueuePump()));
     if (type == WorkerTypeTool)
@@ -700,10 +719,10 @@ QString WorkerManager::runTool(Worker *caller, QString toolKey, QString message,
     ToolRun run;
     run.id = QString::fromUtf8("run-%1").arg(++_runCounter);
     run.caller = caller;
-    // A request that arrives while the tool is working (or already has work queued)
-    // is a clarification of that job, not a new task: it starts as its own run
-    // when the tool is free, with a prefix that forbids rebuilding what is done.
-    const bool clarifying = toolBusy(tool) || !_toolQueues.value(tool->id()).isEmpty();
+    // Only a request that arrives while the tool is working is a clarification.
+    // When the tool is free, every request is a new task with a clean context.
+    const bool clarifying = toolBusy(tool);
+    run.clarifying = clarifying;
     // Media tools: the task is a plain prompt, with no LLM-instruction wrapper.
     if (workerTaskKindIsMediaExecutor(modalityOf(tool)))
         run.message = trimmed;
@@ -713,17 +732,19 @@ QString WorkerManager::runTool(Worker *caller, QString toolKey, QString message,
             QString::fromUtf8("tool_clarification"),
             QString::fromUtf8(
                 "Clarification from %1 worker (worker_id=%2) about the run you are "
-                "doing now or have just finished. This is not a new task: keep every "
-                "result already produced, do not rebuild it, and apply only what the "
-                "clarification changes. Finish with complete_task and a short factual "
-                "result for that worker.\n\n%3"))
+                "doing now. This is not a new task: keep every result already produced "
+                "in this run, do not rebuild it, and apply only what the clarification "
+                "changes. Finish with complete_task and a short factual result for that "
+                "worker.\n\n%3"))
                           .arg(workerTypeToString(caller->type()), caller->id(), trimmed);
     }
     else
     {
-        run.message = QString::fromUtf8(
-            "Run request from %1 worker (worker_id=%2). Do it within your purpose and "
-            "finish with complete_task; the result goes back to that worker.\n\n%3")
+        run.message = AppLocale::instance()->model(
+            QString::fromUtf8("tool_run_request"),
+            QString::fromUtf8(
+                "Run request from %1 worker (worker_id=%2). Do it within your purpose and "
+                "finish with complete_task; the result goes back to that worker.\n\n%3"))
                           .arg(workerTypeToString(caller->type()), caller->id(), trimmed);
     }
     _toolQueues[tool->id()].append(run);
@@ -799,7 +820,7 @@ void WorkerManager::pumpTool(Worker *tool)
         return;
     const ToolRun run = queue.takeFirst();
     _toolCurrent.insert(toolId, run);
-    tool->beginToolRun(run.message);
+    tool->beginToolRun(run.message, run.clarifying);
 }
 
 //----------------------------------------------
@@ -2741,19 +2762,42 @@ QString WorkerManager::workspaceCardText() const
             break;
         }
     }
-    if (path.isEmpty())
-        return QString::fromUtf8(
+    const QFileInfo info(path);
+    const bool exists = !path.isEmpty() && info.exists() && info.isFile();
+    const qint64 mtime = exists ? info.lastModified().toMSecsSinceEpoch() : 0;
+    const qint64 size = exists ? info.size() : 0;
+    if (_cardCacheReady
+        && path == _cardPathCache
+        && exists == _cardExistsCache
+        && mtime == _cardMtimeCache
+        && size == _cardSizeCache)
+        return _cardTextCache;
+
+    _cardPathCache = path;
+    _cardExistsCache = exists;
+    _cardMtimeCache = mtime;
+    _cardSizeCache = size;
+    _cardRawCache.clear();
+    _cardTextCache.clear();
+    if (!exists)
+    {
+        _cardTextCache = QString::fromUtf8(
             "Workspace card: missing (optional ___project___/workspace_card.md with Build/Run/"
             "Lint/Src/Tmp conventions). Prefer creating it so workers stop rediscovering the env.");
+        _cardCacheReady = true;
+        return _cardTextCache;
+    }
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+    {
+        _cardCacheReady = true;
         return QString();
-    QString text = QString::fromUtf8(file.readAll()).trimmed();
-    if (text.isEmpty())
-        return QString();
-    // The card goes into the prefix whole: a truncated card silently loses rules,
-    // so the file itself must stay short instead.
-    return QString::fromUtf8("Workspace card:\n") + text;
+    }
+    _cardRawCache = QString::fromUtf8(file.readAll()).trimmed();
+    if (!_cardRawCache.isEmpty())
+        _cardTextCache = QString::fromUtf8("Workspace card:\n") + _cardRawCache;
+    _cardCacheReady = true;
+    return _cardTextCache;
 }
 
 //----------------------------------------------
@@ -2787,6 +2831,7 @@ void WorkerManager::destroyWorkerNow(Worker *worker)
     worker->quitBlockingLoops();
 
     _workers.removeAll(worker);
+    _docsState.remove(worker);
     _startQueue.removeAll(worker);
     if (!gid.isEmpty() && _groupDialogues.contains(gid))
     {
@@ -2983,6 +3028,7 @@ static void addLookupTools(Agent *agent, ProjectWorkspace *workspace, Worker *wo
     agent->addTool(new SearchFilesAgentTool(workspace, worker, agent));
     agent->addTool(new FindInFilesAgentTool(workspace, worker, agent));
     agent->addTool(new ReadPdfAgentTool(workspace, worker, agent));
+    agent->addTool(new WaitForAgentTool(agent, worker, agent));
     if (worker)
     {
         agent->addTool(new WebSearchAgentTool(worker, agent));
@@ -3093,6 +3139,13 @@ static void addLlmRoleTools(WorkerManager *manager, Agent *agent, Worker *worker
 {
     if (!manager || !agent || !worker)
         return;
+    // A tool never delegates and never manages workers, groups or the plan:
+    // its only role function is the complete_task channel back to the caller.
+    if (worker->isTool())
+    {
+        agent->addTool(new CompleteTaskTool(worker, agent));
+        return;
+    }
     if (!worker->isTool())
     {
         agent->addTool(new ListGroupMembersTool(manager, worker, agent));
@@ -3413,13 +3466,58 @@ static WorkerPreset presetBoundTo(const Worker *worker)
 
 //----------------------------------------------
 
+/** Functions a tool worker never has, even when a preset lists them. */
+static bool toolWorkerForbidsFunction(const QString &id)
+{
+    static const char *const names[] = {
+        "delegate_task", "list_child_workers", "get_child_result",
+        "dismiss_child_worker", "add_group_member", "list_group_members",
+        "group_await", "group_speak", "group_end_turn", "group_propose",
+        "group_vote", "talk_to", "plan_work", "create_tool", "delete_tool",
+        "run_tool", "finish_task"
+    };
+    const QString clean = id.trimmed();
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
+    {
+        if (clean == QString::fromUtf8(names[i]))
+            return true;
+    }
+    return false;
+}
+
+/** Exact function list of a tool worker: its preset list without forbidden ids. */
+static QStringList toolWorkerFunctionList(const WorkerPreset &preset)
+{
+    const QStringList source = preset.toolIdsSet
+            ? preset.toolIds : ToolCatalog::instance()->builtinIds();
+    QStringList out;
+    foreach (const QString &id, source)
+    {
+        const QString clean = id.trimmed();
+        if (clean.isEmpty()
+            || clean == QString::fromUtf8("list_tools")
+            || clean == QString::fromUtf8("list_worker_presets")
+            || toolWorkerForbidsFunction(clean))
+            continue;
+        if (!out.contains(clean))
+            out.append(clean);
+    }
+    return out;
+}
+
+//----------------------------------------------
+
 void WorkerManager::installTools(Worker *worker)
 {
     if (!worker || !worker->session() || !worker->session()->agent())
         return;
 
+    connectAgentSignals(worker);
     Agent *agent = worker->session()->agent();
     agent->clearTools();
+    // A tool sees only the tool.txt system prompt; the project directory,
+    // answer language and MCP blocks are runtime context for other roles.
+    agent->setRuntimeContextEnabled(!worker->isTool());
     agent->setSystemPrompt(promptFor(worker));
     if (worker->isTool())
         agent->rewriteSystemPrompt();
@@ -3481,8 +3579,44 @@ void WorkerManager::installTools(Worker *worker)
         agent->addTool(new EditSettingsTool(worker, agent));
     }
 
-    if (!worker->isGroupInterlocutor()
-        && !workerTaskKindIsMediaExecutor(modality))
+    const bool toolWorker = worker->isTool();
+    if (toolWorker && !workerTaskKindIsMediaExecutor(modality))
+    {
+        const WorkerPreset preset = presetBoundTo(worker);
+        const QStringList requested = preset.toolIdsSet
+                ? preset.toolIds : ToolCatalog::instance()->builtinIds();
+        const QStringList allowed = toolWorkerFunctionList(preset);
+        QStringList keep = allowed;
+        // The only service function beyond the preset list: return the result.
+        keep << QString::fromUtf8("complete_task");
+        agent->retainTools(keep);
+        ToolCatalog::instance()->addPlugins(agent, allowed);
+        McpHub::instance()->addTools(agent, allowed);
+        // attach_image is installed only when the preset explicitly lists it.
+        if (allowed.contains(QString::fromUtf8("attach_image"))
+            && _workspace && !agent->hasTool(QString::fromUtf8("attach_image")))
+            agent->addTool(new AttachImageAgentTool(_workspace, agent));
+        // A plugin, MCP server or builtin must not add anything beyond the list.
+        agent->retainTools(keep);
+
+        const QStringList installed = agent->toolNames();
+        QStringList missing;
+        foreach (const QString &id, requested)
+        {
+            const QString clean = id.trimmed();
+            if (clean.isEmpty() || toolWorkerForbidsFunction(clean)
+                || installed.contains(clean))
+                continue;
+            missing.append(clean);
+        }
+        if (!missing.isEmpty())
+            qWarning("Unique: preset %s (worker %s) asks for tools that no builtin, "
+                     "plugin or MCP server provides: %s",
+                     qPrintable(preset.id), qPrintable(worker->id()),
+                     qPrintable(missing.join(QString::fromUtf8(","))));
+    }
+    else if (!worker->isGroupInterlocutor()
+             && !workerTaskKindIsMediaExecutor(modality))
     {
         const WorkerPreset preset = presetBoundTo(worker);
         if (preset.toolIdsSet)
@@ -3517,7 +3651,7 @@ void WorkerManager::installTools(Worker *worker)
     }
 
     // After retainTools so a preset cannot drop it. Media workers do not chat.
-    if (!workerTaskKindIsMediaExecutor(modality) && _workspace)
+    if (!toolWorker && !workerTaskKindIsMediaExecutor(modality) && _workspace)
         agent->addTool(new AttachImageAgentTool(_workspace, agent));
 
     const LlmProfile profile = AppSettings::instance()->profileForWorker(
@@ -3672,6 +3806,14 @@ void WorkerManager::clear()
     _groupAwaiting.clear();
     _groupAwaitResults.clear();
     _fileOwners.clear();
+    _docsState.clear();
+    _docsSnapshotsReady = false;
+    _cardSnapshot.clear();
+    _indexSnapshot.clear();
+    _cardCacheReady = false;
+    _cardPathCache.clear();
+    _cardRawCache.clear();
+    _cardTextCache.clear();
     foreach (Worker *worker, list)
     {
         if (!worker)
@@ -3794,10 +3936,8 @@ static QString replyFormatRule(const AppLocale *locale)
 static QString builtinLookupRule(const AppLocale *locale)
 {
     const QString fallback = QString::fromUtf8(
-        "\nLOOKUP TOOLS: Prefer these over findstr, python, and a hand-written parser.\n"
-        "search_files — literal substring across project files. pattern or patterns "
-        "(up to 8), optional path, glob, ignore_case, context (0..3), max_hits up to 200. "
-        "PDF files are skipped here.\n"
+        "\nLOOKUP TOOLS: Search project files and logs in ___project___/tmp with the built-in lookup tools, never with findstr, Select-String, or find through run_command. Filter command output with run_command's filter parameter or by searching its log with the lookup tools, not with findstr/Select-String/find on the command line.\n"
+        "search_files — literal substring or regex=true per line across project files and logs in ___project___/tmp. pattern or patterns (up to 8), optional path, glob, ignore_case, context (0..3), max_hits up to 200. If regex=false and a pattern contains regex signs (|, \\, (, [, +, {, ^, $), a zero-match reply hints to repeat with regex=true. files_only=true returns matching files with size in bytes, line count and hit count; name_only=true with glob (for example *.cpp;*.h or src/*tool*) returns matching project-relative paths with size in bytes and line count without reading contents, pattern/patterns optional; schema=true with language (a parser id, required and never guessed) returns file_schema outlines; files_only wins over schema. PDF and binary files are skipped here.\n"
         "find_in_files — literal substring or a regex in the files you name. paths, pattern, "
         "regex true or false. A regex is applied to each line. max_hits up to 200.\n"
         "read_pdf — text of a PDF. path for a project file, or url for http(s). "
@@ -3818,7 +3958,10 @@ static QString builtinLookupRule(const AppLocale *locale)
         "replacement template (\\1...\\9 or $1...$9 are capture groups, \\n a "
         "newline). new may be empty to delete. If old occurs more than once and "
         "replace_all is false, the file is left unchanged and the lines of the "
-        "matches are reported. "
+        "matches are reported. edits=[{old,new},...] applies several replacements "
+        "in order in memory and writes the file once; any failed edit leaves the "
+        "file unchanged and names the edit number; the reply lists each edit's "
+        "number and lines, and verify=true adds one verification block at the end. "
         "Do not write a patch script for this. A worker that cannot edit files "
         "does not have this tool.\n"
         "pdf_page_image — PNG of PDF pages at a resolution you set. path, dpi "
@@ -3827,7 +3970,11 @@ static QString builtinLookupRule(const AppLocale *locale)
         "___project___/tmp. Show one in chat as an image line with that path. "
         "Do not render a page with your own script. A worker that cannot edit "
         "files does not have this tool.\n"
-        "A build, a test, or a program you wrote still uses run_command.");
+        "A build, a test, or a program you wrote still uses run_command. Filter its "
+        "output with the filter parameter (words/regex), never by piping through "
+        "Select-String or Get-Content in the command line: one run is enough. If the "
+        "middle of the reply is omitted as chars omitted, use the named omitted line "
+        "range and read_file offset to continue.");
     if (!locale)
         return fallback;
     return locale->model(QString::fromUtf8("builtin_lookup"), fallback);
@@ -3978,6 +4125,21 @@ QString WorkerManager::promptFor(Worker *worker) const
     const QString specNote = specializationPrompt(
         specPreset, !workerTaskKindIsMediaExecutor(modalityOf(worker)));
     const WorkerType type = worker->type();
+    if (worker->isTool())
+    {
+        const QString toolFallback = QString::fromUtf8(
+            "TOOL worker \"%1\": a reusable specialist shared by all workers, without parent or children. PURPOSE: %2\n"
+            "Each message is a run request: do only that, within your purpose, with this call's functions. End with complete_task: a short factual result. A function you lack: complete_task and name it; never stay silent. Before delete/rename/overwrite call request_permission.\n"
+            "Latest run request only; the purpose is not more work. An earlier request, even in a summary, is closed: never continue it or rebuild its output.\n"
+            "Make only the named outputs; no helper file, probe, copy. A failing check: fix that output, check once; still failing: complete_task and say what. No second attempt.\n"
+            "An installed function outranks a program you write: call it.");
+        return locale->model(QString::fromUtf8("tool"), toolFallback)
+                .arg(worker->toolName().isEmpty() ? QString::fromUtf8("tool")
+                                                  : worker->toolName(),
+                     worker->toolPurpose().isEmpty()
+                         ? QString::fromUtf8("(not specified; follow each request).")
+                         : worker->toolPurpose());
+    }
     // Tool guidance is instruction text paid on every request: keep it only when
     // that tool is really attached to this worker.
     const bool hasWeb = workerHasToolNamed(worker, "web_search");
@@ -4098,6 +4260,8 @@ QString WorkerManager::promptFor(Worker *worker) const
             "how=tool — create_tool, only when the same utilitarian step will "
             "repeat enough that a tool is cheaper than doing it inline. "
             "Do not spawn a worker per repetition. "
+            "A small pre-plannable task with an expected concrete result: create a tool "
+            "if no suitable free one exists now, or use the existing one. "
             "A tool marked stopped was interrupted: that part is how=tool and "
             "run_tool resumes it. If a specialized tool for the part already "
             "exists, you must run_tool. Do not do that tool's work yourself. "
@@ -4201,14 +4365,17 @@ QString WorkerManager::teamSchemaNoteFor(Worker *worker) const
 
 //----------------------------------------------
 
-QString WorkerManager::startupContextFor(Worker *worker) const
+QString WorkerManager::startupContextFor(Worker *worker, bool includeCard) const
 {
-    if (!worker)
+    if (!worker || worker->isTool())
         return QString();
     QString text;
-    const QString card = workspaceCardText();
-    if (!card.isEmpty())
-        text = card;
+    if (includeCard)
+    {
+        const QString card = workspaceCardText();
+        if (!card.isEmpty())
+            text = card;
+    }
     const AppLocale *locale = AppLocale::instance();
     if (!worker->personName().isEmpty())
         text += locale->model(QString::fromUtf8("ctx_your_name"),
@@ -4300,4 +4467,495 @@ QString WorkerManager::startupContextFor(Worker *worker) const
         }
     }
     return text;
+}
+
+//----------------------------------------------
+
+static bool cardHeadingTitle(const QString &trimmed, QString *title)
+{
+    int level = 0;
+    while (level < trimmed.size() && trimmed.at(level) == QChar('#'))
+        ++level;
+    if (level < 2 || level > 3)
+        return false;
+    if (level < trimmed.size() && !trimmed.at(level).isSpace())
+        return false;
+    const QString value = trimmed.mid(level).trimmed();
+    if (value.isEmpty())
+        return false;
+    if (title)
+        *title = value;
+    return true;
+}
+
+struct CardSectionBlock
+{
+    QString title;
+    QString block;
+};
+
+static QList<CardSectionBlock> cardSections(const QString &text)
+{
+    QList<CardSectionBlock> out;
+    QString preamble;
+    QString curTitle;
+    QString curBlock;
+    bool hasSection = false;
+    const QStringList lines = text.split(QChar('\n'));
+    foreach (QString line, lines)
+    {
+        if (line.endsWith(QChar('\r')))
+            line.chop(1);
+        QString title;
+        if (cardHeadingTitle(line.trimmed(), &title))
+        {
+            if (hasSection)
+            {
+                CardSectionBlock block;
+                block.title = curTitle;
+                block.block = curBlock.trimmed();
+                out.append(block);
+            }
+            else if (!curBlock.trimmed().isEmpty())
+                preamble = curBlock;
+            curTitle = title;
+            curBlock = line + QChar('\n');
+            hasSection = true;
+        }
+        else
+            curBlock += line + QChar('\n');
+    }
+    if (hasSection)
+    {
+        CardSectionBlock block;
+        block.title = curTitle;
+        block.block = curBlock.trimmed();
+        out.append(block);
+    }
+    else if (!curBlock.trimmed().isEmpty())
+        preamble = curBlock;
+    if (!preamble.trimmed().isEmpty())
+    {
+        CardSectionBlock head;
+        head.title = QString::fromUtf8("Workspace card");
+        head.block = preamble.trimmed();
+        out.prepend(head);
+    }
+    return out;
+}
+
+static QMap<QString, QString> cardSectionMap(const QString &text)
+{
+    QMap<QString, QString> map;
+    foreach (const CardSectionBlock &section, cardSections(text))
+        map.insert(section.title, section.block);
+    return map;
+}
+
+static QString fullCardContextNote(const QString &newText)
+{
+    QString note = QString::fromUtf8(
+        "Project context update — this is not a new task. The workspace card changed "
+        "substantially; its full current text follows:");
+    if (!newText.trimmed().isEmpty())
+        note += QString::fromUtf8("\n\n") + newText;
+    else
+        note += QString::fromUtf8("\n\nThe workspace card is now empty.");
+    return note;
+}
+
+static QString buildCardDeltaNote(const QString &oldText, const QString &newText)
+{
+    if (oldText.trimmed() == newText.trimmed())
+        return QString();
+    if (oldText.trimmed().isEmpty() || newText.trimmed().isEmpty())
+        return fullCardContextNote(newText);
+    const QMap<QString, QString> oldMap = cardSectionMap(oldText);
+    const QMap<QString, QString> newMap = cardSectionMap(newText);
+    QStringList removed;
+    QStringList added;
+    QStringList changed;
+    int changedChars = 0;
+    foreach (const QString &title, oldMap.keys())
+    {
+        if (!newMap.contains(title))
+        {
+            removed.append(title);
+            changedChars += oldMap.value(title).size();
+        }
+    }
+    foreach (const QString &title, newMap.keys())
+    {
+        if (!oldMap.contains(title))
+        {
+            added.append(title);
+            changedChars += newMap.value(title).size();
+        }
+        else if (oldMap.value(title) != newMap.value(title))
+        {
+            changed.append(title);
+            changedChars += qMax(oldMap.value(title).size(), newMap.value(title).size());
+        }
+    }
+    const int total = qMax(oldText.size(), newText.size());
+    if (changedChars * 2 > total)
+        return fullCardContextNote(newText);
+    QStringList changes;
+    foreach (const QString &title, removed)
+        changes << QString::fromUtf8("- removed section \"%1\"").arg(title);
+    foreach (const QString &title, added)
+        changes << QString::fromUtf8("- added section \"%1\"").arg(title);
+    foreach (const QString &title, changed)
+        changes << QString::fromUtf8("- changed section \"%1\"").arg(title);
+    if (changes.isEmpty())
+        return fullCardContextNote(newText);
+    QString note = QString::fromUtf8(
+        "Project context update — this is not a new task. The workspace card changed:\n")
+        + changes.join(QString::fromUtf8("\n"));
+    foreach (const QString &title, added)
+        note += QString::fromUtf8("\n\nAdded section \"%1\":\n%2")
+                    .arg(title, newMap.value(title));
+    foreach (const QString &title, changed)
+        note += QString::fromUtf8("\n\nUpdated section \"%1\":\n%2")
+                    .arg(title, newMap.value(title));
+    return note;
+}
+
+struct IndexItemLine
+{
+    QString key;
+    QString label;
+    QString line;
+};
+
+static QList<IndexItemLine> indexItemLines(const QString &text)
+{
+    QList<IndexItemLine> out;
+    const QString marker = QString::fromUtf8(" — ___project___/knowledge/");
+    const QStringList lines = text.split(QChar('\n'));
+    foreach (QString raw, lines)
+    {
+        const QString line = raw.trimmed();
+        if (!line.startsWith(QString::fromUtf8("- ")))
+            continue;
+        const QString body = line.mid(2).trimmed();
+        IndexItemLine item;
+        item.line = line;
+        const int sep = body.lastIndexOf(marker);
+        if (sep >= 0)
+        {
+            item.label = body.left(sep).trimmed();
+            item.key = body.mid(sep + marker.size()).trimmed();
+        }
+        else
+        {
+            item.label = body;
+            item.key = body;
+        }
+        if (item.label.isEmpty() && item.key.isEmpty())
+            continue;
+        out.append(item);
+    }
+    return out;
+}
+
+static QMap<QString, IndexItemLine> indexItemMap(const QString &text)
+{
+    QMap<QString, IndexItemLine> map;
+    foreach (const IndexItemLine &item, indexItemLines(text))
+        map.insert(item.key, item);
+    return map;
+}
+
+static int indexItemsChars(const QList<IndexItemLine> &items)
+{
+    int chars = 0;
+    foreach (const IndexItemLine &item, items)
+        chars += item.line.size() + 1;
+    return chars;
+}
+
+static QString fullIndexContextNote(const QString &newText)
+{
+    QString note = QString::fromUtf8(
+        "Project context update — this is not a new task. The lesson index changed "
+        "substantially; its full current text follows:");
+    if (!newText.trimmed().isEmpty())
+        note += QString::fromUtf8("\n\n") + newText;
+    else
+        note += QString::fromUtf8("\n\nThe lesson index is now empty.");
+    return note;
+}
+
+static QString buildIndexDeltaNote(const QString &oldText, const QString &newText)
+{
+    if (oldText.trimmed() == newText.trimmed())
+        return QString();
+    const QList<IndexItemLine> oldItems = indexItemLines(oldText);
+    const QList<IndexItemLine> newItems = indexItemLines(newText);
+    const QMap<QString, IndexItemLine> oldMap = indexItemMap(oldText);
+    const QMap<QString, IndexItemLine> newMap = indexItemMap(newText);
+    QStringList removed;
+    QStringList added;
+    QStringList changed;
+    int changedChars = 0;
+    foreach (const QString &key, oldMap.keys())
+    {
+        if (!newMap.contains(key))
+        {
+            removed << oldMap.value(key).label;
+            changedChars += oldMap.value(key).line.size();
+        }
+    }
+    foreach (const QString &key, newMap.keys())
+    {
+        if (!oldMap.contains(key))
+        {
+            added << newMap.value(key).label;
+            changedChars += newMap.value(key).line.size();
+        }
+        else if (oldMap.value(key).line != newMap.value(key).line)
+        {
+            changed << newMap.value(key).label;
+            changedChars += qMax(oldMap.value(key).line.size(), newMap.value(key).line.size());
+        }
+    }
+    const int oldLen = indexItemsChars(oldItems);
+    const int newLen = indexItemsChars(newItems);
+    const int total = qMax(oldLen, newLen);
+    if (oldLen == 0 || newLen == 0 || total == 0 || changedChars * 2 > total)
+        return fullIndexContextNote(newText);
+    QStringList changes;
+    foreach (const QString &label, removed)
+        changes << QString::fromUtf8("- removed lesson \"%1\"").arg(label);
+    foreach (const QString &label, added)
+        changes << QString::fromUtf8("- added lesson \"%1\"").arg(label);
+    foreach (const QString &label, changed)
+        changes << QString::fromUtf8("- changed lesson \"%1\"").arg(label);
+    if (changes.isEmpty())
+        return fullIndexContextNote(newText);
+    return QString::fromUtf8(
+        "Project context update — this is not a new task. The lesson index changed:\n")
+        + changes.join(QString::fromUtf8("\n"));
+}
+
+//----------------------------------------------
+
+void WorkerManager::connectAgentSignals(Worker *worker)
+{
+    if (!worker || !worker->session() || !worker->session()->agent())
+        return;
+    Agent *agent = worker->session()->agent();
+    connect(agent, SIGNAL(beforeModelRequest()), this,
+            SLOT(sltAgentBeforeModelRequest()), Qt::UniqueConnection);
+    connect(agent, SIGNAL(historyReset()), this,
+            SLOT(sltAgentHistoryReset()), Qt::UniqueConnection);
+    connect(agent, SIGNAL(contextCompacted()), this,
+            SLOT(sltAgentContextCompacted()), Qt::UniqueConnection);
+}
+
+//----------------------------------------------
+
+Worker *WorkerManager::workerByAgent(QObject *agent) const
+{
+    if (!agent)
+        return 0;
+    foreach (Worker *worker, _workers)
+    {
+        if (worker && worker->session() && worker->session()->agent() == agent)
+            return worker;
+    }
+    return 0;
+}
+
+//----------------------------------------------
+
+bool WorkerManager::isDocsRecipient(Worker *worker) const
+{
+    if (!worker || worker->isTool())
+        return false;
+    if (!worker->session() || !worker->session()->agent())
+        return false;
+    if (!worker->session()->agent()->tracksContext())
+        return false;
+    if (workerTaskKindIsMediaExecutor(modalityOf(worker)))
+        return false;
+    return true;
+}
+
+//----------------------------------------------
+
+QStringList WorkerManager::docsRecipients() const
+{
+    QStringList ids;
+    foreach (Worker *worker, _workers)
+    {
+        if (isDocsRecipient(worker))
+            ids.append(worker->id());
+    }
+    return ids;
+}
+
+//----------------------------------------------
+
+void WorkerManager::ensureDocsSnapshots()
+{
+    if (_docsSnapshotsReady)
+        return;
+    _cardSnapshot = workspaceCardText();
+    _indexSnapshot = KnowledgeStore::instance()->hintFor(WorkerTypeExecutor, QString());
+    _docsSnapshotsReady = true;
+}
+
+//----------------------------------------------
+
+QString WorkerManager::buildFullDocsText(const QString &card, const QString &index) const
+{
+    QString text = QString::fromUtf8(
+        "Project context documents (full current text; not a new task):");
+    if (!card.trimmed().isEmpty())
+        text += QString::fromUtf8("\n\n") + card;
+    if (!index.trimmed().isEmpty())
+        text += QString::fromUtf8("\n\n") + index;
+    return text;
+}
+
+//----------------------------------------------
+
+void WorkerManager::deliverFullContextDocs(Worker *worker, bool force)
+{
+    if (!isDocsRecipient(worker))
+        return;
+    ensureDocsSnapshots();
+    const QString card = workspaceCardText();
+    const QString index = KnowledgeStore::instance()->hintFor(WorkerTypeExecutor, QString());
+    ContextDocsState &state = _docsState[worker];
+    if (!force && state.hasFull && state.cardHeld == card && state.indexHeld == index)
+        return;
+    Agent *agent = worker->session()->agent();
+    if (!agent)
+        return;
+    const QString text = buildFullDocsText(card, index);
+    agent->clearPendingContextDocs();
+    agent->injectContextDocs(text);
+    state.hasFull = true;
+    state.cardHeld = card;
+    state.indexHeld = index;
+}
+
+//----------------------------------------------
+
+void WorkerManager::syncContextDocs()
+{
+    if (_docsSyncing || _workers.isEmpty())
+        return;
+    _docsSyncing = true;
+    if (!_docsSnapshotsReady)
+    {
+        ensureDocsSnapshots();
+        _docsSyncing = false;
+        return;
+    }
+    const QString newCard = workspaceCardText();
+    const QString newIndex = KnowledgeStore::instance()->hintFor(WorkerTypeExecutor, QString());
+    const bool cardChanged = newCard != _cardSnapshot;
+    const bool indexChanged = newIndex != _indexSnapshot;
+    if (!cardChanged && !indexChanged)
+    {
+        _docsSyncing = false;
+        return;
+    }
+    _cardSnapshot = newCard;
+    _indexSnapshot = newIndex;
+    foreach (Worker *worker, _workers)
+    {
+        if (!isDocsRecipient(worker))
+            continue;
+        ContextDocsState &state = _docsState[worker];
+        if (!state.hasFull)
+            continue;
+        Agent *agent = worker->session()->agent();
+        if (!agent)
+            continue;
+        if (cardChanged && state.cardHeld != newCard)
+        {
+            const QString note = buildCardDeltaNote(state.cardHeld, newCard);
+            if (!note.isEmpty())
+            {
+                agent->queueContextDocsUpdate(note);
+                state.cardHeld = newCard;
+            }
+        }
+        if (indexChanged && state.indexHeld != newIndex)
+        {
+            const QString note = buildIndexDeltaNote(state.indexHeld, newIndex);
+            if (!note.isEmpty())
+            {
+                agent->queueContextDocsUpdate(note);
+                state.indexHeld = newIndex;
+            }
+        }
+    }
+    _docsSyncing = false;
+}
+
+//----------------------------------------------
+
+void WorkerManager::sltKnowledgeIndexChanged()
+{
+    syncContextDocs();
+}
+
+//----------------------------------------------
+
+void WorkerManager::sltSyncContextDocs()
+{
+    if (!_workers.isEmpty())
+        syncContextDocs();
+}
+
+//----------------------------------------------
+
+void WorkerManager::sltAgentBeforeModelRequest()
+{
+    Worker *worker = workerByAgent(sender());
+    if (!worker)
+        return;
+    syncContextDocs();
+    if (isDocsRecipient(worker))
+    {
+        ContextDocsState &state = _docsState[worker];
+        if (!state.hasFull)
+            deliverFullContextDocs(worker, true);
+    }
+}
+
+//----------------------------------------------
+
+void WorkerManager::sltAgentHistoryReset()
+{
+    Worker *worker = workerByAgent(sender());
+    if (!worker)
+        return;
+    ContextDocsState &state = _docsState[worker];
+    state.hasFull = false;
+    state.cardHeld.clear();
+    state.indexHeld.clear();
+    if (isDocsRecipient(worker))
+        deliverFullContextDocs(worker, true);
+}
+
+//----------------------------------------------
+
+void WorkerManager::sltAgentContextCompacted()
+{
+    Worker *worker = workerByAgent(sender());
+    if (!worker)
+        return;
+    ContextDocsState &state = _docsState[worker];
+    state.hasFull = false;
+    state.cardHeld.clear();
+    state.indexHeld.clear();
+    if (isDocsRecipient(worker))
+        deliverFullContextDocs(worker, true);
 }

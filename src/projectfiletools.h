@@ -41,7 +41,7 @@ public:
     virtual QString     invoke(QString argumentsJson, bool *ok);
 
 private:
-    QString writeOne(QString relPath, QString content, bool *ok);
+    QString writeOne(QString relPath, QString content, bool verify, bool *ok);
 
     ProjectWorkspace *_workspace;
     Worker           *_owner;

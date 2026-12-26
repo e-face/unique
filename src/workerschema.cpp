@@ -291,7 +291,8 @@ void SchemaNodeItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, 
     if (_linkingEnabled && canParent())
     {
         painter->setPen(QPen(settings->borderColor(), 1));
-        painter->setBrush(QColor(QString::fromUtf8("#ffffff")));
+        painter->setBrush(QColor(QString::fromUtf8(settings->isLightTheme()
+                                                  ? "#f3f3f3" : "#ffffff")));
         painter->drawEllipse(linkHandleRect());
     }
 

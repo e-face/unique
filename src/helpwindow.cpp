@@ -41,7 +41,8 @@
  */
 static QColor helpSelectionBackground()
 {
-    return AppSettings::instance()->accentColor();
+    AppSettings *s = AppSettings::instance();
+    return s->isLightTheme() ? s->selectionColor() : s->accentColor();
 }
 
 /**
@@ -52,6 +53,8 @@ static QColor helpSelectionBackground()
 static QColor helpSelectionText(const QColor &background)
 {
     AppSettings *s = AppSettings::instance();
+    if (s->isLightTheme() && background == s->selectionColor())
+        return s->selectionTextColor();
     const QColor text = s->textColor();
     const QColor window = s->windowColor();
     return background.lightness() >= 128
@@ -482,7 +485,8 @@ void HelpWindow::applyTheme()
                       "  background:%1; border:none; }"
                       "QLabel#helpLeftTitle { color:%6; font-weight:600; }"
                       "QLineEdit#helpSearch { background:%3; color:%2; border:1px solid %4;"
-                      "  border-radius:6px; padding:4px 8px; }"
+                      "  border-radius:6px; padding:4px 8px;"
+                      "  selection-background-color:%TEXTSELBG%; selection-color:%TEXTSELTEXT%; }"
                       "QLineEdit#helpSearch:focus { border:1px solid %5; }"
                       "QTreeWidget#helpContents, QTreeWidget#helpResults {"
                       "  background:%3; color:%2; border:1px solid %4; border-radius:6px;"
@@ -512,11 +516,32 @@ void HelpWindow::applyTheme()
                       "  border-radius:5px; }"
                       "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {"
                       "  width:0; }"
-                      "QTextBrowser#helpView { background:%1; color:%2; border:none; }")
+                      "QTextBrowser#helpView { background:%1; color:%2; border:none;"
+                      "  selection-background-color:%TEXTSELBG%; selection-color:%TEXTSELTEXT%; }")
                       .arg(window, text, panel, border, accent, muted, scroll)
-                      .arg(selBg.name(), selText.name()));
+                      .arg(selBg.name(), selText.name())
+                      .replace(QString::fromUtf8("%TEXTSELBG%"),
+                               s->selectionColor().name())
+                      .replace(QString::fromUtf8("%TEXTSELTEXT%"),
+                               s->selectionTextColor().name()));
     // The palette carries the same selection colours: even a path that ignores
     // the style sheet cannot fall back to the system highlight.
+    QPalette selectionPalette = palette();
+    selectionPalette.setColor(QPalette::Highlight, s->selectionColor());
+    selectionPalette.setColor(QPalette::HighlightedText, s->selectionTextColor());
+    selectionPalette.setColor(QPalette::Inactive, QPalette::Highlight,
+                              s->selectionColor());
+    selectionPalette.setColor(QPalette::Inactive, QPalette::HighlightedText,
+                              s->selectionTextColor());
+    setPalette(selectionPalette);
+    if (_search)
+        _search->setPalette(selectionPalette);
+    if (_view)
+    {
+        _view->setPalette(selectionPalette);
+        if (_view->viewport())
+            _view->viewport()->setPalette(selectionPalette);
+    }
     QPalette listPalette = palette();
     listPalette.setColor(QPalette::Highlight, selBg);
     listPalette.setColor(QPalette::HighlightedText, selText);
@@ -697,7 +722,7 @@ void HelpWindow::fillResults(const QString &query)
     // The selection background is the accent colour of the theme, the text on
     // it is the contrasting theme colour: the same pair the style sheet, the
     // palette and the delegate use (see helpSelectionText()).
-    const QColor selectedText = helpSelectionText(accentColor);
+    const QColor selectedText = helpSelectionText(helpSelectionBackground());
     const QString selected = selectedText.name();
     // The page title of a hit is a heading: a little larger than the base text,
     // and it grows together with the interface font size.

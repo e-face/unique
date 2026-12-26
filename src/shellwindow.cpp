@@ -8,6 +8,7 @@
 #include <QVBoxLayout>
 #include <QDir>
 #include <QCloseEvent>
+#include <QPalette>
 //----------------------------------------------
 
 namespace {
@@ -745,14 +746,34 @@ void ShellWindow::applyTheme()
     // Same colours as the command-output window: one look for both terminals.
     const QColor background = settings->panelColor();
     const QColor foreground = settings->textColor();
+    const bool lightTheme = settings->isLightTheme();
+    const QColor selectionBg = lightTheme ? settings->selectionColor()
+                                          : QColor(45, 91, 138);
+    const QColor selectionText = lightTheme ? settings->selectionTextColor() : QColor();
     if (_screen)
-        _screen->applyTheme(background, foreground);
+        _screen->applyTheme(background, foreground, selectionBg, selectionText);
 
+    const QString selectionStyle = lightTheme
+        ? QString::fromUtf8("selection-background-color:%1; selection-color:%2;")
+              .arg(selectionBg.name(), selectionText.name())
+        : QString::fromUtf8("selection-background-color:#2d5b8a;");
     setStyleSheet(QString::fromUtf8(
                       "QWidget#shellWindow { background:%1; }"
                       "QPlainTextEdit#terminalScreen { background:%1; color:%2;"
-                      "  border:none; selection-background-color:#2d5b8a; }")
-                  .arg(background.name(), foreground.name()));
+                      "  border:none; %SELSTYLE% }")
+                  .arg(background.name(), foreground.name())
+                  .replace(QString::fromUtf8("%SELSTYLE%"), selectionStyle));
+
+    QPalette selectionPalette = palette();
+    selectionPalette.setColor(QPalette::Highlight, settings->selectionColor());
+    selectionPalette.setColor(QPalette::HighlightedText, settings->selectionTextColor());
+    selectionPalette.setColor(QPalette::Inactive, QPalette::Highlight,
+                              settings->selectionColor());
+    selectionPalette.setColor(QPalette::Inactive, QPalette::HighlightedText,
+                              settings->selectionTextColor());
+    setPalette(selectionPalette);
+    if (_screen)
+        _screen->setPalette(selectionPalette);
 }
 
 //----------------------------------------------

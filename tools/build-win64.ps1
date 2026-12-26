@@ -1,4 +1,7 @@
-param([switch]$NoMsi)
+# Builds the Windows 64-bit binary of Unique into bin64\.
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-win64.ps1 [-Rebuild] [-NoMsi]
+# Normal runs are incremental (nmake release); -Rebuild passes /A to nmake.
+param([switch]$NoMsi, [switch]$Rebuild)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -75,7 +78,10 @@ try
     # and windeployqt would land in the 32-bit bin\.
     & (Join-Path $qt64 'bin\qmake.exe') '..\unique.pro' '-spec' (Join-Path $repo 'tools\mkspec-win64') 'CONFIG+=release' '-after' ('DESTDIR=' + $out) 'QMAKE_MSC_VER=1916'
     if ($LASTEXITCODE -ne 0) { throw 'qmake failed' }
-    & nmake.exe /nologo release
+    $nmakeArgs = @('/nologo')
+    if ($Rebuild) { $nmakeArgs += '/A' }
+    $nmakeArgs += 'release'
+    & nmake.exe @nmakeArgs
     if ($LASTEXITCODE -ne 0) { throw 'nmake failed' }
 }
 finally
@@ -130,7 +136,10 @@ try
 {
     & (Join-Path $qt64 'bin\qmake.exe') (Join-Path $repo 'plugins\treesitter\treesitter.pro') '-spec' (Join-Path $repo 'tools\mkspec-win64') 'CONFIG+=release' '-after' ('DESTDIR=' + $pluginOut) ('OBJECTS_DIR=' + (Join-Path $pluginBuild 'obj'))
     if ($LASTEXITCODE -ne 0) { throw 'qmake of the treesitter plugin failed' }
-    & nmake.exe /nologo release
+    $pluginNmakeArgs = @('/nologo')
+    if ($Rebuild) { $pluginNmakeArgs += '/A' }
+    $pluginNmakeArgs += 'release'
+    & nmake.exe @pluginNmakeArgs
     if ($LASTEXITCODE -ne 0) { throw 'nmake of the treesitter plugin failed' }
 }
 finally
