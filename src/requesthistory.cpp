@@ -1,5 +1,5 @@
 #include "requesthistory.h"
-#include "appsettings.h"
+#include "projectcontext.h"
 //----------------------------------------------
 #include <QDir>
 #include <QFile>
@@ -29,20 +29,53 @@ static bool sameRequest(const RequestHistoryItem &a, const RequestHistoryItem &b
 
 //----------------------------------------------
 
-QString RequestHistory::filePath()
+RequestHistory::RequestHistory(const QString &storeDir, QObject *parent)
+    : _storeDir(storeDir)
 {
-    AppSettings *settings = AppSettings::instance();
-    if (!settings)
+    Q_UNUSED(parent);
+}
+
+//----------------------------------------------
+
+RequestHistory::~RequestHistory()
+{
+}
+
+//----------------------------------------------
+
+QString RequestHistory::filePath() const
+{
+    if (_storeDir.isEmpty())
         return QString();
-    const QString store = AppSettings::projectStoreDir(settings->projectRoot());
-    if (store.isEmpty())
-        return QString();
-    return QDir(store).filePath(QString::fromUtf8("request_history.json"));
+    return QDir(_storeDir).filePath(QString::fromUtf8("request_history.json"));
 }
 
 //----------------------------------------------
 
 QList<RequestHistoryItem> RequestHistory::items()
+{
+    if (ProjectContext *context = ProjectContext::active())
+    {
+        if (context->requestHistory())
+            return context->requestHistory()->list();
+    }
+    return QList<RequestHistoryItem>();
+}
+
+//----------------------------------------------
+
+void RequestHistory::add(const QString &text, const QStringList &attachments)
+{
+    if (ProjectContext *context = ProjectContext::active())
+    {
+        if (context->requestHistory())
+            context->requestHistory()->remember(text, attachments);
+    }
+}
+
+//----------------------------------------------
+
+QList<RequestHistoryItem> RequestHistory::list() const
 {
     QList<RequestHistoryItem> list;
     const QString path = filePath();
@@ -99,7 +132,7 @@ QList<RequestHistoryItem> RequestHistory::items()
 
 //----------------------------------------------
 
-void RequestHistory::add(const QString &text, const QStringList &attachments)
+void RequestHistory::remember(const QString &text, const QStringList &attachments)
 {
     const QString path = filePath();
     if (path.isEmpty())
@@ -108,7 +141,7 @@ void RequestHistory::add(const QString &text, const QStringList &attachments)
     if (body.isEmpty() && attachments.isEmpty())
         return;
 
-    QList<RequestHistoryItem> list = items();
+    QList<RequestHistoryItem> list = this->list();
     RequestHistoryItem item;
     item.text = body;
     item.attachments = attachments;

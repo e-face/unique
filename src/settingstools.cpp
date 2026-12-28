@@ -1284,13 +1284,13 @@ static QString applyChange(SettingsKind kind, const SettingsChange &change)
         s->updateProfile(change.profile);
         return QString::fromUtf8("profile updated: id=%1").arg(change.profile.id);
     case SettingsChange::ProfileRemove:
-        s->removePresetsUsingProfile(change.id);
         s->removeProfile(change.id);
         if (!s->profileById(change.id).id.isEmpty())
             return QString::fromUtf8("profile %1 was NOT removed (the last profile cannot "
                                      "be deleted)")
                 .arg(change.id);
-        return QString::fromUtf8("profile removed: id=%1").arg(change.id);
+        return QString::fromUtf8("profile removed: id=%1 (worker presets using it are kept)")
+            .arg(change.id);
     case SettingsChange::PresetAdd:
     {
         const QString id = s->addWorkerPreset(kind, change.preset, &error);

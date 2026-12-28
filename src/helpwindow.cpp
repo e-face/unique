@@ -4,6 +4,7 @@
 #include <QAbstractTextDocumentLayout>
 #include <QDir>
 #include <QEvent>
+#include <QHideEvent>
 #include <QHBoxLayout>
 #include <QImage>
 #include <QLabel>
@@ -21,6 +22,7 @@
 #include <QTextBrowser>
 #include <QTextDocument>
 #include <QTextEdit>
+#include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
@@ -42,7 +44,7 @@
 static QColor helpSelectionBackground()
 {
     AppSettings *s = AppSettings::instance();
-    return s->isLightTheme() ? s->selectionColor() : s->accentColor();
+    return s->accentColor();
 }
 
 /**
@@ -309,6 +311,8 @@ HelpWindow::HelpWindow(QWidget *parent)
     , _historyPos(-1)
     , _page()
     , _query()
+    , _splitter(0)
+    , _splitterSaveTimer(0)
 {
     setObjectName(QString::fromUtf8("helpWindow"));
     setWindowTitle(tr("Help"));
@@ -407,11 +411,32 @@ HelpWindow::HelpWindow(QWidget *parent)
     // The width of the separators of the docks of the main window: the handle
     // paints itself in the border colour of the theme (see HelpSplitterHandle).
     splitter->setHandleWidth(4);
+    splitter->setChildrenCollapsible(false);
     splitter->addWidget(leftHost);
     splitter->addWidget(rightHost);
     splitter->setStretchFactor(0, 0);
     splitter->setStretchFactor(1, 1);
     splitter->setSizes(QList<int>() << 260 << 700);
+    _splitter = splitter;
+    _splitterSaveTimer = new QTimer(this);
+    _splitterSaveTimer->setSingleShot(true);
+    _splitterSaveTimer->setInterval(200);
+    connect(_splitterSaveTimer, &QTimer::timeout, this, &HelpWindow::saveSplitterState);
+    connect(splitter, &QSplitter::splitterMoved, this, [this](int, int) {
+        if (_splitterSaveTimer)
+            _splitterSaveTimer->start();
+    });
+    const QByteArray savedSplitter = AppSettings::instance()->splitterState(
+        QString::fromUtf8("helpSplitter"));
+    if (!savedSplitter.isEmpty()) {
+        if (!splitter->restoreState(savedSplitter)) {
+            splitter->setSizes(QList<int>() << 260 << 700);
+        } else {
+            const QList<int> restored = splitter->sizes();
+            if (restored.size() < 2 || restored.at(0) <= 0 || restored.at(1) <= 0)
+                splitter->setSizes(QList<int>() << 260 << 700);
+        }
+    }
     root->addWidget(splitter, 1);
 
     fillContents();
@@ -427,6 +452,34 @@ void HelpWindow::changeEvent(QEvent *event)
     QWidget::changeEvent(event);
     if (event && event->type() == QEvent::LanguageChange)
         retranslateUi();
+}
+
+//----------------------------------------------
+
+HelpWindow::~HelpWindow()
+{
+    saveSplitterState();
+}
+
+//----------------------------------------------
+
+void HelpWindow::hideEvent(QHideEvent *event)
+{
+    saveSplitterState();
+    QWidget::hideEvent(event);
+}
+
+//----------------------------------------------
+
+void HelpWindow::saveSplitterState()
+{
+    if (!_splitter)
+        return;
+    const QList<int> sizes = _splitter->sizes();
+    if (sizes.size() < 2 || sizes.at(0) + sizes.at(1) <= 0)
+        return;
+    AppSettings::instance()->setSplitterState(QString::fromUtf8("helpSplitter"),
+                                              _splitter->saveState());
 }
 
 //----------------------------------------------
@@ -729,6 +782,7 @@ void HelpWindow::fillResults(const QString &query)
     const int baseSize = qBound(8, s->fontPointSize(), 24);
     const QString titleStyle = QString::fromUtf8("font-size:%1pt; font-weight:700;")
                                    .arg(qRound(baseSize * 1.2));
+    const QColor accentText = helpSelectionText(accentColor);
     // In a selected row the found word keeps its own background but swaps the
     // colours: the theme text colour behind, the selection colour as letters.
     const QString highlightSelected = QString::fromUtf8(
@@ -742,7 +796,8 @@ void HelpWindow::fillResults(const QString &query)
         QString fragment = hit.snippet;
         fragment.replace(
             QString::fromUtf8("class=\"hl\""),
-            QString::fromUtf8("style=\"background-color:%1; color:%2;\"").arg(accent, window));
+            QString::fromUtf8("style=\"background-color:%1; color:%2;\"").arg(accent,
+                                                                                 accentText.name()));
         QString fragmentSelected = hit.snippet;
         fragmentSelected.replace(QString::fromUtf8("class=\"hl\""), highlightSelected);
         const QString html = QString::fromUtf8(
@@ -923,7 +978,7 @@ void HelpWindow::markMatch(const QString &query, int occurrence)
     QTextEdit::ExtraSelection mark;
     mark.cursor = _view->textCursor();
     mark.format.setBackground(AppSettings::instance()->accentColor());
-    mark.format.setForeground(AppSettings::instance()->windowColor());
+    mark.format.setForeground(helpSelectionText(AppSettings::instance()->accentColor()));
     marks.append(mark);
     _view->setExtraSelections(marks);
     _view->ensureCursorVisible();

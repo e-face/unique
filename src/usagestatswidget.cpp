@@ -1,9 +1,12 @@
 #include "usagestatswidget.h"
 //----------------------------------------------
 #include "applocale.h"
+#include "appsettings.h"
 //----------------------------------------------
+#include <QGuiApplication>
 #include <QPainter>
 #include <QPaintEvent>
+#include <QScreen>
 #include <QtGlobal>
 
 //----------------------------------------------
@@ -39,6 +42,14 @@ static QColor roleColor(const QString &role, bool light)
 }
 
 //----------------------------------------------
+
+static int interfaceFontPixelSize(int pointSize)
+{
+    QScreen *screen = QGuiApplication::primaryScreen();
+    const qreal dpr = (screen && screen->devicePixelRatio() > 0.0)
+                            ? screen->devicePixelRatio() : 1.0;
+    return qMax(1, qRound(pointSize * 96.0 / 72.0 * dpr));
+}
 
 static QString formatCount(qint64 value)
 {
@@ -142,6 +153,7 @@ void UsageStatsWidget::paintEvent(QPaintEvent *event)
 
     const int w = width();
     const int pad = 8;
+    const int basePt = qBound(8, AppSettings::instance()->fontPointSize(), 24);
     int y = pad;
 
     // --- KPI cards ---
@@ -174,7 +186,7 @@ void UsageStatsWidget::paintEvent(QPaintEvent *event)
         p.fillRect(QRect(x, y, 4, cardH), kpis[i].accent);
 
         QFont titleFont = font();
-        titleFont.setPointSize(qMax(8, font().pointSize() - 1));
+        titleFont.setPixelSize(interfaceFontPixelSize(qMax(8, basePt - 1)));
         p.setFont(titleFont);
         p.setPen(muted);
         p.drawText(QRect(x + 12, y + 8, cardW - 16, 18), Qt::AlignLeft | Qt::AlignVCenter,
@@ -182,7 +194,7 @@ void UsageStatsWidget::paintEvent(QPaintEvent *event)
 
         QFont valueFont = font();
         valueFont.setBold(true);
-        valueFont.setPointSize(font().pointSize() + 4);
+        valueFont.setPixelSize(interfaceFontPixelSize(basePt + 4));
         p.setFont(valueFont);
         p.setPen(text);
         p.drawText(QRect(x + 12, y + 26, cardW - 16, 28), Qt::AlignLeft | Qt::AlignVCenter,
@@ -235,7 +247,7 @@ void UsageStatsWidget::paintEvent(QPaintEvent *event)
     y += barH + 6;
 
     QFont small = font();
-    small.setPointSize(qMax(8, font().pointSize() - 1));
+    small.setPixelSize(interfaceFontPixelSize(qMax(8, basePt - 1)));
     p.setFont(small);
     p.setPen(muted);
     p.drawText(QRect(pad, y, barW, 16), Qt::AlignLeft | Qt::AlignVCenter,

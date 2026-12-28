@@ -539,6 +539,9 @@ void ChatMessageFrame::applyTheme()
     AppSettings *s = AppSettings::instance();
     const QString text = s->textColor().name();
     const QString accent = s->accentColor().name();
+    const QString linkColor = s->isLightTheme()
+                              ? QColor(s->accentColor()).darker(180).name()
+                              : accent;
     const QString muted = s->mutedTextColor().name();
     if (_toggle)
     {
@@ -574,7 +577,7 @@ void ChatMessageFrame::applyTheme()
             "ul, ol { margin: 4px 0 12px 18px; }"
             "h2, h3, h4 { margin: 16px 0 6px 0; color: %1; }"
             "a { color: %2; font-size: %3pt; }")
-                                                    .arg(text, accent,
+                                                    .arg(text, linkColor,
                                                          QString::number(qBound(8, s->fontPointSize(), 24))));
     }
     // The body HTML embeds theme colors (inline code and pre blocks) and font

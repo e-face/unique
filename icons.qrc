@@ -15,5 +15,13 @@
         <file alias="worker_executor.png">icon/worker_executor.png</file>
         <file alias="worker_tester.png">icon/worker_tester.png</file>
         <file alias="worker_tool.png">icon/worker_tool.png</file>
+        <file alias="dock_list_dark.png">assets/defaults/icons/dock_list_dark.png</file>
+        <file alias="dock_list_dark_hover.png">assets/defaults/icons/dock_list_dark_hover.png</file>
+        <file alias="dock_list_light.png">assets/defaults/icons/dock_list_light.png</file>
+        <file alias="dock_list_light_hover.png">assets/defaults/icons/dock_list_light_hover.png</file>
+        <file alias="dock_help_dark.png">assets/defaults/icons/dock_help_dark.png</file>
+        <file alias="dock_help_dark_hover.png">assets/defaults/icons/dock_help_dark_hover.png</file>
+        <file alias="dock_help_light.png">assets/defaults/icons/dock_help_light.png</file>
+        <file alias="dock_help_light_hover.png">assets/defaults/icons/dock_help_light_hover.png</file>
     </qresource>
 </RCC>

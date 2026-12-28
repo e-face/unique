@@ -50,6 +50,7 @@ HEADERS += \
     src/toollimits.h \
     src/appversion.h \
     src/balancedialog.h \
+    src/blitzprojects.h \
     src/browserlauncher.h \
     src/browserlocator.h \
     src/browsertools.h \
@@ -100,6 +101,7 @@ HEADERS += \
     src/projecttreemodel.h \
     src/usagestatswidget.h \
     src/projectworkspace.h \
+    src/projectcontext.h \
     src/qwencloudclient.h \
     src/secretbox.h \
     src/settingspage.h \
@@ -134,6 +136,7 @@ SOURCES += \
     src/checkstyle.cpp \
     src/toollimits.cpp \
     src/balancedialog.cpp \
+    src/blitzprojects.cpp \
     src/browserlauncher.cpp \
     src/browserlocator.cpp \
     src/browsertools.cpp \
@@ -182,6 +185,7 @@ SOURCES += \
     src/projecttreemodel.cpp \
     src/usagestatswidget.cpp \
     src/projectworkspace.cpp \
+    src/projectcontext.cpp \
     src/qwencloudclient.cpp \
     src/secretbox.cpp \
     src/settingspage.cpp \

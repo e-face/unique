@@ -2,6 +2,7 @@
 //----------------------------------------------
 #include "agent.h"
 #include "appsettings.h"
+#include "projectcontext.h"
 #include "chatsession.h"
 #include "knowledgestore.h"
 #include "projectworkspace.h"
@@ -1161,7 +1162,10 @@ QString RememberNoteTool::invoke(QString argumentsJson, bool *ok)
     const QString text = args.value(QString::fromUtf8("text")).toString();
     const QString description = args.value(QString::fromUtf8("description")).toString();
     const QString tags = args.value(QString::fromUtf8("tags")).toString();
-    const QString id = KnowledgeStore::instance()->rememberNote(text, description, tags);
+    KnowledgeStore *knowledge = KnowledgeStore::instance();
+    if (WorkerManager *manager = qobject_cast<WorkerManager *>(_owner ? _owner->parent() : 0))
+        knowledge = manager->knowledgeStore();
+    const QString id = knowledge->rememberNote(text, description, tags);
     if (id.isEmpty())
     {
         if (ok)
@@ -1173,7 +1177,7 @@ QString RememberNoteTool::invoke(QString argumentsJson, bool *ok)
         *ok = true;
     return QString::fromUtf8("Stored note %1. Notes in this project: %2.")
         .arg(id)
-        .arg(KnowledgeStore::instance()->noteCount());
+        .arg(knowledge->noteCount());
 }
 
 //----------------------------------------------
@@ -1239,15 +1243,18 @@ QString ForgetNoteTool::invoke(QString argumentsJson, bool *ok)
             *ok = false;
         return QString::fromUtf8("id is empty: pass the note id or a phrase from the note.");
     }
-    const int removed = KnowledgeStore::instance()->forgetNote(target);
+    KnowledgeStore *knowledge = KnowledgeStore::instance();
+    if (WorkerManager *manager = qobject_cast<WorkerManager *>(_owner ? _owner->parent() : 0))
+        knowledge = manager->knowledgeStore();
+    const int removed = knowledge->forgetNote(target);
     if (ok)
         *ok = true;
     if (removed == 0)
         return QString::fromUtf8("No note matched. Notes in this project: %1.")
-            .arg(KnowledgeStore::instance()->noteCount());
+            .arg(knowledge->noteCount());
     return QString::fromUtf8("Removed notes: %1. Left: %2.")
         .arg(removed)
-        .arg(KnowledgeStore::instance()->noteCount());
+        .arg(knowledge->noteCount());
 }
 
 //----------------------------------------------
@@ -1956,10 +1963,14 @@ QString CompleteTaskTool::invoke(QString argumentsJson, bool *ok)
             result += QString::fromUtf8("\ndigest: ") + evDigest;
     }
 
-    if (!lessons.isEmpty())
-        KnowledgeStore::instance()->remember(_owner->type(), _owner->task(), shortDescription, lessons, success);
-
     WorkerManager *manager = qobject_cast<WorkerManager *>(_owner->parent());
+    if (!lessons.isEmpty())
+    {
+        KnowledgeStore *knowledge = manager ? manager->knowledgeStore()
+                                           : KnowledgeStore::instance();
+        if (knowledge)
+            knowledge->remember(_owner->type(), _owner->task(), shortDescription, lessons, success);
+    }
     if (manager)
     {
         manager->releaseFilePaths(_owner);
@@ -3307,7 +3318,10 @@ QString TerminalAgentTool::invoke(QString argumentsJson, bool *ok)
         // The interactive path must not depend on the user having opened the
         // window by hand, and it must not steal focus: the window is created
         // hidden and waits in the terminal list until the user opens it.
-        shell = new ShellWindow(AppSettings::instance()->projectRoot(), 0);
+        WorkerManager *manager = _owner ? qobject_cast<WorkerManager *>(_owner->parent()) : 0;
+        ProjectContext *context = manager && manager->context() ? manager->context()
+                                                                : ProjectContext::active();
+        shell = new ShellWindow(context ? context->root() : QString(), 0);
     }
 
     if (_mode == Write)

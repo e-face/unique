@@ -15,6 +15,7 @@
 
 class AgentTool;
 class LlmClient;
+class ProjectContext;
 
 //----------------------------------------------
 
@@ -80,6 +81,8 @@ public:
     void rewriteSystemPrompt();
     void setProjectDirectory(QString path);
     QString projectDirectory() const;
+    void setProjectContext(ProjectContext *context);
+    ProjectContext *projectContext() const;
     /** Runtime suffix (project directory, answer language, MCP) in the system prompt. */
     void setRuntimeContextEnabled(bool enabled);
     /** Explicit chat id for the append-only tool call log (set by ChatSession). */
@@ -328,6 +331,7 @@ private:
     QString responseAsText(const LlmResponse &response) const;
 
     LlmClient         *_client;
+    ProjectContext   *_projectContext;
     QList<AgentTool *> _tools;
     QList<LlmMessage>  _history;
     QList<LlmMessage>  _pendingRecent;
@@ -344,7 +348,6 @@ private:
     ContextOptimizer   _optimizer;
     QString            _systemPrompt;
     QList<QPair<QString, int> > _queuedInjections;
-    QString            _projectDirectory;
     bool               _runtimeContextEnabled;
     QString            _chatId;
     QStringList        _pendingContextDocs;

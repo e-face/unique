@@ -83,7 +83,22 @@ QString ProjectWorkspace::decodeConsoleOutput(const QByteArray &bytes)
 
 ProjectWorkspace::ProjectWorkspace(QObject *parent)
     : QObject(parent)
+    , _context(0)
 {
+}
+
+//----------------------------------------------
+
+void ProjectWorkspace::setContext(ProjectContext *context)
+{
+    _context = context;
+}
+
+//----------------------------------------------
+
+ProjectContext *ProjectWorkspace::context() const
+{
+    return _context;
 }
 
 //----------------------------------------------

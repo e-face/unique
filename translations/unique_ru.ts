@@ -124,6 +124,20 @@ Continue working or finish the task?</source>
       <source>The function call limit is exhausted (%1). Waiting for a decision.</source>
       <translation>Лимит вызовов функций исчерпан (%1). Ожидаю решение.</translation>
     </message>
+    <message>
+      <source>the model returned an empty reply</source>
+      <translation>модель вернула пустой ответ</translation>
+    </message>
+    <message>
+      <source>the model stopped without calling finish_task/complete_task</source>
+      <translation>модель остановилась, не вызвав finish_task/complete_task</translation>
+    </message>
+    <message>
+      <source>The request cycle is ending without a finish_task/complete_task call, so the task is not reported as finished.
+Reason: %1</source>
+      <translation>Цикл запросов завершается без вызова finish_task/complete_task, поэтому задача не отмечена как выполненная.
+Причина: %1</translation>
+    </message>
   </context>
   <context>
     <name>AppSettings</name>
@@ -723,6 +737,14 @@ Reset the limits and continue or finish?</source>
       <location filename="../src/conversationwidget.cpp" line="2378" />
       <source>Running function %1</source>
       <translation>Выполняется функция %1</translation>
+    </message>
+    <message>
+      <source>Child worker answer</source>
+      <translation>Ответ дочернего воркера</translation>
+    </message>
+    <message>
+      <source>Forwarded context between workers</source>
+      <translation>Пересылаемый контекст между воркерами</translation>
     </message>
   </context>
   <context>
@@ -2184,6 +2206,99 @@ References: %1</source>
       <source>Autocomplete response</source>
       <translation>Ответ автодополнения</translation>
     </message>
+    <message>
+      <source>New blitz project</source>
+      <translation>Новый блиц-проект</translation>
+    </message>
+    <message>
+      <source>Blitz list</source>
+      <translation>Блиц-лист</translation>
+    </message>
+    <message>
+      <source>Blitz %1</source>
+      <translation>Блиц %1</translation>
+    </message>
+    <message>
+      <source>No blitz projects yet</source>
+      <translation>Блиц-проектов пока нет</translation>
+    </message>
+    <message>
+      <source>Delete blitz project</source>
+      <translation>Удалить блиц-проект</translation>
+    </message>
+    <message>
+      <source>Delete the blitz project "%1"?
+Its folder and all files will be removed.</source>
+      <translation>Удалить блиц-проект «%1»?
+Папка и все файлы будут удалены.</translation>
+    </message>
+    <message>
+      <source>Could not create a blitz project.
+%1</source>
+      <translation>Не удалось создать блиц-проект.
+%1</translation>
+    </message>
+    <message>
+      <source>Could not delete the blitz project folder.
+%1</source>
+      <translation>Не удалось удалить папку блиц-проекта.
+%1</translation>
+    </message>
+    <message>
+      <source>Blitz project deleted: %1</source>
+      <translation>Блиц-проект удалён: %1</translation>
+    </message>
+    <message>
+      <source>Rename</source>
+      <translation>Переименовать</translation>
+    </message>
+    <message>
+      <source>working</source>
+      <translation>работает</translation>
+    </message>
+    <message>
+      <source>idle</source>
+      <translation>ожидает</translation>
+    </message>
+    <message>
+      <source>root</source>
+      <translation>корень</translation>
+    </message>
+    <message>
+      <source>child</source>
+      <translation>потомок</translation>
+    </message>
+    <message>
+      <source>The continuation answer was not applied: the chat was not found.</source>
+      <translation>Ответ на продолжение не применён: чат не найден.</translation>
+    </message>
+    <message>
+      <source>The answer to the interruption was not applied: the chat was not found.</source>
+      <translation>Ответ на прерывание не применён: чат не найден.</translation>
+    </message>
+    <message>
+      <source>Close project</source>
+      <translation>Закрыть проект</translation>
+    </message>
+    <message>
+      <source>Unique</source>
+      <translation>Unique</translation>
+    </message>
+    <message>
+      <source>Notice</source>
+      <translation>Уведомление</translation>
+    </message>
+    <message>
+      <source>The agent is working: this message will reach it at the next step</source>
+      <translation>Агент работает: это сообщение дойдёт до него на следующем шаге</translation>
+    </message>
+  </context>
+  <context>
+    <name>BlitzProjects</name>
+    <message>
+      <source>Empty %1</source>
+      <translation>Пустой %1</translation>
+    </message>
   </context>
   <context>
     <name>McpHub</name>
@@ -2222,6 +2337,78 @@ References: %1</source>
       <location filename="../src/mcphub.cpp" line="1009" />
       <source>error: %1</source>
       <translation>ошибка: %1</translation>
+    </message>
+    <message>
+      <source>not started</source>
+      <translation>не запущен</translation>
+    </message>
+    <message>
+      <source>No such MCP server in the settings: %1</source>
+      <translation>Такого MCP-сервера нет в настройках: %1</translation>
+    </message>
+    <message>
+      <source>MCP server is disabled in the settings: %1</source>
+      <translation>MCP-сервер отключён в настройках: %1</translation>
+    </message>
+    <message>
+      <source>All %1 MCP instances are busy.</source>
+      <translation>Все экземпляры MCP (%1) заняты.</translation>
+    </message>
+    <message>
+      <source>MCP server failed to start.</source>
+      <translation>MCP-сервер не запустился.</translation>
+    </message>
+    <message>
+      <source>This MCP instance belongs to another worker.</source>
+      <translation>Этот экземпляр MCP принадлежит другому воркеру.</translation>
+    </message>
+    <message>
+      <source>No such MCP instance: %1</source>
+      <translation>Такого экземпляра MCP нет: %1</translation>
+    </message>
+    <message>
+      <source>MCP instances: %1 of %2 used</source>
+      <translation>Экземпляры MCP: занято %1 из %2</translation>
+    </message>
+    <message>
+      <source>No MCP servers are configured.</source>
+      <translation>MCP-серверы не настроены.</translation>
+    </message>
+    <message>
+      <source>Templates:</source>
+      <translation>Шаблоны:</translation>
+    </message>
+    <message>
+      <source>  %1 (%2, %3)</source>
+      <translation>  %1 (%2, %3)</translation>
+    </message>
+    <message>
+      <source>enabled</source>
+      <translation>включён</translation>
+    </message>
+    <message>
+      <source>No instance is open. Open one with mcp_control action=open.</source>
+      <translation>Ни один экземпляр не открыт. Откройте его через mcp_control action=open.</translation>
+    </message>
+    <message>
+      <source>Open instances:</source>
+      <translation>Открытые экземпляры:</translation>
+    </message>
+    <message>
+      <source>%1 tools</source>
+      <translation>%1 инструментов</translation>
+    </message>
+    <message>
+      <source>starting…</source>
+      <translation>запуск…</translation>
+    </message>
+    <message>
+      <source>  %1: %2, owner %3, %4</source>
+      <translation>  %1: %2, владелец %3, %4</translation>
+    </message>
+    <message>
+      <source>The MCP server "%1" is not open. Call mcp_control with action=open and server=%1 first.</source>
+      <translation>MCP-сервер "%1" не открыт. Сначала вызовите mcp_control с action=open и server=%1.</translation>
     </message>
   </context>
   <context>
@@ -2314,6 +2501,10 @@ References: %1</source>
     <message>
       <source>Network error: %1</source>
       <translation>Ошибка сети: %1</translation>
+    </message>
+    <message>
+      <source>The local model server is not available.</source>
+      <translation>Локальный сервер модели недоступен.</translation>
     </message>
   </context>
   <context>
@@ -2904,6 +3095,10 @@ Why: %1</source>
     <message>
       <source>tool</source>
       <translation>инструмент</translation>
+    </message>
+    <message>
+      <source>local model=%1</source>
+      <translation>локальная модель=%1</translation>
     </message>
   </context>
   <context>
@@ -3763,10 +3958,10 @@ Purpose: %1</source>
       <location filename="../src/settingspage.cpp" line="1544" />
       <source>
 
-This also deletes worker presets that reference these profiles, and live workers of the current project with these models.</source>
+Live workers of the current project with these models will be removed. Worker presets that reference these profiles are kept and marked with a missing profile until you choose another one.</source>
       <translation>
 
-Это также удалит пресеты воркеров, которые ссылаются на эти профили, и живых воркеров текущего проекта с этими моделями.</translation>
+Живые воркеры текущего проекта с этими моделями будут удалены. Пресеты воркеров, которые ссылаются на эти профили, сохраняются и помечаются как имеющие отсутствующий профиль, пока вы не выберете другой.</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1550" />
@@ -4046,6 +4241,14 @@ The last profile cannot be deleted.</source>
       <location filename="../src/settingspage.cpp" line="2439" />
       <source>profile not found</source>
       <translation>профиль не найден</translation>
+    </message>
+    <message>
+      <source>profile not found: %1</source>
+      <translation>профиль не найден: %1</translation>
+    </message>
+    <message>
+      <source>The model profile "%1" was deleted or renamed. The preset is kept; open it and choose another profile.</source>
+      <translation>Профиль модели "%1" удалён или переименован. Пресет сохранён; откройте его и выберите другой профиль.</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="2262" />
@@ -4897,6 +5100,10 @@ Continue working or finish the task?</source>
       <location filename="../src/worker.cpp" line="2753" />
       <source>Continue working or finish the task?</source>
       <translation>Продолжить работу или завершить задачу?</translation>
+    </message>
+    <message>
+      <source>The agent is still busy after waiting; nothing was sent.</source>
+      <translation>Агент всё ещё занят после ожидания; ничего не отправлено.</translation>
     </message>
   </context>
   <context>
@@ -5805,6 +6012,10 @@ Continue working or finish the task?</source>
         <source>Open help for this panel</source>
         <translation>Открыть справку по этой панели</translation>
     </message>
+    <message>
+        <source>Other panels</source>
+        <translation>Другие панели</translation>
+    </message>
   </context>
   <context>
     <name>Hotkeys</name>
@@ -5960,6 +6171,18 @@ Continue working or finish the task?</source>
       <source>Help</source>
       <translation>Справка</translation>
     </message>
+    <message>
+      <source>New blitz project</source>
+      <translation>Новый блиц-проект</translation>
+    </message>
+    <message>
+      <source>Close project</source>
+      <translation>Закрыть проект</translation>
+    </message>
+    <message>
+      <source>Blitz list</source>
+      <translation>Блиц-лист</translation>
+    </message>
   </context>
   <context>
     <name>LocalServer</name>
@@ -5986,6 +6209,69 @@ Continue working or finish the task?</source>
     <message>
       <source>The llama.cpp server is missing: %1. Run %2 to download it.</source>
       <translation>Сервер llama.cpp не найден: %1. Запустите %2, чтобы скачать его.</translation>
+    </message>
+    <message>
+      <source>Not enough free memory to start the local model %1: it needs about %2 MB (%3 MB for the model plus %4 MB of reserve) and only %5 MB are free. Close other programs or stop another local model and try again.</source>
+      <translation>Недостаточно свободной памяти для запуска локальной модели %1: нужно около %2 МБ (%3 МБ для модели плюс %4 МБ запаса), а свободно только %5 МБ. Закройте другие программы или остановите другую локальную модель и повторите попытку.</translation>
+    </message>
+    <message>
+      <source>Unknown local model: %1</source>
+      <translation>Неизвестная локальная модель: %1</translation>
+    </message>
+    <message>
+      <source>Cannot start the local server %1: %2</source>
+      <translation>Не удалось запустить локальный сервер %1: %2</translation>
+    </message>
+    <message>
+      <source>The local server of %1 did not answer on port %2 within %3 seconds.</source>
+      <translation>Локальный сервер модели %1 не ответил на порту %2 за %3 с.</translation>
+    </message>
+    <message>
+      <source>The process has ended: %1</source>
+      <translation>Процесс завершился: %1</translation>
+    </message>
+    <message>
+      <source>See the log %1.</source>
+      <translation>Смотрите журнал %1.</translation>
+    </message>
+    <message>
+      <source>The local model %1 is still loading.</source>
+      <translation>Локальная модель %1 всё ещё загружается.</translation>
+    </message>
+    <message>
+      <source>Port %1 of the local model %2 is taken by another program. Free the port or change it in config/models.ini.</source>
+      <translation>Порт %1 локальной модели %2 занят другой программой. Освободите порт или измените его в config/models.ini.</translation>
+    </message>
+    <message>
+      <source>The local model %1 is not downloaded. Download it in Settings - Local models.</source>
+      <translation>Локальная модель %1 не скачана. Скачайте её в Настройки - Локальные модели.</translation>
+    </message>
+    <message>
+      <source>Port %1 of the local model %2 is taken by another program.</source>
+      <translation>Порт %1 локальной модели %2 занят другой программой.</translation>
+    </message>
+    <message>
+      <source>The local model %1 is not downloaded.</source>
+      <translation>Локальная модель %1 не скачана.</translation>
+    </message>
+    <message>
+      <source>The llama.cpp server is missing: %1.</source>
+      <translation>Сервер llama.cpp не найден: %1.</translation>
+    </message>
+    <message>
+      <source>The local model %1 is starting.</source>
+      <translation>Локальная модель %1 запускается.</translation>
+    </message>
+  </context>
+  <context>
+    <name>QWidgetTextControl</name>
+    <message>
+      <source>&amp;Copy</source>
+      <translation>&amp;Копировать</translation>
+    </message>
+    <message>
+      <source>&amp;Paste</source>
+      <translation>&amp;Вставить</translation>
     </message>
   </context>
 </TS>

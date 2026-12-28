@@ -14,12 +14,17 @@
 
 class ChatSession;
 struct ProjectUiState;
+struct OpenProject;
 class ComposerInput;
 class ConversationWidget;
 class GraphThumb;
 class QDockWidget;
+class QTabBar;
+class DockTitleBar;
+class QListWidget;
 class JournalWidget;
 class ProjectTreeDock;
+class ProjectContext;
 class ProjectWorkspace;
 class QAction;
 class QCheckBox;
@@ -34,12 +39,14 @@ class QPlainTextEdit;
 class QProgressBar;
 class QPushButton;
 class QSplitter;
+class QStackedWidget;
 class QShowEvent;
 class QTabWidget;
 class QThread;
 class QTimer;
 class QToolButton;
 class SessionTabBar;
+class SessionTabWidget;
 class SettingsPage;
 class TeamSchemaDialog;
 class UpdateChecker;
@@ -78,11 +85,15 @@ protected:
 #endif
 
 private slots:
+    void sltActiveProjectContextChanged(ProjectContext *context);
     void sltClear();
     void sltResetWorkspace();
     void sltOpenProject();
+    void sltOpenProjectFromMenu();
+    void sltCloseProject();
     void sltNewProjectDirectory();
     void sltNewProjectExisting();
+    void sltNewBlitzProject();
     void sltOpenLastProject();
     void sltOpenRecentProject();
     void sltRebuildRecentMenu();
@@ -254,6 +265,8 @@ private:
     void waitForChatSave();
     void saveAppWindowLayout();
     void restoreAppWindowLayout();
+    void saveDockLayoutState();
+    void restoreDockLayoutState();
     void applySavedDockSizes();
     void saveProjectUiState();
     void restoreProjectUiState(bool preferJournalIfEmpty);
@@ -269,12 +282,35 @@ private:
     QString nextChatTitle();
     void loadSettings();
     void applyProjectDirectory(bool loadFileChanges = true, bool bindTree = true);
-    void promptOrphanProjectPresets();
     bool retireProjectStore(QString storeDir);
     void ensureProjectStore();
     void persistAndStopCurrentProject();
     void discardSessionUi();
     void switchToProject(QString workspaceRoot, bool loadExisting);
+    void connectWorkerManager(WorkerManager *manager);
+    OpenProject *bundleForContext(ProjectContext *context) const;
+    OpenProject *bundleForRoot(const QString &root) const;
+    OpenProject *bundleForManager(WorkerManager *manager) const;
+    OpenProject *bundleForWorker(Worker *worker) const;
+    OpenProject *bundleForAgent(QObject *agent) const;
+    SessionTabWidget *createSessionTabs(QWidget *parent);
+    WorkerGraphWidget *createGraphWidget();
+    JournalWidget *createJournalWidget(const QString &storeDir);
+    OpenProject *createProjectBundle(const QString &root);
+    void destroyProjectBundle(OpenProject *bundle, bool stopWorkers);
+    void closeProjectBundle(OpenProject *bundle);
+    void shutdownOpenProjects();
+    void persistActiveProjectForSwitch();
+    void persistBundleForClose(OpenProject *bundle);
+    void saveBundleChats(OpenProject *bundle, bool wait);
+    void storeActiveBundleState();
+    void applyBundleToWindow(OpenProject *bundle);
+    void activateOpenProject(OpenProject *bundle);
+    void activateEmptyProjectState();
+    void updateBundleUiAfterActivation();
+    void rebuildOpenProjectsMenu();
+    ChatSession *createSessionForBundle(OpenProject *bundle, QString id, QString title);
+    bool activateSessionTab(ChatSession *session, bool makeCurrent);
     /** Confirm the end of a project load in the status bar and keep it visible. */
     void announceProjectLoaded();
     /** Show the non-modal debug window (hidden request #7.DEBUG.window). */
@@ -304,6 +340,25 @@ private:
     bool openHelpMenu(const QString &menuCode, const QString &itemCode, QString *reason);
     /** Put the project tree dock back into the layout and make it visible. */
     void showProjectTreeDock();
+    /** Rebuild the Blitz list dock from the blitz folder on disk. */
+    void refreshBlitzList();
+    void sltToggleBlitzDock();
+    void updateWindowDockActions();
+    QMenu *createPopupMenu() override;
+    /** Recalculate the blitz name from the root worker title and refresh list/menu. */
+    void syncBlitzNameForBundle(OpenProject *bundle);
+    /** Start the in-place rename of one blitz row (F2 or context menu). */
+    void startBlitzRename(const QString &root);
+    /** Schedule hiding Qt's tab bars of tabified docks and updating list buttons. */
+    void scheduleDockTabBars();
+    void configureDockTabBars();
+    void configureDockTabBar(QTabBar *bar);
+    QList<QDockWidget *> stackedDocksInOrder(QDockWidget *dock) const;
+    void showDockPanelsMenu(DockTitleBar *bar, QDockWidget *dock);
+    /** Open an existing blitz project or activate its open instance. */
+    void openBlitzProject(const QString &root);
+    /** Close (if open), confirm and delete a blitz project folder. */
+    void deleteBlitzProject(const QString &root);
     /** Apply the key combinations of the registry to the actions of the window. */
     void applyHotkeys();
     /** The actions that answer to one command of the registry. */
@@ -378,7 +433,19 @@ private:
     /** Feeds the autocomplete with the talk of the main worker. */
     void updateAutocompleteContext();
 
-    ProjectWorkspace    *_workspace;
+    ProjectWorkspace *projectWorkspace() const;
+    ProjectContext      *_boundContext;
+    OpenProject         *_activeProject;
+    QList<OpenProject *> _openProjects;
+    WorkerManager       *_emptyWorkers;
+    QTabWidget          *_emptyTabs;
+    JournalWidget       *_emptyJournal;
+    WorkerGraphWidget   *_emptyGraph;
+    SettingsPage        *_emptyProjectSettingsPage;
+    QStackedWidget      *_projectStack;
+    QList<QAction *>     _openProjectActions;
+    QAction             *_projectListSeparator;
+    QAction             *_closeProjectAction;
     WorkerManager       *_workers;
     QList<ChatSession *> _sessions;
     QTabWidget          *_tabs;
@@ -396,6 +463,10 @@ private:
     SettingsPage        *_projectSettingsPage;
     ProjectTreeDock     *_projectDock;
     QDockWidget         *_graphThumbDock;
+    QDockWidget         *_blitzDock;
+    QListWidget         *_blitzList;
+    QLabel              *_blitzEmptyLabel;
+    bool                 _dockTabsPending;
     QMenu               *_fileMenu;
     QMenu               *_windowMenu;
     QMenu               *_workerMenu;
@@ -410,6 +481,7 @@ private:
     QAction             *_projectTreeAction;
     QAction             *_windowGraphAction;
     QAction             *_windowJournalAction;
+    QAction             *_windowBlitzAction;
     QAction             *_windowSettingsAction;
     QAction             *_workerCompactAction;
     QAction             *_workerInterruptAction;
@@ -423,6 +495,7 @@ private:
     QMenu               *_newProjectMenu;
     QAction             *_newProjectDirectoryAction;
     QAction             *_newProjectExistingAction;
+    QAction             *_newBlitzProjectAction;
     QAction             *_openLastAction;
     QAction             *_fileClearAction;
     QAction             *_clearAction;
@@ -493,6 +566,7 @@ private:
     QString              _pendingRetireStore;
     bool                 _pendingSwitchLoad;
     int                  _pendingSwitchTries;
+    bool                 _pendingBlitzFocus;
     UpdateChecker       *_updateChecker;
     bool                 _updateCheckScheduled;
     bool                 _vcsBusy;

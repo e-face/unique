@@ -1,7 +1,11 @@
 #ifndef CHECKSTYLE_H
 #define CHECKSTYLE_H
 
+#include <QIcon>
 #include <QProxyStyle>
+#include <QString>
+
+class QMenu;
 
 /**
  * @brief One checkbox look for the whole program.
@@ -24,6 +28,12 @@ public:
 
     /** Side of the checkbox square in pixels. */
     static int indicatorSide();
+    /** Themed checkbox square for menus and other icon-only places. */
+    static QIcon checkboxIcon(bool checked);
+    /** Style sheet of menus whose items carry the checkbox icon: 3 px left of the square. */
+    static QString checkboxMenuStyleSheet();
+    /** Applies the shared checkbox-menu indent and icon shift to a menu. */
+    static void styleCheckboxMenu(QMenu *menu);
 
     void drawPrimitive(PrimitiveElement element, const QStyleOption *option,
                        QPainter *painter, const QWidget *widget = 0) const override;

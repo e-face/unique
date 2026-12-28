@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "projectcontext.h"
 #include "logoactivity.h"
 //----------------------------------------------
 #include "agent.h"
@@ -16,6 +17,7 @@
 #include "idgen.h"
 #include "balancedialog.h"
 #include "chatsession.h"
+#include "checkstyle.h"
 #include "composerinput.h"
 #include "conversationwidget.h"
 #include "docktitlebar.h"
@@ -31,6 +33,7 @@
 #include "projecttreedock.h"
 #include "projectworkspace.h"
 #include "recentprojects.h"
+#include "blitzprojects.h"
 #include "requesthistory.h"
 #include "settingspage.h"
 #include "shellwindow.h"
@@ -45,11 +48,17 @@
 //----------------------------------------------
 #include <QAction>
 #include <QApplication>
+#include <QIcon>
+#include <QStyle>
+#include <QStyleOptionButton>
+#include <QStyleOptionFrame>
+#include <QtMath>
 #include <QGuiApplication>
 #include <QScreen>
 #include <QCheckBox>
 #include <QColor>
 #include <QCloseEvent>
+#include <QContextMenuEvent>
 #include <QComboBox>
 #include <QDateTime>
 #include <QElapsedTimer>
@@ -61,6 +70,7 @@
 #include <QEvent>
 #include <QEventLoop>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QVBoxLayout>
 #include <QFileDialog>
 #include <QInputDialog>
@@ -82,6 +92,7 @@
 #include <QBuffer>
 #include <QKeySequence>
 #include <QLabel>
+#include <QListWidget>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
@@ -91,6 +102,7 @@
 #include <QMetaObject>
 #include <QKeyEvent>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QUrl>
 #include <QTextCursor>
 #include <QTemporaryFile>
@@ -112,6 +124,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidget>
+#include <functional>
 #include <QPainter>
 #include <QPaintEvent>
 #include <QPen>
@@ -125,6 +138,138 @@
 #endif
 
 //----------------------------------------------
+
+class BlitzDeleteButton : public QToolButton
+{
+public:
+    explicit BlitzDeleteButton(QWidget *parent = 0)
+        : QToolButton(parent)
+    {
+        setObjectName(QString::fromUtf8("blitzDeleteButton"));
+        setFixedSize(18, 18);
+        setAutoRaise(true);
+        setFocusPolicy(Qt::NoFocus);
+        setCursor(Qt::PointingHandCursor);
+        setToolButtonStyle(Qt::ToolButtonIconOnly);
+        setText(QString());
+    }
+
+protected:
+    virtual void enterEvent(QEvent *event)
+    {
+        QToolButton::enterEvent(event);
+        update();
+    }
+    virtual void leaveEvent(QEvent *event)
+    {
+        QToolButton::leaveEvent(event);
+        update();
+    }
+    virtual void paintEvent(QPaintEvent *)
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        AppSettings *s = AppSettings::instance();
+        const bool light = s->isLightTheme();
+        QColor bg = underMouse() ? QColor(0xC4, 0x2B, 0x1C)
+                                 : (light ? QColor(0x8C, 0x8C, 0x8C)
+                                          : QColor(0x74, 0x7C, 0x86));
+        p.setPen(Qt::NoPen);
+        p.setBrush(bg);
+        p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+        p.setPen(QPen(Qt::white, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        const qreal cx = width() / 2.0;
+        const qreal cy = height() / 2.0;
+        const qreal d = 3.4;
+        p.drawLine(QPointF(cx - d, cy - d), QPointF(cx + d, cy + d));
+        p.drawLine(QPointF(cx + d, cy - d), QPointF(cx - d, cy + d));
+    }
+};
+
+//----------------------------------------------
+
+class BlitzRowClickFilter : public QObject
+{
+public:
+    explicit BlitzRowClickFilter(std::function<void()> onDoubleClick,
+                                 std::function<void(const QPoint &)> onMenu = std::function<void(const QPoint &)>(),
+                                 QObject *parent = 0)
+        : QObject(parent)
+        , _onDoubleClick(onDoubleClick)
+        , _onMenu(onMenu)
+    {
+    }
+
+protected:
+    virtual bool eventFilter(QObject *, QEvent *event)
+    {
+        if (!event)
+            return false;
+        if (event->type() == QEvent::MouseButtonDblClick
+            || event->type() == QEvent::MouseButtonRelease)
+        {
+            QMouseEvent *mouse = static_cast<QMouseEvent *>(event);
+            if (event->type() == QEvent::MouseButtonRelease
+                && mouse->button() != Qt::LeftButton)
+                return false;
+            if (_onDoubleClick)
+                _onDoubleClick();
+            return true;
+        }
+        if (event->type() == QEvent::ContextMenu && _onMenu)
+        {
+            QContextMenuEvent *menuEvent = static_cast<QContextMenuEvent *>(event);
+            _onMenu(menuEvent->globalPos());
+            return true;
+        }
+        return false;
+    }
+
+private:
+    std::function<void()> _onDoubleClick;
+    std::function<void(const QPoint &)> _onMenu;
+};
+
+class BlitzRenameKeyFilter : public QObject
+{
+public:
+    explicit BlitzRenameKeyFilter(std::function<void()> onCancel,
+                                  QObject *parent = 0)
+        : QObject(parent)
+        , _onCancel(onCancel)
+    {
+    }
+
+protected:
+    virtual bool eventFilter(QObject *watched, QEvent *event)
+    {
+        if (!event)
+            return false;
+        if (event->type() == QEvent::KeyPress)
+        {
+            QKeyEvent *keyEvent = static_cast<QKeyEvent *>(event);
+            if (keyEvent->key() == Qt::Key_Escape)
+            {
+                if (_onCancel)
+                    _onCancel();
+                return true;
+            }
+        }
+        else if (event->type() == QEvent::FocusOut)
+        {
+            QWidget *widget = qobject_cast<QWidget *>(watched);
+            if (widget && widget->property("blitzEditing").toBool())
+            {
+                if (_onCancel)
+                    _onCancel();
+            }
+        }
+        return false;
+    }
+
+private:
+    std::function<void()> _onCancel;
+};
 
 class ProjectStoreTrashThread : public QThread
 {
@@ -645,10 +790,53 @@ private:
 
 //----------------------------------------------
 
+struct OpenProject
+{
+    OpenProject()
+        : context(0)
+        , workers(0)
+        , tabs(0)
+        , journal(0)
+        , graph(0)
+        , projectSettingsPage(0)
+        , nextChatNumber(0)
+        , storeEnabled(false)
+        , graphDirty(true)
+        , chatsLoaded(false)
+    {
+    }
+
+    QString root;
+    ProjectContext *context;
+    WorkerManager *workers;
+    SessionTabWidget *tabs;
+    JournalWidget *journal;
+    WorkerGraphWidget *graph;
+    SettingsPage *projectSettingsPage;
+    QList<ChatSession *> sessions;
+    int nextChatNumber;
+    QString pendingActiveId;
+    QString composerDraft;
+    bool storeEnabled;
+    bool graphDirty;
+    bool chatsLoaded;
+};
+
+//----------------------------------------------
+
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
-    , _workspace(new ProjectWorkspace(this))
-    , _workers(new WorkerManager(_workspace, this))
+    , _boundContext(0)
+    , _activeProject(0)
+    , _emptyWorkers(0)
+    , _emptyTabs(0)
+    , _emptyJournal(0)
+    , _emptyGraph(0)
+    , _emptyProjectSettingsPage(0)
+    , _projectStack(0)
+    , _projectListSeparator(0)
+    , _closeProjectAction(0)
+    , _workers(new WorkerManager(static_cast<ProjectContext *>(0), this))
     , _tabs(0)
     , _tabBar(0)
     , _tabBlinkTimer(0)
@@ -664,6 +852,10 @@ MainWindow::MainWindow(QWidget *parent)
     , _projectSettingsPage(0)
     , _projectDock(0)
     , _graphThumbDock(0)
+    , _blitzDock(0)
+    , _blitzList(0)
+    , _blitzEmptyLabel(0)
+    , _dockTabsPending(false)
     , _fileMenu(0)
     , _windowMenu(0)
     , _workerMenu(0)
@@ -678,6 +870,7 @@ MainWindow::MainWindow(QWidget *parent)
     , _projectTreeAction(0)
     , _windowGraphAction(0)
     , _windowJournalAction(0)
+    , _windowBlitzAction(0)
     , _windowSettingsAction(0)
     , _workerCompactAction(0)
     , _workerInterruptAction(0)
@@ -690,6 +883,7 @@ MainWindow::MainWindow(QWidget *parent)
     , _newProjectMenu(0)
     , _newProjectDirectoryAction(0)
     , _newProjectExistingAction(0)
+    , _newBlitzProjectAction(0)
     , _openLastAction(0)
     , _fileClearAction(0)
     , _clearAction(0)
@@ -747,6 +941,7 @@ MainWindow::MainWindow(QWidget *parent)
     , _chatSavePending(false)
     , _pendingSwitchLoad(false)
     , _pendingSwitchTries(0)
+    , _pendingBlitzFocus(false)
     , _updateChecker(new UpdateChecker(this))
     , _updateCheckScheduled(false)
     , _vcsBusy(false)
@@ -773,6 +968,11 @@ MainWindow::MainWindow(QWidget *parent)
     setStatusBar(new PillStatusBar(this));
 
     setupUi();
+    _emptyWorkers = _workers;
+    _emptyTabs = _tabs;
+    _emptyJournal = _journal;
+    _emptyGraph = _graph;
+    _emptyProjectSettingsPage = _projectSettingsPage;
     setupCaption();
     setupMenus();
     applyHotkeys();
@@ -780,18 +980,12 @@ MainWindow::MainWindow(QWidget *parent)
             this, SLOT(sltLocaleChanged(QString)));
     connect(AppSettings::instance(), SIGNAL(modelLanguageChanged(QString)),
             this, SLOT(sltModelLanguageChanged(QString)));
-    connect(_workers, SIGNAL(workerCreated(Worker*)),
-            this, SLOT(sltWorkerCreated(Worker*)));
-    connect(_workers, SIGNAL(workerAboutToBeRemoved(Worker*)),
-            this, SLOT(sltWorkerAboutToBeRemoved(Worker*)));
-    connect(_workers, SIGNAL(treeChanged()),
-            this, SLOT(sltWorkerTreeChanged()));
+    connectWorkerManager(_workers);
     connect(AppSettings::instance(), SIGNAL(usageChanged()),
             this, SLOT(sltUsageChanged()));
-    connect(FileChangeStore::instance(), SIGNAL(loadProgress(int,int,QString)),
-            this, SLOT(sltFileChangeLoadProgress(int,int,QString)));
-    connect(FileChangeStore::instance(), SIGNAL(changed()),
-            this, SLOT(sltRefreshProjectMeters()));
+    connect(ProjectContext::notifier(), SIGNAL(activeChanged(ProjectContext*)),
+            this, SLOT(sltActiveProjectContextChanged(ProjectContext*)));
+    sltActiveProjectContextChanged(ProjectContext::active());
     loadSettings();
     applyProjectDirectory();
     // Every downloaded local model has its profile: a missing one (for example
@@ -813,8 +1007,12 @@ MainWindow::~MainWindow()
     _closing = true;
     waitForChatLoad();
     saveAppWindowLayout();
-    saveOpenChats(true);
-    sltSaveSettings();
+    if (_activeProject)
+    {
+        saveOpenChats(true);
+        sltSaveSettings();
+    }
+    shutdownOpenProjects();
 }
 
 //----------------------------------------------
@@ -826,9 +1024,13 @@ void MainWindow::closeEvent(QCloseEvent *event)
     if (statusBar())
         statusBar()->showMessage(tr("Saving…"));
     saveAppWindowLayout();
-    saveProjectUiState();
-    saveOpenChats(true);
-    sltSaveSettings();
+    if (_activeProject)
+    {
+        saveProjectUiState();
+        saveOpenChats(true);
+        sltSaveSettings();
+    }
+    shutdownOpenProjects();
     QMainWindow::closeEvent(event);
 }
 
@@ -840,6 +1042,8 @@ void MainWindow::showEvent(QShowEvent *event)
 #ifdef Q_OS_WIN
     polishWindowsFrame();
 #endif
+    refreshBlitzList();
+    configureDockTabBars();
     // One automatic check after the window is shown: in the constructor the window is not visible yet.
     if (!_updateCheckScheduled && _updateChecker)
     {
@@ -882,12 +1086,15 @@ void MainWindow::syncComposerSplitterToHint()
     int want = 0;
     if (_composerSplitterUserMoved)
     {
-        // The user's handle position is kept; only the minimum height that
-        // shows attachments and a multi-line editor is enforced.
+        // The user's handle position is kept; only the minimum heights that
+        // would hide the tab area or the composer are enforced.
         const int minHeight = _composerBar->minimumSizeHint().height();
-        if (sizes.at(1) >= minHeight)
+        const int minTop = qMax(60, _projectStack
+                                         ? _projectStack->minimumSizeHint().height()
+                                         : 0);
+        if (sizes.at(1) >= minHeight && sizes.at(0) >= minTop)
             return;
-        want = minHeight;
+        want = qMax(minHeight, total - minTop);
     }
     else
     {
@@ -935,6 +1142,61 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         && _composerSplitter && !_composerSplitterAdjusting)
     {
         syncComposerSplitterToHint();
+    }
+    if (watched == _blitzDock && event && event->type() == QEvent::Show && _blitzList)
+    {
+        // Blitz folders are created outside the program too: refresh the list
+        // every time the dock is shown again.
+        refreshBlitzList();
+    }
+    if (watched == this && event && event->type() == QEvent::WindowActivate
+        && _blitzList && !_closing)
+    {
+        // Returning to the window is the second moment the disk may hold new
+        // blitz projects; the active blitz row is selected again as well.
+        refreshBlitzList();
+    }
+    if ((watched == this || watched == _projectDock || watched == _graphThumbDock
+         || watched == _blitzDock)
+        && event
+        && (event->type() == QEvent::LayoutRequest || event->type() == QEvent::Show
+            || event->type() == QEvent::Hide || event->type() == QEvent::WindowTitleChange
+            || event->type() == QEvent::Polish || event->type() == QEvent::ParentChange
+            || event->type() == QEvent::ChildAdded || event->type() == QEvent::ChildRemoved))
+    {
+        scheduleDockTabBars();
+    }
+    if (QTabBar *bar = qobject_cast<QTabBar *>(watched))
+    {
+        // Qt's dock group window shows its tab bar again on every layout pass.
+        // Cancel the show event and leave the bar in the hidden state without
+        // calling hide() here: hide() triggers another layout pass and may
+        // destroy the group window while its event is still being delivered.
+        if (event && event->type() == QEvent::Show && bar != _tabBar
+            && !qobject_cast<QTabWidget *>(bar->parentWidget()))
+        {
+            bar->setAttribute(Qt::WA_WState_Hidden, true);
+            bar->setAttribute(Qt::WA_WState_Visible, false);
+            scheduleDockTabBars();
+            return true;
+        }
+        if (event
+            && (event->type() == QEvent::LayoutRequest || event->type() == QEvent::Hide
+                || event->type() == QEvent::Resize || event->type() == QEvent::ParentChange
+                || event->type() == QEvent::StyleChange || event->type() == QEvent::FontChange
+                || event->type() == QEvent::PaletteChange || event->type() == QEvent::Polish))
+        {
+            scheduleDockTabBars();
+        }
+    }
+    if (watched == _blitzList && event && event->type() == QEvent::KeyPress)
+    {
+        QKeyEvent *keyEvent = static_cast<QKeyEvent *>(event);
+        if (keyEvent->key() == Qt::Key_F2 && _blitzList->currentItem())
+        {
+            startBlitzRename(_blitzList->currentItem()->data(Qt::UserRole).toString());
+            return true;
+        }
     }
     if (watched == _composer && event && event->type() == QEvent::KeyPress)
     {
@@ -1030,7 +1292,7 @@ void MainWindow::sltResetWorkspace()
         return;
     }
 
-    const QString root = _workspace->root();
+    const QString root = projectWorkspace()->root();
     const QString store = AppSettings::projectStoreDir(root);
 
     discardSessionUi();
@@ -1136,6 +1398,33 @@ QString MainWindow::workspaceRootFromSelection(QString selected) const
     if (QDir(AppSettings::projectStoreDir(path)).exists())
         return path;
     return QString();
+}
+
+//----------------------------------------------
+
+void MainWindow::sltActiveProjectContextChanged(ProjectContext *context)
+{
+    if (_boundContext)
+    {
+        disconnect(_boundContext, 0, this, 0);
+        _boundContext = 0;
+    }
+    _boundContext = context;
+    if (_boundContext)
+    {
+        connect(_boundContext, SIGNAL(fileChangeLoadProgress(int,int,QString)),
+                this, SLOT(sltFileChangeLoadProgress(int,int,QString)));
+        connect(_boundContext, SIGNAL(fileChangesChanged()),
+                this, SLOT(sltRefreshProjectMeters()));
+    }
+}
+
+//----------------------------------------------
+
+ProjectWorkspace *MainWindow::projectWorkspace() const
+{
+    ProjectContext *context = ProjectContext::active();
+    return context ? context->workspace() : 0;
 }
 
 //----------------------------------------------
@@ -1310,35 +1599,722 @@ void MainWindow::announceProjectLoaded()
 
 //----------------------------------------------
 
+SessionTabWidget *MainWindow::createSessionTabs(QWidget *parent)
+{
+    SessionTabWidget *tabs = new SessionTabWidget(parent);
+    tabs->setDocumentMode(true);
+    tabs->setTabsClosable(true);
+    tabs->setMovable(true);
+    tabs->setElideMode(Qt::ElideRight);
+    tabs->setUsesScrollButtons(true);
+    SessionTabBar *bar = tabs->sessionBar();
+    connect(tabs, SIGNAL(tabCloseRequested(int)),
+            this, SLOT(sltTabCloseRequested(int)));
+    connect(tabs, SIGNAL(currentChanged(int)),
+            this, SLOT(sltCurrentTabChanged(int)));
+    connect(bar, SIGNAL(tabMoved(int,int)), this, SLOT(updateBusyTabs()));
+    connect(bar, SIGNAL(tabMoved(int,int)), this, SLOT(sltFlushSaveChats()));
+    return tabs;
+}
+
+//----------------------------------------------
+
+WorkerGraphWidget *MainWindow::createGraphWidget()
+{
+    WorkerGraphWidget *graph = new WorkerGraphWidget();
+    connect(graph, SIGNAL(workerActivated(QString)),
+            this, SLOT(sltWorkerActivated(QString)));
+    connect(graph, SIGNAL(toolRemoveRequested(QString)),
+            this, SLOT(sltToolRemoveRequested(QString)));
+    connect(graph, SIGNAL(workerRemoveRequested(QString)),
+            this, SLOT(sltWorkerRemoveRequested(QString)));
+    connect(graph, SIGNAL(workerInterruptRequested(QString)),
+            this, SLOT(sltWorkerForceStopById(QString)));
+    connect(graph, SIGNAL(reportToParentRequested(QString)),
+            this, SLOT(sltWorkerForceReportById(QString)));
+    connect(graph, SIGNAL(workerProfileChangeRequested(QString,QString)),
+            this, SLOT(sltWorkerProfileChangeRequested(QString,QString)));
+    return graph;
+}
+
+//----------------------------------------------
+
+JournalWidget *MainWindow::createJournalWidget(const QString &storeDir)
+{
+    JournalWidget *journal = new JournalWidget();
+    journal->setStoreDir(storeDir);
+    connect(journal, SIGNAL(workerChatRequested(QString)),
+            this, SLOT(sltJournalWorkerChatRequested(QString)));
+    connect(journal, SIGNAL(liveStatusChanged(QString)),
+            this, SLOT(sltComposerLiveStatus(QString)));
+    connect(journal, SIGNAL(liveFadeChanged(int)),
+            this, SLOT(sltComposerLiveFade(int)));
+    return journal;
+}
+
+//----------------------------------------------
+
+void MainWindow::connectWorkerManager(WorkerManager *manager)
+{
+    if (!manager)
+        return;
+    connect(manager, SIGNAL(workerCreated(Worker*)),
+            this, SLOT(sltWorkerCreated(Worker*)));
+    connect(manager, SIGNAL(workerAboutToBeRemoved(Worker*)),
+            this, SLOT(sltWorkerAboutToBeRemoved(Worker*)));
+    connect(manager, SIGNAL(treeChanged()),
+            this, SLOT(sltWorkerTreeChanged()));
+}
+
+//----------------------------------------------
+
+OpenProject *MainWindow::bundleForContext(ProjectContext *context) const
+{
+    if (!context)
+        return 0;
+    for (int i = 0; i < _openProjects.size(); ++i)
+    {
+        OpenProject *bundle = _openProjects.at(i);
+        if (bundle && bundle->context == context)
+            return bundle;
+    }
+    return 0;
+}
+
+//----------------------------------------------
+
+OpenProject *MainWindow::bundleForRoot(const QString &root) const
+{
+    const QString clean = QDir::cleanPath(root.trimmed());
+    if (clean.isEmpty())
+        return 0;
+    for (int i = 0; i < _openProjects.size(); ++i)
+    {
+        OpenProject *bundle = _openProjects.at(i);
+        if (bundle && bundle->root.compare(clean, Qt::CaseInsensitive) == 0)
+            return bundle;
+    }
+    return 0;
+}
+
+//----------------------------------------------
+
+OpenProject *MainWindow::bundleForManager(WorkerManager *manager) const
+{
+    if (!manager)
+        return 0;
+    for (int i = 0; i < _openProjects.size(); ++i)
+    {
+        OpenProject *bundle = _openProjects.at(i);
+        if (bundle && bundle->workers == manager)
+            return bundle;
+    }
+    return 0;
+}
+
+//----------------------------------------------
+
+OpenProject *MainWindow::bundleForWorker(Worker *worker) const
+{
+    if (!worker)
+        return 0;
+    return bundleForManager(qobject_cast<WorkerManager *>(worker->parent()));
+}
+
+//----------------------------------------------
+
+OpenProject *MainWindow::bundleForAgent(QObject *agent) const
+{
+    if (!agent)
+        return 0;
+    for (int i = 0; i < _openProjects.size(); ++i)
+    {
+        OpenProject *bundle = _openProjects.at(i);
+        if (!bundle)
+            continue;
+        for (int s = 0; s < bundle->sessions.size(); ++s)
+        {
+            ChatSession *session = bundle->sessions.at(s);
+            if (session && session->agent() == agent)
+                return bundle;
+        }
+    }
+    return 0;
+}
+
+//----------------------------------------------
+
+OpenProject *MainWindow::createProjectBundle(const QString &root)
+{
+    OpenProject *bundle = new OpenProject();
+    bundle->root = QDir::cleanPath(root.trimmed());
+    bundle->context = new ProjectContext(bundle->root, 0);
+    bundle->workers = new WorkerManager(bundle->context, this);
+    connectWorkerManager(bundle->workers);
+    bundle->tabs = createSessionTabs(_projectStack);
+    bundle->tabs->hide();
+    _projectStack->addWidget(bundle->tabs);
+    bundle->journal = createJournalWidget(bundle->context->storeDir());
+    bundle->graph = createGraphWidget();
+    bundle->projectSettingsPage = new SettingsPage(SettingsKindProject, this);
+    bundle->projectSettingsPage->setWorkerManager(bundle->workers);
+    bundle->storeEnabled = QDir(AppSettings::projectStoreDir(bundle->root)).exists();
+    _openProjects.append(bundle);
+    return bundle;
+}
+
+//----------------------------------------------
+
+void MainWindow::storeActiveBundleState()
+{
+    if (!_activeProject)
+        return;
+    if (_composerBar)
+        _activeProject->composerDraft = _composerBar->text();
+    _activeProject->sessions = _sessions;
+    _activeProject->nextChatNumber = _nextChatNumber;
+    _activeProject->pendingActiveId = _pendingActiveId;
+    _activeProject->storeEnabled = _projectStoreEnabled;
+    _activeProject->graphDirty = _graphDirty;
+}
+
+//----------------------------------------------
+
+void MainWindow::applyBundleToWindow(OpenProject *bundle)
+{
+    // The field of the previous project keeps its text for the next return;
+    // the new active project shows its own draft (empty for a fresh project).
+    OpenProject *previous = _activeProject;
+    if (previous && previous != bundle && _composerBar)
+        previous->composerDraft = _composerBar->text();
+    _activeProject = bundle;
+    if (!bundle)
+    {
+        if (_composerBar)
+            _composerBar->setDraftText(QString());
+        return;
+    }
+    _workers = bundle->workers;
+    _tabs = bundle->tabs;
+    _tabBar = static_cast<SessionTabWidget *>(_tabs)->sessionBar();
+    _projectStack->setCurrentWidget(_tabs);
+    _tabs->show();
+    _journal = bundle->journal;
+    _graph = bundle->graph;
+    _projectSettingsPage = bundle->projectSettingsPage;
+    _sessions = bundle->sessions;
+    _nextChatNumber = bundle->nextChatNumber;
+    _pendingActiveId = bundle->pendingActiveId;
+    _projectStoreEnabled = bundle->storeEnabled;
+    _graphDirty = bundle->graphDirty;
+    if (_composerBar)
+        _composerBar->setDraftText(bundle->composerDraft);
+    if (_tabBar)
+    {
+        _tabBar->setGraphPage(_graph);
+        _tabBar->setJournalPage(_journal);
+    }
+}
+
+//----------------------------------------------
+
+void MainWindow::activateEmptyProjectState()
+{
+    _activeProject = 0;
+    _workers = _emptyWorkers ? _emptyWorkers : _workers;
+    _tabs = _emptyTabs ? _emptyTabs : _tabs;
+    _tabBar = static_cast<SessionTabWidget *>(_tabs)->sessionBar();
+    _projectStack->setCurrentWidget(_tabs);
+    _journal = _emptyJournal ? _emptyJournal : _journal;
+    _graph = _emptyGraph ? _emptyGraph : _graph;
+    _projectSettingsPage = _emptyProjectSettingsPage ? _emptyProjectSettingsPage
+                                                     : _projectSettingsPage;
+    if (_tabBar)
+    {
+        _tabBar->setGraphPage(_graph);
+        _tabBar->setJournalPage(_journal);
+    }
+    _sessions.clear();
+    _nextChatNumber = 0;
+    _pendingActiveId.clear();
+    _projectStoreEnabled = false;
+    _graphDirty = true;
+    if (_composerBar)
+        _composerBar->setDraftText(QString());
+    if (_journal)
+        _journal->clearMessages();
+    if (_graph)
+        _graph->rebuild(_workers);
+    if (_projectDock)
+        _projectDock->setProjectRoot(QString());
+    if (_projectSettingsPage)
+    {
+        _projectSettingsPage->setProjectPath(QString());
+        _projectSettingsPage->reloadAll();
+    }
+    updateWindowTitle();
+    updateComposerState();
+    updateProjectActions();
+    updateGraphThumb();
+}
+
+//----------------------------------------------
+
+void MainWindow::updateBundleUiAfterActivation()
+{
+    if (!_activeProject)
+        return;
+    const QString root = _activeProject->root;
+    if (_projectSettingsPage)
+    {
+        _projectSettingsPage->setProjectPath(root);
+        _projectSettingsPage->reloadAll();
+    }
+    if (_projectDock)
+        _projectDock->setProjectRoot(root);
+    applyHotkeys();
+    if (_settingsPage)
+        _settingsPage->refreshPermissionsList();
+    updateWindowTitle();
+    rebuildOpenProjectsMenu();
+    if (_tabs)
+        sltCurrentTabChanged(_tabs->currentIndex());
+    if (rootSession() && rootSession()->agent())
+        rootSession()->agent()->refreshContextUsage();
+    refreshContextMeter();
+    updateComposerState();
+    updateProjectActions();
+    updateGraphThumb();
+    rebuildGraphIfVisible();
+}
+
+//----------------------------------------------
+
+void MainWindow::activateOpenProject(OpenProject *bundle)
+{
+    if (!bundle || bundle == _activeProject || !bundle->context)
+        return;
+    if (_resetting || _closing)
+        return;
+    persistActiveProjectForSwitch();
+    storeActiveBundleState();
+    AppSettings::instance()->flushPersist();
+    bundle->context->activate();
+    applyBundleToWindow(bundle);
+    AppSettings::instance()->notifyProjectActivated();
+    syncBlitzNameForBundle(bundle);
+    updateBundleUiAfterActivation();
+    // Keep every page of the project in the current theme even if its widgets
+    // were created before a theme change.
+    applyAppStyle();
+    refreshBlitzList();
+    if (hasOpenProject() && projectWorkspace())
+    {
+        const QString active = projectWorkspace()->root();
+        if (!BlitzProjects::isBlitzRoot(active) && _projectDock
+            && _projectDock->toggleViewAction()->isChecked())
+            showProjectTreeDock();
+    }
+    updateWindowDockActions();
+}
+
+//----------------------------------------------
+
+void MainWindow::persistActiveProjectForSwitch()
+{
+    if (!_activeProject || !_activeProject->context)
+        return;
+    waitForChatLoad();
+    if (_projectStoreEnabled)
+        saveOpenChats(true);
+    if (_journal)
+        _journal->flushPersist();
+    AppSettings::instance()->flushPersist();
+    AppSettings::instance()->save();
+}
+
+//----------------------------------------------
+
+void MainWindow::saveBundleChats(OpenProject *bundle, bool wait)
+{
+    if (!bundle || !bundle->context || !bundle->storeEnabled)
+        return;
+    ChatSaveJob job;
+    QWidget *current = bundle->tabs ? bundle->tabs->currentWidget() : 0;
+    if (current)
+    {
+        foreach (ChatSession *session, bundle->sessions)
+        {
+            if (session && session->widget() == current)
+            {
+                job.activeId = session->id();
+                break;
+            }
+        }
+    }
+    foreach (ChatSession *session, bundle->sessions)
+    {
+        if (!session)
+            continue;
+        job.index.append(session->snapshot(_closing));
+        const bool missing = !ChatStore::hasChatFile(session->id());
+        if (session->contentLoaded()
+            && (session->contentDirty() || missing || _closing || wait))
+        {
+            job.dirty.append(session->snapshot(_closing));
+            session->clearContentDirty();
+        }
+    }
+    writeChatSaveJob(job);
+    if (bundle->tabs)
+    {
+        ProjectUiState ui;
+        for (int i = 0; i < bundle->tabs->count(); ++i)
+        {
+            QWidget *page = bundle->tabs->widget(i);
+            QString key;
+            if (page == bundle->journal)
+                key = QString::fromUtf8("journal");
+            else if (page == bundle->graph)
+                key = QString::fromUtf8("graph");
+            else if (page == bundle->projectSettingsPage)
+                key = QString::fromUtf8("projectSettings");
+            else if (page == _settingsPage)
+                key = QString::fromUtf8("settings");
+            else
+            {
+                foreach (ChatSession *session, bundle->sessions)
+                {
+                    if (session && session->widget() == page)
+                    {
+                        key = QString::fromUtf8("chat:") + session->id();
+                        break;
+                    }
+                }
+            }
+            if (!key.isEmpty())
+                ui.openTabs.append(key);
+            if (page == current)
+                ui.activePage = key;
+        }
+        if (ui.activePage.isEmpty() && !bundle->pendingActiveId.isEmpty())
+            ui.activePage = QString::fromUtf8("chat:") + bundle->pendingActiveId;
+        ChatStore::saveUiState(ui);
+    }
+    Q_UNUSED(wait);
+}
+
+//----------------------------------------------
+
+void MainWindow::persistBundleForClose(OpenProject *bundle)
+{
+    if (!bundle || !bundle->context)
+        return;
+    ProjectContext *previous = ProjectContext::active();
+    if (previous != bundle->context)
+    {
+        AppSettings::instance()->flushPersist();
+        bundle->context->activate();
+    }
+    foreach (ChatSession *session, bundle->sessions)
+    {
+        if (session && session->agent())
+            session->agent()->abort();
+        if (session && session->widget())
+            session->widget()->hidePermissionRequest();
+    }
+    if (bundle->workers)
+    {
+        bundle->workers->stopAll();
+        foreach (Worker *worker, bundle->workers->workers())
+        {
+            if (worker)
+                worker->quitBlockingLoops();
+        }
+    }
+    bundle->storeEnabled = QDir(AppSettings::projectStoreDir(bundle->root)).exists();
+    saveBundleChats(bundle, true);
+    if (bundle->journal)
+        bundle->journal->flushPersist();
+    AppSettings::instance()->flushPersist();
+    AppSettings::instance()->save();
+    if (previous && previous != bundle->context)
+        ProjectContext::setActive(previous);
+}
+
+//----------------------------------------------
+
+void MainWindow::destroyProjectBundle(OpenProject *bundle, bool stopWorkers)
+{
+    if (!bundle)
+        return;
+    const bool wasResetting = _resetting;
+    _resetting = true;
+    if (bundle->workers)
+    {
+        if (stopWorkers)
+            bundle->workers->stopAll();
+        bundle->workers->clear();
+        bundle->workers->disconnect();
+        delete bundle->workers;
+        bundle->workers = 0;
+    }
+    foreach (ChatSession *session, bundle->sessions)
+    {
+        if (!session)
+            continue;
+        if (bundle->journal && session->agent())
+            bundle->journal->detachAgent(session->agent());
+        session->setWorker(0);
+        session->setWidget(0);
+    }
+    QList<QWidget *> pages;
+    if (bundle->tabs)
+    {
+        while (bundle->tabs->count() > 0)
+        {
+            QWidget *page = bundle->tabs->widget(0);
+            bundle->tabs->removeTab(0);
+            pages.append(page);
+        }
+        if (_projectStack)
+            _projectStack->removeWidget(bundle->tabs);
+    }
+    foreach (QWidget *page, pages)
+    {
+        if (!page)
+            continue;
+        if (page == _settingsPage)
+        {
+            page->setParent(0);
+            continue;
+        }
+        if (page == bundle->journal)
+            bundle->journal = 0;
+        else if (page == bundle->graph)
+            bundle->graph = 0;
+        else if (page == bundle->projectSettingsPage)
+            bundle->projectSettingsPage = 0;
+        page->deleteLater();
+    }
+    if (bundle->journal)
+    {
+        bundle->journal->deleteLater();
+        bundle->journal = 0;
+    }
+    if (bundle->graph)
+    {
+        bundle->graph->deleteLater();
+        bundle->graph = 0;
+    }
+    if (bundle->projectSettingsPage)
+    {
+        bundle->projectSettingsPage->deleteLater();
+        bundle->projectSettingsPage = 0;
+    }
+    foreach (ChatSession *session, bundle->sessions)
+    {
+        if (session)
+            session->deleteLater();
+    }
+    bundle->sessions.clear();
+    if (bundle->tabs)
+    {
+        bundle->tabs->deleteLater();
+        bundle->tabs = 0;
+    }
+    if (bundle->context)
+    {
+        delete bundle->context;
+        bundle->context = 0;
+    }
+    delete bundle;
+    _resetting = wasResetting;
+}
+
+//----------------------------------------------
+
+void MainWindow::closeProjectBundle(OpenProject *bundle)
+{
+    if (!bundle || !_openProjects.contains(bundle))
+        return;
+    if (bundle == _activeProject)
+        storeActiveBundleState();
+    persistBundleForClose(bundle);
+    if (bundle == _activeProject)
+    {
+        const int index = _openProjects.indexOf(bundle);
+        OpenProject *next = 0;
+        if (_openProjects.size() > 1)
+            next = _openProjects.at((index + 1) % _openProjects.size());
+        _openProjects.removeAll(bundle);
+        if (next)
+        {
+            AppSettings::instance()->flushPersist();
+            next->context->activate();
+            applyBundleToWindow(next);
+            AppSettings::instance()->notifyProjectActivated();
+            destroyProjectBundle(bundle, false);
+            updateBundleUiAfterActivation();
+        }
+        else
+        {
+            ProjectContext::setActive(0);
+            activateEmptyProjectState();
+            destroyProjectBundle(bundle, false);
+            rebuildOpenProjectsMenu();
+            updateProjectActions();
+            if (statusBar())
+                statusBar()->showMessage(tr("Open or create a project"));
+        }
+    }
+    else
+    {
+        _openProjects.removeAll(bundle);
+        destroyProjectBundle(bundle, false);
+        rebuildOpenProjectsMenu();
+        updateProjectActions();
+    }
+}
+
+//----------------------------------------------
+
+void MainWindow::shutdownOpenProjects()
+{
+    if (_openProjects.isEmpty())
+    {
+        if (ProjectContext::active())
+            ProjectContext::setActive(0);
+        return;
+    }
+    storeActiveBundleState();
+    const QList<OpenProject *> bundles = _openProjects;
+    foreach (OpenProject *bundle, bundles)
+        persistBundleForClose(bundle);
+    _activeProject = 0;
+    _sessions.clear();
+    _workers = _emptyWorkers;
+    _tabs = _emptyTabs;
+    _tabBar = _tabs ? static_cast<SessionTabWidget *>(_tabs)->sessionBar() : 0;
+    _journal = _emptyJournal;
+    _graph = _emptyGraph;
+    _projectSettingsPage = _emptyProjectSettingsPage;
+    _openProjects.clear();
+    if (_projectStack && _emptyTabs)
+        _projectStack->setCurrentWidget(_emptyTabs);
+    ProjectContext::setActive(0);
+    foreach (OpenProject *bundle, bundles)
+        destroyProjectBundle(bundle, false);
+}
+
+//----------------------------------------------
+
+ChatSession *MainWindow::createSessionForBundle(OpenProject *bundle, QString id, QString title)
+{
+    if (!bundle || !bundle->context)
+        return 0;
+    ChatSession *session = new ChatSession(this);
+    session->setStoreDir(bundle->context->storeDir());
+    session->agent()->setProjectContext(bundle->context);
+    if (!id.trimmed().isEmpty())
+        session->setId(id);
+    else
+    {
+        QStringList taken;
+        foreach (ChatSession *existing, bundle->sessions)
+        {
+            if (existing)
+                taken.append(existing->id());
+        }
+        session->setId(uniqueNewId(taken));
+    }
+    if (title.isEmpty())
+    {
+        ++bundle->nextChatNumber;
+        session->setTitle(tr("Chat %1").arg(bundle->nextChatNumber));
+    }
+    else
+        session->setTitle(title);
+    rememberChatNumber(session->title());
+    bundle->nextChatNumber = qMax(bundle->nextChatNumber, _nextChatNumber);
+    attachSessionUi(session);
+    applyClientToSession(session);
+    session->agent()->setProjectDirectory(bundle->context->root());
+    session->agent()->setInspectIo(
+        _inspectRequestsCheck && _inspectRequestsCheck->isChecked(),
+        _inspectResponsesCheck && _inspectResponsesCheck->isChecked());
+    bundle->sessions.append(session);
+    return session;
+}
+
+//----------------------------------------------
+
+bool MainWindow::activateSessionTab(ChatSession *session, bool makeCurrent)
+{
+    if (!session || !_tabs)
+        return false;
+    if (!session->widget())
+        attachSessionUi(session);
+    if (!session->widget())
+        return false;
+    int index = _tabs->indexOf(session->widget());
+    if (index < 0)
+    {
+        const QString title = (session->worker() && !session->worker()->isRoot())
+                ? workerWindowTitle(session->worker()) : session->title();
+        index = _tabs->addTab(session->widget(), iconForSession(session), title);
+    }
+    if (makeCurrent)
+        _tabs->setCurrentIndex(index);
+    return index >= 0;
+}
+
+//----------------------------------------------
+
 void MainWindow::switchToProject(QString workspaceRoot, bool loadExisting)
 {
+    const QString clean = QDir::cleanPath(workspaceRoot.trimmed());
+    if (clean.isEmpty())
+        return;
+    OpenProject *existing = bundleForRoot(clean);
+    if (existing && existing->context && existing->context->isOpen())
+    {
+        activateOpenProject(existing);
+        return;
+    }
+
     beginStatusProgress(tr("Opening project"), 0);
     pumpUi(true);
-
-    _resetting = true;
-    persistAndStopCurrentProject();
-    discardSessionUi();
-    _resetting = false;
+    if (_activeProject)
+    {
+        persistActiveProjectForSwitch();
+        storeActiveBundleState();
+    }
     _loadingProject = true;
+    waitForChatLoad();
 
-    const QString clean = QDir::cleanPath(workspaceRoot);
-    if (_workspace)
-        _workspace->setRoot(clean);
+    OpenProject *bundle = createProjectBundle(clean);
+    applyBundleToWindow(bundle);
     applyProjectDirectory(loadExisting, false);
     if (!loadExisting)
     {
         ensureProjectStore();
-        // A new project: do not carry counters over from the one that was open before.
         AppSettings::instance()->resetUsage();
     }
-    rememberRecentProject(hasOpenProject() ? _workspace->root() : clean);
+    rememberRecentProject(hasOpenProject() ? projectWorkspace()->root() : clean);
     sltSaveSettings();
     pumpUi(true);
 
     if (loadExisting)
+    {
         loadOpenChats();
+        bundle->chatsLoaded = true;
+    }
     else
+    {
         sltNewChat();
+        bundle->chatsLoaded = true;
+    }
     if (_journal)
     {
         if (loadExisting)
@@ -1346,20 +2322,11 @@ void MainWindow::switchToProject(QString workspaceRoot, bool loadExisting)
         else
             _journal->clearMessages();
     }
-
     updateStatusProgress(0, 0, tr("File tree"));
     if (_projectDock)
-        _projectDock->setProjectRoot(hasOpenProject() ? _workspace->root() : QString());
+        _projectDock->setProjectRoot(hasOpenProject() ? projectWorkspace()->root() : QString());
     pumpUi(true);
-
-    // The root listing started on a worker thread inside setProjectRoot; the
-    // project restore below must not wait for it. Next is restoring workers
-    // (reading their chats from disk, rebuilding the graph). Show that as a
-    // separate caption, otherwise the file-tree caption stays on screen for
-    // the whole restore.
     updateStatusProgress(0, 0, tr("Restoring workers"));
-    // _loadingProject stays set so a brand-new root chat is not opened
-    // and saved over the journal tab.
     if (loadExisting)
         restoreProjectUiState(false);
     else
@@ -1370,18 +2337,26 @@ void MainWindow::switchToProject(QString workspaceRoot, bool loadExisting)
         saveProjectUiState();
     }
     _loadingProject = false;
+    storeActiveBundleState();
     if (_tabs)
         sltCurrentTabChanged(_tabs->currentIndex());
     if (rootSession() && rootSession()->agent())
         rootSession()->agent()->refreshContextUsage();
     if (_chatsShown)
         resumeWorkers();
+    AppSettings::instance()->notifyProjectActivated();
     sltBusyChanged(false);
     updateComposerState();
+    syncBlitzNameForBundle(bundle);
     updateProjectActions();
-    // The team dock is rebuilt under a busy window while the project loads, so it can
-    // keep a stale frame: repaint it now and once more after the layout settles.
+    rebuildOpenProjectsMenu();
+    refreshBlitzList();
+    applyAppStyle();
     forceTeamDockRepaint();
+    if (!BlitzProjects::isBlitzRoot(clean) && _projectDock
+        && _projectDock->toggleViewAction()->isChecked())
+        showProjectTreeDock();
+    updateWindowDockActions();
     QTimer::singleShot(0, this, SLOT(forceTeamDockRepaint()));
     endStatusProgress();
     announceProjectLoaded();
@@ -1448,8 +2423,14 @@ void MainWindow::openProjectAt(QString workspace)
         return;
     }
 
+    if (OpenProject *existing = bundleForRoot(path))
+    {
+        if (existing != _activeProject)
+            activateOpenProject(existing);
+        return;
+    }
     if (hasOpenProject()
-        && QDir::cleanPath(_workspace->root()).compare(path, Qt::CaseInsensitive) == 0)
+        && QDir::cleanPath(projectWorkspace()->root()).compare(path, Qt::CaseInsensitive) == 0)
         return;
 
     requestProjectSwitch(path, true, QString());
@@ -1466,8 +2447,10 @@ static void applyFileDialogTheme(QFileDialog *dialog)
     if (!dialog)
         return;
     AppSettings *s = AppSettings::instance();
-    const QString accentText = s->isLightTheme() ? QString::fromUtf8("#ffffff")
-                                                 : QString::fromUtf8("#101418");
+    const QColor accentColor = s->accentColor();
+    const QString accentText = accentColor.lightness() >= 128
+                               ? QString::fromUtf8("#101418")
+                               : QString::fromUtf8("#ffffff");
     dialog->setStyleSheet(QString::fromUtf8(
         "QFileDialog, QFileDialog QWidget { background:%1; color:%4; }"
         "QFileDialog QHeaderView::section { background:%2; color:%5; border:none;"
@@ -1477,9 +2460,10 @@ static void applyFileDialogTheme(QFileDialog *dialog)
         "QFileDialog QTreeView::item:selected, QFileDialog QListView::item:selected {"
         " background:%7; color:%8; }"
         "QFileDialog QLineEdit, QFileDialog QComboBox { background:%3; color:%4;"
-        " border:1px solid %6; border-radius:4px; padding:3px 6px; }"
+        " border:1px solid %6; border-radius:4px; padding:3px 6px;"
+        " selection-background-color:%7; selection-color:%8; }"
         "QFileDialog QComboBox QAbstractItemView { background:%3; color:%4;"
-        " selection-background-color:%7; }"
+        " selection-background-color:%7; selection-color:%8; }"
         "QFileDialog QPushButton { background:%2; color:%4; border:1px solid %6;"
         " border-radius:6px; padding:5px 14px; }"
         "QFileDialog QPushButton:hover { background:%7; color:%8; }"
@@ -1489,6 +2473,85 @@ static void applyFileDialogTheme(QFileDialog *dialog)
         .arg(s->windowColor().name(), s->panelColor().name(), s->inputColor().name(),
              s->textColor().name(), s->mutedTextColor().name(), s->borderColor().name(),
              s->accentColor().name(), accentText));
+}
+
+//----------------------------------------------
+
+void MainWindow::sltOpenProjectFromMenu()
+{
+    sltOpenProject();
+}
+
+//----------------------------------------------
+
+void MainWindow::sltCloseProject()
+{
+    if (_activeProject)
+        closeProjectBundle(_activeProject);
+}
+
+//----------------------------------------------
+
+static QIcon projectCheckboxIcon(bool checked)
+{
+    const int side = CheckStyle::indicatorSide();
+    QPixmap pixmap(side, side);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    QStyleOptionButton option;
+    option.rect = QRect(0, 0, side, side);
+    option.state = QStyle::State_Enabled
+            | (checked ? QStyle::State_On : QStyle::State_Off);
+    QApplication::style()->drawPrimitive(QStyle::PE_IndicatorCheckBox,
+                                         &option, &painter);
+    painter.end();
+    return QIcon(pixmap);
+}
+
+//----------------------------------------------
+
+void MainWindow::rebuildOpenProjectsMenu()
+{
+    if (!_projectMenu)
+        return;
+    foreach (QAction *action, _openProjectActions)
+    {
+        _projectMenu->removeAction(action);
+        action->deleteLater();
+    }
+    _openProjectActions.clear();
+    for (int i = 0; i < _openProjects.size(); ++i)
+    {
+        OpenProject *bundle = _openProjects.at(i);
+        if (!bundle)
+            continue;
+        const QString name = BlitzProjects::isBlitzRoot(bundle->root)
+                ? BlitzProjects::nameForRoot(bundle->root)
+                : (QFileInfo(bundle->root).fileName().isEmpty()
+                   ? bundle->root : QFileInfo(bundle->root).fileName());
+        const QString title = name + QString::fromUtf8(" — ")
+                + QDir::toNativeSeparators(bundle->root);
+        QAction *action = new QAction(title, _projectMenu);
+        action->setIcon(projectCheckboxIcon(bundle == _activeProject));
+        const QString root = bundle->root;
+        connect(action, &QAction::triggered, this, [this, root]() {
+            OpenProject *target = bundleForRoot(root);
+            if (target && target != _activeProject)
+                activateOpenProject(target);
+            else
+            {
+                rebuildOpenProjectsMenu();
+                refreshBlitzList();
+            }
+        });
+        if (_projectListSeparator)
+            _projectMenu->insertAction(_projectListSeparator, action);
+        else
+            _projectMenu->addAction(action);
+        _openProjectActions.append(action);
+    }
+    if (_closeProjectAction)
+        _closeProjectAction->setEnabled(_activeProject != 0);
 }
 
 //----------------------------------------------
@@ -1665,6 +2728,732 @@ void MainWindow::beginNewProject(QString workspace)
 
 //----------------------------------------------
 
+void MainWindow::sltNewBlitzProject()
+{
+    QString error;
+    const QString root = BlitzProjects::createRoot(&error);
+    if (root.isEmpty())
+    {
+        QMessageBox box(this);
+        box.setIcon(QMessageBox::Warning);
+        box.setWindowTitle(tr("New blitz project"));
+        box.setText(tr("Could not create a blitz project.\n%1").arg(error));
+        box.setStandardButtons(QMessageBox::Ok);
+        box.setButtonText(QMessageBox::Ok, tr("OK"));
+        AppSettings *s = AppSettings::instance();
+        box.setStyleSheet(QString::fromUtf8(
+                              "QMessageBox { background:%1; color:%2; }"
+                              "QMessageBox QLabel { color:%2; background:transparent; }"
+                              "QPushButton { background:%3; color:%2; border:1px solid %4;"
+                              "  border-radius:4px; padding:5px 12px; }")
+                              .arg(s->panelColor().name(),
+                                   s->textColor().name(),
+                                   s->inputColor().name(),
+                                   s->borderColor().name()));
+        box.exec();
+        return;
+    }
+    _pendingBlitzFocus = true;
+    requestProjectSwitch(root, false, QString());
+    if (_pendingBlitzFocus)
+    {
+        // The switch may be deferred while a worker is inside a tool call.
+        refreshBlitzList();
+    }
+}
+
+//----------------------------------------------
+
+void MainWindow::openBlitzProject(const QString &root)
+{
+    const QString clean = QDir::cleanPath(root.trimmed());
+    if (clean.isEmpty())
+        return;
+    if (!QDir(clean).exists()
+            || !QDir(AppSettings::projectStoreDir(clean)).exists())
+    {
+        refreshBlitzList();
+        return;
+    }
+    OpenProject *existing = bundleForRoot(clean);
+    if (existing)
+    {
+        if (existing != _activeProject)
+            activateOpenProject(existing);
+        if (_composer && _composer->isEnabled())
+            _composer->setFocus(Qt::OtherFocusReason);
+        return;
+    }
+    openProjectAt(clean);
+    QTimer::singleShot(0, this, [this, clean]() {
+        if (!hasOpenProject() || !projectWorkspace())
+            return;
+        if (QDir::cleanPath(projectWorkspace()->root()).compare(clean, Qt::CaseInsensitive) != 0)
+            return;
+        if (_composer && _composer->isEnabled())
+            _composer->setFocus(Qt::OtherFocusReason);
+    });
+}
+
+//----------------------------------------------
+
+void MainWindow::deleteBlitzProject(const QString &root)
+{
+    const QString clean = QDir::cleanPath(root.trimmed());
+    if (clean.isEmpty() || !BlitzProjects::isInsideRootDir(clean))
+        return;
+    const QString name = BlitzProjects::nameForRoot(clean);
+    const int answer = askStyledQuestion(
+        tr("Delete blitz project"),
+        tr("Delete the blitz project \"%1\"?\n"
+           "Its folder and all files will be removed.").arg(name),
+        tr("Delete"),
+        tr("Cancel"));
+    if (answer != QMessageBox::Yes)
+        return;
+    OpenProject *bundle = bundleForRoot(clean);
+    if (bundle)
+    {
+        closeProjectBundle(bundle);
+        waitForChatSave();
+        QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+    }
+    QString error;
+    bool removed = false;
+    for (int attempt = 0; attempt < 12; ++attempt)
+    {
+        error.clear();
+        removed = BlitzProjects::removeRoot(clean, &error);
+        if (removed || !QDir(clean).exists())
+        {
+            removed = true;
+            break;
+        }
+        QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+        QThread::msleep(80);
+    }
+    forgetRecentProject(clean);
+    pruneRecentProjects();
+    rebuildRecentProjectsMenu();
+    refreshBlitzList();
+    updateProjectActions();
+    sltSaveSettings();
+    if (!removed && QDir(clean).exists())
+    {
+        QMessageBox box(this);
+        box.setIcon(QMessageBox::Warning);
+        box.setWindowTitle(tr("Delete blitz project"));
+        box.setText(tr("Could not delete the blitz project folder.\n%1").arg(error));
+        box.setStandardButtons(QMessageBox::Ok);
+        box.setButtonText(QMessageBox::Ok, tr("OK"));
+        AppSettings *s = AppSettings::instance();
+        box.setStyleSheet(QString::fromUtf8(
+                              "QMessageBox { background:%1; color:%2; }"
+                              "QMessageBox QLabel { color:%2; background:transparent; }"
+                              "QPushButton { background:%3; color:%2; border:1px solid %4;"
+                              "  border-radius:4px; padding:5px 12px; }")
+                              .arg(s->panelColor().name(),
+                                   s->textColor().name(),
+                                   s->inputColor().name(),
+                                   s->borderColor().name()));
+        box.exec();
+        return;
+    }
+    statusBar()->showMessage(tr("Blitz project deleted: %1").arg(name));
+}
+
+//----------------------------------------------
+
+static QIcon blitzDeleteIcon(const QColor &color)
+{
+    QPixmap pm(16, 16);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    QPen pen(color, 1.8);
+    pen.setCapStyle(Qt::RoundCap);
+    p.setPen(pen);
+    p.drawLine(QPointF(4.5, 4.5), QPointF(11.5, 11.5));
+    p.drawLine(QPointF(11.5, 4.5), QPointF(4.5, 11.5));
+    p.end();
+    return QIcon(pm);
+}
+
+// Actual width and height needed by the inline blitz rename field: text in the
+// field's own font plus the QLineEdit frame/text margins/padding, cursor and a
+// small safety gap. The height must also cover the stylesheet padding, otherwise
+// a fixed 24 px field clips the text vertically.
+static QSize blitzEditMetrics(QLineEdit *edit, const QString &text)
+{
+    if (!edit)
+        return QSize(120, 32);
+    edit->ensurePolished();
+    const QFontMetricsF fm(edit->font());
+    const qreal textW = qMax(fm.width(text), fm.boundingRect(text).width());
+    QStyleOptionFrame opt;
+    opt.initFrom(edit);
+    opt.lineWidth = edit->style()->pixelMetric(QStyle::PM_DefaultFrameWidth, &opt, edit);
+    opt.midLineWidth = 0;
+    opt.rect = QRect(0, 0, 2000, 2000);
+    const QRect content = edit->style()->subElementRect(
+                QStyle::SE_LineEditContents, &opt, edit);
+    int chromeW = 2000 - content.width();
+    int chromeH = 2000 - content.height();
+    const QMargins tm = edit->textMargins();
+    const int frame = qMax(0, opt.lineWidth);
+    const int cursor = qMax(2, edit->style()->pixelMetric(
+                                      QStyle::PM_TextCursorWidth, 0, edit) + 2);
+    // The theme sets padding 6px 8px and a 1px border; keep that minimum even
+    // if a style does not subtract stylesheet padding in subElementRect().
+    chromeW = qMax(chromeW, 2 * frame + tm.left() + tm.right() + 20);
+    chromeH = qMax(chromeH, 2 * frame + tm.top() + tm.bottom() + 12);
+    const int editW = qMax(120, qCeil(textW) + chromeW + cursor + 8);
+    const int textH = qCeil(qMax(fm.height(), fm.boundingRect(text).height()));
+    const int editH = qMax(28, textH + chromeH + 2);
+    return QSize(editW, editH);
+}
+
+// Keeps the rename field, its row and the list item in sync. While editing the
+// field keeps at least the full text width; the row grows with it so the delete
+// button stays to the right of the field and is never covered by it.
+static void fitBlitzRow(QListWidgetItem *item, QWidget *row, QLabel *label,
+                        QLineEdit *edit, QToolButton *del, QListWidget *list,
+                        const QString &text)
+{
+    if (!item || !row || !edit)
+        return;
+    const bool editing = edit->property("blitzEditing").toBool() || edit->isVisible();
+    const QSize metrics = blitzEditMetrics(edit, text);
+    const int delW = del ? qMax(18, del->width()) : 18;
+    const int margins = 4 + 2 + 6;
+    edit->setFixedHeight(metrics.height());
+    if (editing)
+    {
+        edit->setMinimumWidth(metrics.width());
+        row->setMinimumWidth(metrics.width() + margins + delW);
+        item->setSizeHint(QSize(metrics.width() + margins + delW,
+                                qMax(38, metrics.height() + 4)));
+    }
+    else
+    {
+        const QFontMetrics fm(label ? label->font() : edit->font());
+        const int labelW = fm.width(text);
+        const int fieldW = qMax(120, labelW + 32);
+        edit->setMinimumWidth(fieldW);
+        row->setMinimumWidth(0);
+        item->setSizeHint(QSize(qMax(fieldW, labelW + 8) + margins + delW, 34));
+    }
+    row->updateGeometry();
+    if (list)
+        list->doItemsLayout();
+}
+
+void MainWindow::refreshBlitzList()
+{
+    if (!_blitzList)
+        return;
+    const QString active = (hasOpenProject() && projectWorkspace())
+            ? QDir::cleanPath(projectWorkspace()->root()) : QString();
+    const bool activeIsBlitz = !active.isEmpty() && BlitzProjects::isBlitzRoot(active);
+    _blitzList->clear();
+    const QList<BlitzProjectInfo> items = BlitzProjects::list();
+    for (int i = 0; i < items.size(); ++i)
+    {
+        const BlitzProjectInfo &info = items.at(i);
+        QListWidgetItem *item = new QListWidgetItem(_blitzList);
+        item->setData(Qt::UserRole, info.root);
+        item->setData(Qt::UserRole + 1, info.name);
+        item->setToolTip(QDir::toNativeSeparators(info.root));
+        QWidget *row = new QWidget(_blitzList);
+        row->setObjectName(QString::fromUtf8("blitzRow"));
+        QHBoxLayout *lay = new QHBoxLayout(row);
+        lay->setContentsMargins(4, 2, 2, 2);
+        lay->setSpacing(6);
+        QLabel *label = new QLabel(info.name, row);
+        label->setObjectName(QString::fromUtf8("blitzNameLabel"));
+        label->setToolTip(QDir::toNativeSeparators(info.root));
+        label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        lay->addWidget(label, 1);
+        QLineEdit *edit = new QLineEdit(info.name, row);
+        edit->setObjectName(QString::fromUtf8("blitzNameEdit"));
+        edit->setProperty("blitzEditing", false);
+        edit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        edit->setFixedHeight(blitzEditMetrics(edit, info.name).height());
+        edit->hide();
+        lay->addWidget(edit, 1);
+        BlitzDeleteButton *del = new BlitzDeleteButton(row);
+        del->setProperty("blitzRoot", info.root);
+        del->setToolTip(tr("Delete blitz project"));
+        del->setAccessibleName(tr("Delete blitz project"));
+        lay->addWidget(del, 0, Qt::AlignVCenter);
+        const QString root = info.root;
+        connect(del, &QToolButton::clicked, this, [this, root]() {
+            deleteBlitzProject(root);
+        });
+
+        auto fitRow = [this, item, row, label, edit, del](const QString &text) {
+            fitBlitzRow(item, row, label, edit, del, _blitzList, text);
+        };
+        fitRow(info.name);
+        connect(edit, &QLineEdit::textChanged, edit, [fitRow](const QString &text) {
+            fitRow(text);
+        });
+
+        QPointer<QLineEdit> editPtr(edit);
+        QPointer<QLabel> labelPtr(label);
+        QPointer<QToolButton> delPtr(del);
+        QListWidgetItem *itemPtr = item;
+        std::function<void()> commitRename = [this, root, editPtr, labelPtr, itemPtr, delPtr]() {
+            if (!editPtr || !labelPtr)
+                return;
+            if (!editPtr->property("blitzEditing").toBool())
+                return;
+            const QString text = editPtr->text().simplified();
+            if (text.isEmpty())
+            {
+                editPtr->setFocus(Qt::OtherFocusReason);
+                editPtr->selectAll();
+                return;
+            }
+            QString error;
+            if (!BlitzProjects::setFixedName(root, text, &error))
+            {
+                editPtr->setFocus(Qt::OtherFocusReason);
+                editPtr->selectAll();
+                return;
+            }
+            editPtr->setProperty("blitzEditing", false);
+            editPtr->hide();
+            labelPtr->setText(text);
+            labelPtr->show();
+            if (itemPtr && _blitzList
+                && _blitzList->row(itemPtr) >= 0)
+            {
+                itemPtr->setData(Qt::UserRole + 1, text);
+                QWidget *rowWidget = editPtr ? editPtr->parentWidget() : 0;
+                fitBlitzRow(itemPtr, rowWidget, labelPtr, editPtr, delPtr, _blitzList, text);
+            }
+            rebuildOpenProjectsMenu();
+            if (_projectDock)
+                _projectDock->refreshTitle();
+            if (_blitzList)
+                _blitzList->setFocus(Qt::OtherFocusReason);
+        };
+        std::function<void()> cancelRename = [this, editPtr, labelPtr, itemPtr, delPtr]() {
+            if (!editPtr || !labelPtr)
+                return;
+            if (!editPtr->property("blitzEditing").toBool())
+                return;
+            editPtr->setProperty("blitzEditing", false);
+            editPtr->setText(labelPtr->text());
+            editPtr->hide();
+            labelPtr->show();
+            if (itemPtr && _blitzList && _blitzList->row(itemPtr) >= 0)
+                fitBlitzRow(itemPtr, editPtr->parentWidget(), labelPtr, editPtr,
+                            delPtr, _blitzList, labelPtr->text());
+        };
+        connect(edit, &QLineEdit::returnPressed, this, [commitRename]() {
+            commitRename();
+        });
+        BlitzRenameKeyFilter *keyFilter = new BlitzRenameKeyFilter(cancelRename, edit);
+        edit->installEventFilter(keyFilter);
+
+        std::function<void(const QPoint &)> showMenu =
+                [this, root, item](const QPoint &globalPos) {
+            if (_blitzList && item)
+                _blitzList->setCurrentItem(item);
+            QMenu menu(this);
+            QAction *renameAction = menu.addAction(tr("Rename"));
+            QAction *chosen = menu.exec(globalPos);
+            if (chosen == renameAction)
+                startBlitzRename(root);
+        };
+        BlitzRowClickFilter *filter = new BlitzRowClickFilter(
+            [this, root]() { openBlitzProject(root); }, showMenu, row);
+        row->installEventFilter(filter);
+        label->installEventFilter(filter);
+        _blitzList->setItemWidget(item, row);
+    }
+    _blitzList->clearSelection();
+    _blitzList->setCurrentRow(-1);
+    if (activeIsBlitz)
+    {
+        for (int i = 0; i < _blitzList->count(); ++i)
+        {
+            QListWidgetItem *item = _blitzList->item(i);
+            if (!item)
+                continue;
+            const QString itemRoot = QDir::cleanPath(item->data(Qt::UserRole).toString());
+#if defined(Q_OS_WIN)
+            const bool same = itemRoot.compare(active, Qt::CaseInsensitive) == 0;
+#else
+            const bool same = itemRoot == active;
+#endif
+            if (same)
+            {
+                _blitzList->setCurrentItem(item);
+                item->setSelected(true);
+                break;
+            }
+        }
+    }
+    const bool empty = items.isEmpty();
+    _blitzList->setVisible(!empty);
+    if (_blitzEmptyLabel)
+        _blitzEmptyLabel->setVisible(empty);
+}
+
+//----------------------------------------------
+
+void MainWindow::startBlitzRename(const QString &root)
+{
+    if (!_blitzList)
+        return;
+    const QString clean = QDir::cleanPath(root.trimmed());
+    if (clean.isEmpty())
+        return;
+    const QList<QLineEdit *> edits = _blitzList->findChildren<QLineEdit *>(
+                QString::fromUtf8("blitzNameEdit"));
+    foreach (QLineEdit *other, edits)
+    {
+        if (!other || !other->property("blitzEditing").toBool())
+            continue;
+        QWidget *otherRow = other->parentWidget();
+        QLabel *otherLabel = otherRow
+                ? otherRow->findChild<QLabel *>(QString::fromUtf8("blitzNameLabel")) : 0;
+        other->setProperty("blitzEditing", false);
+        other->hide();
+        if (otherLabel)
+        {
+            other->setText(otherLabel->text());
+            otherLabel->show();
+        }
+    }
+    for (int i = 0; i < _blitzList->count(); ++i)
+    {
+        QListWidgetItem *item = _blitzList->item(i);
+        if (!item)
+            continue;
+        const QString itemRoot = QDir::cleanPath(item->data(Qt::UserRole).toString());
+#if defined(Q_OS_WIN)
+        if (itemRoot.compare(clean, Qt::CaseInsensitive) != 0)
+            continue;
+#else
+        if (itemRoot != clean)
+            continue;
+#endif
+        QWidget *row = _blitzList->itemWidget(item);
+        if (!row)
+            return;
+        QLabel *label = row->findChild<QLabel *>(QString::fromUtf8("blitzNameLabel"));
+        QLineEdit *edit = row->findChild<QLineEdit *>(QString::fromUtf8("blitzNameEdit"));
+        if (!label || !edit)
+            return;
+        _blitzList->setCurrentItem(item);
+        _blitzList->scrollToItem(item);
+        QToolButton *del = row->findChild<QToolButton *>(
+                    QString::fromUtf8("blitzDeleteButton"));
+        edit->setProperty("blitzEditing", true);
+        label->setVisible(false);
+        edit->setVisible(true);
+        edit->setText(label->text());
+        fitBlitzRow(item, row, label, edit, del, _blitzList, label->text());
+        edit->setFocus(Qt::OtherFocusReason);
+        edit->selectAll();
+        if (edit->cursorPosition() != edit->text().size())
+            edit->setCursorPosition(edit->text().size());
+        return;
+    }
+}
+
+//----------------------------------------------
+
+void MainWindow::syncBlitzNameForBundle(OpenProject *bundle)
+{
+    if (!bundle)
+        return;
+    const QString clean = QDir::cleanPath(bundle->root.trimmed());
+    if (clean.isEmpty() || !BlitzProjects::isBlitzRoot(clean))
+        return;
+    QString workerTitle;
+    if (bundle->workers)
+    {
+        const QList<Worker *> roots = bundle->workers->roots();
+        for (int i = 0; i < roots.size(); ++i)
+        {
+            Worker *worker = roots.at(i);
+            if (worker && worker->isRoot())
+            {
+                workerTitle = worker->title();
+                break;
+            }
+        }
+        if (workerTitle.isEmpty() && !roots.isEmpty() && roots.first())
+            workerTitle = roots.first()->title();
+    }
+    const QString before = BlitzProjects::nameForRoot(clean);
+    bool changed = false;
+    const QString after = BlitzProjects::syncName(clean, workerTitle, &changed);
+    if (!changed && before == after)
+        return;
+    refreshBlitzList();
+    rebuildOpenProjectsMenu();
+    if (_projectDock)
+        _projectDock->refreshTitle();
+}
+
+//----------------------------------------------
+
+void MainWindow::scheduleDockTabBars()
+{
+    if (_dockTabsPending || _closing)
+        return;
+    _dockTabsPending = true;
+    QTimer::singleShot(0, this, [this]() {
+        _dockTabsPending = false;
+        if (!_closing)
+            configureDockTabBars();
+    });
+}
+
+//----------------------------------------------
+
+void MainWindow::configureDockTabBar(QTabBar *bar)
+{
+    if (!bar || bar == _tabBar || _closing)
+        return;
+    if (qobject_cast<QTabWidget *>(bar->parentWidget()))
+        return;
+    if (bar->objectName() != QString::fromUtf8("dockTabBar"))
+        bar->setObjectName(QString::fromUtf8("dockTabBar"));
+    if (!bar->property("dockTabBarWatched").toBool())
+    {
+        bar->setProperty("dockTabBarWatched", true);
+        bar->installEventFilter(this);
+    }
+    const bool needCollapse = bar->isVisible()
+            || bar->minimumHeight() != 0 || bar->maximumHeight() != 0
+            || bar->sizePolicy().verticalPolicy() != QSizePolicy::Ignored;
+    if (needCollapse && !bar->property("dockTabHidePending").toBool())
+    {
+        // Hide and collapse on the next event-loop turn, never synchronously
+        // inside a layout or show event of the tab bar or its dock group
+        // window: Qt may destroy or reparent the group window right after
+        // such an event. QDockAreaLayout reserves space from
+        // tabBar->sizeHint(), ignoring maximumHeight; the application QSS
+        // (QTabBar::tab padding/min-height) makes that hint 38 px, leaving an
+        // empty strip. A bar-local stylesheet zeroes the tab size hint, so
+        // the layout reserves nothing while tabText/currentIndex still work
+        // for the panel menu.
+        bar->setProperty("dockTabHidePending", true);
+        QPointer<QTabBar> guard(bar);
+        QTimer::singleShot(0, this, [guard]() {
+            if (!guard)
+                return;
+            guard->setProperty("dockTabHidePending", false);
+            const QString collapsedQss = QString::fromLatin1(
+                        "QTabBar { max-height: 0px; min-height: 0px; font-size: 0px; }"
+                        "QTabBar::tab { padding: 0px; margin: 0px; min-height: 0px;"
+                        " max-height: 0px; min-width: 0px; max-width: 0px;"
+                        " border: none; font-size: 0px; }");
+            if (guard->styleSheet() != collapsedQss)
+                guard->setStyleSheet(collapsedQss);
+            guard->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+            guard->setMinimumHeight(0);
+            guard->setMaximumHeight(0);
+            guard->setFixedHeight(0);
+            if (guard->isVisible())
+                guard->hide();
+        });
+    }
+}
+
+//----------------------------------------------
+
+QList<QDockWidget *> MainWindow::stackedDocksInOrder(QDockWidget *dock) const
+{
+    QList<QDockWidget *> docks;
+    if (!dock)
+        return docks;
+    const QList<QDockWidget *> tabbed = tabifiedDockWidgets(dock);
+    docks << dock;
+    for (int i = 0; i < tabbed.size(); ++i)
+        if (tabbed.at(i) && !docks.contains(tabbed.at(i)))
+            docks << tabbed.at(i);
+    if (docks.size() < 2)
+        return docks;
+    // Qt's hidden QTabBar of the dock group keeps the real tab order.
+    QWidget *groupWindow = dock->window();
+    const QList<QTabBar *> bars = groupWindow ? groupWindow->findChildren<QTabBar *>()
+                                              : QList<QTabBar *>();
+    for (int b = 0; b < bars.size(); ++b)
+    {
+        QTabBar *bar = bars.at(b);
+        if (!bar || bar == _tabBar || bar->count() != docks.size())
+            continue;
+        QList<QDockWidget *> ordered;
+        bool ok = true;
+        for (int i = 0; i < bar->count(); ++i)
+        {
+            const QString title = bar->tabText(i);
+            QDockWidget *match = 0;
+            for (int d = 0; d < docks.size(); ++d)
+                if (docks.at(d) && !ordered.contains(docks.at(d))
+                    && docks.at(d)->windowTitle() == title)
+                {
+                    match = docks.at(d);
+                    break;
+                }
+            if (!match)
+            {
+                ok = false;
+                break;
+            }
+            ordered << match;
+        }
+        if (ok && ordered.size() == docks.size())
+            return ordered;
+    }
+    return docks;
+}
+
+//----------------------------------------------
+
+void MainWindow::showDockPanelsMenu(DockTitleBar *bar, QDockWidget *dock)
+{
+    if (!bar || !dock)
+        return;
+    const QList<QDockWidget *> docks = stackedDocksInOrder(dock);
+    if (docks.size() < 2)
+        return;
+    QDockWidget *current = dock;
+    QString currentTitle;
+    QWidget *groupWindow = dock->window();
+    if (groupWindow)
+    {
+        const QList<QTabBar *> bars = groupWindow->findChildren<QTabBar *>();
+        for (int b = 0; b < bars.size(); ++b)
+        {
+            QTabBar *bar = bars.at(b);
+            if (!bar || bar == _tabBar || bar->count() != docks.size()
+                || bar->currentIndex() < 0)
+                continue;
+            currentTitle = bar->tabText(bar->currentIndex());
+            break;
+        }
+    }
+    if (!currentTitle.isEmpty())
+    {
+        for (int i = 0; i < docks.size(); ++i)
+            if (docks.at(i) && docks.at(i)->windowTitle() == currentTitle)
+            {
+                current = docks.at(i);
+                break;
+            }
+    }
+    QMenu *menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose, true);
+    menu->setToolTipsVisible(true);
+    CheckStyle::styleCheckboxMenu(menu);
+    for (int i = 0; i < docks.size(); ++i)
+    {
+        QDockWidget *target = docks.at(i);
+        if (!target)
+            continue;
+        const QString title = target->windowTitle();
+        QAction *action = menu->addAction(title);
+        action->setIcon(projectCheckboxIcon(target == current));
+        action->setToolTip(title);
+        QPointer<QDockWidget> targetGuard(target);
+        QPointer<QDockWidget> currentGuard(current);
+        connect(action, &QAction::triggered, this, [this, targetGuard, currentGuard]() {
+            QDockWidget *t = targetGuard.data();
+            if (!t)
+                return;
+            if (t != currentGuard.data())
+            {
+                t->show();
+                t->raise();
+            }
+            scheduleDockTabBars();
+        });
+    }
+    const QSize hint = menu->sizeHint();
+    const QPoint anchor = bar->panelsMenuAnchor();
+    const QRect winGlobal(mapToGlobal(QPoint(0, 0)), size());
+    int x = anchor.x() - hint.width();
+    if (x < winGlobal.left())
+        x = winGlobal.left();
+    if (x + hint.width() > winGlobal.right() + 1)
+        x = winGlobal.right() + 1 - hint.width();
+    int y = anchor.y() + 2;
+    if (y + hint.height() > winGlobal.bottom() + 1)
+        y = anchor.y() - hint.height() - 2;
+    menu->popup(QPoint(x, y));
+}
+
+//----------------------------------------------
+
+void MainWindow::configureDockTabBars()
+{
+    if (_closing)
+        return;
+    QList<QPointer<QTabBar> > bars;
+    QList<QTabBar *> seen;
+    foreach (QTabBar *bar, findChildren<QTabBar *>())
+    {
+        if (!bar || bar == _tabBar || seen.contains(bar))
+            continue;
+        seen << bar;
+        bars << bar;
+    }
+    // Qt keeps the tab bar of grouped (tabified) docks in a helper window
+    // created by the main window layout; watch it too when it is not a child.
+    const QWidgetList widgets = QApplication::allWidgets();
+    for (int i = 0; i < widgets.size(); ++i)
+    {
+        QTabBar *bar = qobject_cast<QTabBar *>(widgets.at(i));
+        if (!bar || seen.contains(bar) || bar == _tabBar)
+            continue;
+        QWidget *parent = bar->parentWidget();
+        if (!parent)
+            continue;
+        const QString cls = QString::fromLatin1(parent->metaObject()->className());
+        if (!cls.contains(QString::fromUtf8("DockWidgetGroupWindow")))
+            continue;
+        QWidget *top = parent->window();
+        if (top == this || parent->parentWidget() == this
+            || top->parentWidget() == this || isAncestorOf(parent))
+        {
+            seen << bar;
+            bars << bar;
+        }
+    }
+    for (int i = 0; i < bars.size(); ++i)
+    {
+        QTabBar *bar = bars.at(i).data();
+        if (bar)
+            configureDockTabBar(bar);
+    }
+    QList<QDockWidget *> docks;
+    if (_projectDock)
+        docks << _projectDock;
+    if (_graphThumbDock)
+        docks << _graphThumbDock;
+    if (_blitzDock)
+        docks << _blitzDock;
+    for (int i = 0; i < docks.size(); ++i)
+    {
+        QDockWidget *dock = docks.at(i);
+        DockTitleBar *title = qobject_cast<DockTitleBar *>(dock->titleBarWidget());
+        if (!title)
+            continue;
+        title->setListEnabled(!tabifiedDockWidgets(dock).isEmpty());
+    }
+}
+
+//----------------------------------------------
+
 bool MainWindow::anyAgentInsideToolCall() const
 {
     foreach (ChatSession *session, _sessions)
@@ -1683,16 +3472,6 @@ void MainWindow::requestProjectSwitch(QString root, bool loadExisting, QString r
     _pendingSwitchLoad = loadExisting;
     _pendingRetireStore = retireStore;
     _pendingSwitchTries = 0;
-    if (anyAgentInsideToolCall())
-    {
-        // Called from a nested loop (a command, or waiting for permission).
-        // Stop the workers and let the stack unwind, then switch.
-        statusBar()->showMessage(tr("Stopping workers before switching projects…"));
-        if (_workers)
-            _workers->stopAll();
-        QTimer::singleShot(50, this, SLOT(sltResumeProjectSwitch()));
-        return;
-    }
     performProjectSwitch();
 }
 
@@ -1724,18 +3503,9 @@ void MainWindow::performProjectSwitch()
 
     if (!store.isEmpty() && QDir(store).exists())
     {
-        if (hasOpenProject()
-            && QDir::cleanPath(_workspace->root()).compare(workspace, Qt::CaseInsensitive) == 0)
-        {
-            _resetting = true;
-            persistAndStopCurrentProject();
-            discardSessionUi();
-            _resetting = false;
-            _projectStoreEnabled = false;
-        }
-        FileChangeStore::instance()->forget();
-        if (_projectDock)
-            _projectDock->releaseFileModel();
+        OpenProject *existing = bundleForRoot(workspace);
+        if (existing)
+            closeProjectBundle(existing);
         QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
         if (!retireProjectStore(store))
         {
@@ -1762,6 +3532,32 @@ void MainWindow::performProjectSwitch()
     }
 
     switchToProject(workspace, loadExisting);
+    refreshBlitzList();
+    if (_pendingBlitzFocus)
+    {
+        _pendingBlitzFocus = false;
+        if (hasOpenProject())
+        {
+            const QString active = projectWorkspace() ? projectWorkspace()->root() : QString();
+            if (BlitzProjects::isBlitzRoot(active) && _blitzDock
+                && _blitzDock->toggleViewAction()->isChecked())
+            {
+                _blitzDock->show();
+                _blitzDock->raise();
+                scheduleDockTabBars();
+                updateWindowDockActions();
+            }
+            sltShowChat();
+            if (_composer)
+            {
+                _composer->setFocus();
+                QTimer::singleShot(0, _composer, [this]() {
+                    if (_composer)
+                        _composer->setFocus();
+                });
+            }
+        }
+    }
 }
 
 //----------------------------------------------
@@ -1836,9 +3632,9 @@ bool MainWindow::retireProjectStore(QString storeDir)
 
 void MainWindow::ensureProjectStore()
 {
-    if (!_workspace || !_workspace->isSet())
+    if (!projectWorkspace() || !projectWorkspace()->isSet())
         return;
-    const QString dir = AppSettings::projectStoreDir(_workspace->root());
+    const QString dir = AppSettings::projectStoreDir(projectWorkspace()->root());
     if (dir.isEmpty())
         return;
     if (!QDir(dir).exists() && !QDir().mkpath(dir))
@@ -1928,13 +3724,17 @@ void MainWindow::sendRootComposerMessage(QString text, QJsonArray contentParts)
             }
             QMenu menu(this);
             AppSettings *appSettings = AppSettings::instance();
+            const QColor accentColor = appSettings->accentColor();
+            const QString accentText = accentColor.lightness() >= 128
+                                       ? QString::fromUtf8("#101418")
+                                       : QString::fromUtf8("#ffffff");
             menu.setStyleSheet(QString::fromUtf8(
                 "QMenu { background: %1; color: %2; border: 1px solid %3; }"
-                "QMenu::item:selected { background: %4; color: %2; }")
+                "QMenu::item:selected { background: %4; color: %5; }")
                                    .arg(appSettings->inputColor().name(),
                                         appSettings->textColor().name(),
                                         appSettings->borderColor().name(),
-                                        appSettings->accentColor().name()));
+                                        accentColor.name(), accentText));
             foreach (Worker *candidate, order)
             {
                 if (!candidate)
@@ -2148,6 +3948,12 @@ void MainWindow::sltCompactRequested()
 
 void MainWindow::sltBusyChanged(bool)
 {
+    if (sender())
+    {
+        OpenProject *bundle = bundleForAgent(sender());
+        if (bundle && bundle != _activeProject)
+            return;
+    }
     const bool busy = anySessionBusy();
     updateProjectActions();
     if (busy)
@@ -2169,15 +3975,30 @@ void MainWindow::sltUsageUpdated(int promptTokens, int completionTokens, int tot
     // Breakdown by role: it shows where tokens are spent
     // (managers versus executors) and whether the provider's prefix cache is working.
     QString role = QString::fromUtf8("other");
+    OpenProject *usageBundle = bundleForAgent(sender());
     ChatSession *session = sessionByAgent(sender());
+    if (!session && usageBundle)
+    {
+        foreach (ChatSession *candidate, usageBundle->sessions)
+        {
+            if (candidate && candidate->agent() == sender())
+            {
+                session = candidate;
+                break;
+            }
+        }
+    }
     if (session && session->worker())
     {
         Worker *worker = session->worker();
         role = worker->isRoot() ? QString::fromUtf8("root")
                                 : workerTypeToString(worker->type());
     }
-    AppSettings::instance()->addUsage(promptTokens, completionTokens, totalTokens,
-                                      cachedPromptTokens, role);
+    ProjectContext *usageContext = usageBundle ? usageBundle->context : ProjectContext::active();
+    AppSettings::instance()->addUsageFor(usageContext, promptTokens, completionTokens,
+                                         totalTokens, cachedPromptTokens, role);
+    if (usageBundle && usageBundle != _activeProject)
+        return;
     QString message = tr("Response tokens: prompt %1, completion %2, total %3")
                           .arg(promptTokens)
                           .arg(completionTokens)
@@ -2257,9 +4078,10 @@ void MainWindow::sltSaveSettings()
     // write also stores the window geometry, dock state and split sizes.
     saveAppWindowLayout();
     QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
-    if (hasOpenProject())
+    if (hasOpenProject()
+            && !BlitzProjects::isBlitzRoot(projectWorkspace()->root()))
         settings.setValue(QString::fromUtf8("projectDir"),
-                          QDir::toNativeSeparators(_workspace->root()));
+                          QDir::toNativeSeparators(projectWorkspace()->root()));
     else if (!_recentProjects.isEmpty())
         settings.setValue(QString::fromUtf8("projectDir"),
                           QDir::toNativeSeparators(_recentProjects.first()));
@@ -2572,6 +4394,7 @@ void MainWindow::applyWorkerUi(Worker *worker)
     {
         worker->session()->setTitle(worker->title());
         worker->session()->setAutoTitle(false);
+        updateSessionTabTitle(worker->session());
     }
     // Pauses the agent does not know about: the user sees exactly what the chat is waiting for.
     QString external;
@@ -2621,24 +4444,42 @@ void MainWindow::sltWorkerCreated(Worker *worker)
 {
     if (!worker)
         return;
+    OpenProject *bundle = bundleForManager(qobject_cast<WorkerManager *>(sender()));
+    if (!bundle)
+        bundle = bundleForWorker(worker);
+    if (!bundle)
+        bundle = _activeProject;
+    const bool isActive = (!bundle || bundle == _activeProject);
 
     if (!worker->session())
     {
-        ChatSession *session = createSession(worker->id(), workerWindowTitle(worker));
+        ChatSession *session = (bundle && bundle != _activeProject)
+                ? createSessionForBundle(bundle, worker->id(), workerWindowTitle(worker))
+                : createSession(worker->id(), workerWindowTitle(worker));
+        if (!session)
+            return;
         worker->setId(session->id());
         worker->setSession(session);
         session->setWorker(worker);
     }
 
-    _workers->installTools(worker);
+    WorkerManager *manager = bundle && bundle->workers ? bundle->workers : _workers;
+    if (manager)
+        manager->installTools(worker);
     applyClientToSession(worker->session());
     if (worker->session() && worker->session()->agent())
-        worker->session()->agent()->setProjectDirectory(_workspace->root());
-    if (worker->session() && worker->session()->agent())
+    {
+        if (bundle && bundle->context)
+        {
+            worker->session()->agent()->setProjectContext(bundle->context);
+            worker->session()->agent()->setProjectDirectory(bundle->context->root());
+        }
+        else
+            worker->session()->agent()->setProjectDirectory(projectWorkspace()->root());
         worker->session()->agent()->setInspectIo(
             _inspectRequestsCheck && _inspectRequestsCheck->isChecked(),
             _inspectResponsesCheck && _inspectResponsesCheck->isChecked());
-    applyWorkerUi(worker);
+    }
 
     connect(worker, SIGNAL(stateChanged()),
             this, SLOT(sltWorkerTreeChanged()));
@@ -2659,20 +4500,25 @@ void MainWindow::sltWorkerCreated(Worker *worker)
         connect(worker->session()->agent(), SIGNAL(interruptionQuestion(QString)),
                 this, SLOT(sltInterruptionRaised(QString)));
     }
-    if (_journal && worker->session() && worker->session()->agent())
+
+    if (isActive)
     {
-        _journal->attachAgent(worker->session()->agent(), workerWindowTitle(worker),
-                              worker->id());
-        QString replyTo = tr("User");
-        if (worker->parentWorker())
-            replyTo = worker->parentWorker()->shortName();
-        worker->session()->agent()->setJournalReplyTo(replyTo);
-        if (!_resetting && !_loadingProject && !worker->isRoot())
-            _journal->addTransient(workerWindowTitle(worker), tr("Created"),
-                                   worker->task().isEmpty() ? tr("New worker") : worker->task(),
-                                   QString::fromUtf8("noticeMsg"), worker->id());
+        applyWorkerUi(worker);
+        if (_journal && worker->session() && worker->session()->agent())
+        {
+            _journal->attachAgent(worker->session()->agent(), workerWindowTitle(worker),
+                                  worker->id());
+            QString replyTo = tr("User");
+            if (worker->parentWorker())
+                replyTo = worker->parentWorker()->shortName();
+            worker->session()->agent()->setJournalReplyTo(replyTo);
+            if (!_resetting && !_loadingProject && !worker->isRoot())
+                _journal->addTransient(workerWindowTitle(worker), tr("Created"),
+                                       worker->task().isEmpty() ? tr("New worker") : worker->task(),
+                                       QString::fromUtf8("noticeMsg"), worker->id());
+        }
+        sltWorkerTreeChanged();
     }
-    sltWorkerTreeChanged();
 }
 
 //----------------------------------------------
@@ -2689,6 +4535,18 @@ void MainWindow::sltWorkerFinished()
 
 void MainWindow::sltWorkerTreeChanged()
 {
+    if (sender())
+    {
+        QObject *parent = sender()->parent();
+        WorkerManager *manager = qobject_cast<WorkerManager *>(parent);
+        Worker *worker = qobject_cast<Worker *>(sender());
+        OpenProject *bundle = worker ? bundleForWorker(worker)
+                                     : bundleForManager(manager);
+        if (bundle && worker && worker->isRoot())
+            syncBlitzNameForBundle(bundle);
+        if (bundle && bundle != _activeProject)
+            return;
+    }
     // State changes arrive in batches from dozens of workers;
     // the heavy redraw runs once per event-loop iteration.
     _uiRefreshTree = true;
@@ -2796,6 +4654,7 @@ void MainWindow::sltWorkerAboutToBeRemoved(Worker *worker)
 {
     if (!worker || _resetting)
         return;
+    OpenProject *bundle = bundleForWorker(worker);
 
     ChatSession *session = worker->session();
     worker->setSession(0);
@@ -2803,11 +4662,35 @@ void MainWindow::sltWorkerAboutToBeRemoved(Worker *worker)
         return;
 
     session->setWorker(0);
+    if (bundle && bundle != _activeProject)
+    {
+        if (bundle->journal)
+            bundle->journal->detachAgent(session->agent());
+        ConversationWidget *widget = session->widget();
+        session->setWidget(0);
+        bundle->sessions.removeAll(session);
+        if (widget)
+        {
+            widget->setAgent(0);
+            if (bundle->tabs)
+            {
+                const int index = bundle->tabs->indexOf(widget);
+                if (index >= 0)
+                    bundle->tabs->removeTab(index);
+            }
+            widget->deleteLater();
+        }
+        session->deleteLater();
+        return;
+    }
+
     if (_journal)
         _journal->detachAgent(session->agent());
     ConversationWidget *widget = session->widget();
     session->setWidget(0);
     _sessions.removeAll(session);
+    if (_activeProject)
+        _activeProject->sessions = _sessions;
     if (widget)
     {
         widget->setAgent(0);
@@ -2826,9 +4709,28 @@ void MainWindow::sltWorkerAboutToBeRemoved(Worker *worker)
 
 void MainWindow::sltWorkerActivated(const QString &id)
 {
+    OpenProject *bundle = 0;
     Worker *worker = _workers ? _workers->workerById(id) : 0;
+    if (worker)
+        bundle = bundleForWorker(worker);
+    if (!worker)
+    {
+        foreach (OpenProject *candidate, _openProjects)
+        {
+            if (!candidate || !candidate->workers)
+                continue;
+            worker = candidate->workers->workerById(id);
+            if (worker)
+            {
+                bundle = candidate;
+                break;
+            }
+        }
+    }
     if (!worker || !worker->session())
         return;
+    if (bundle && bundle != _activeProject)
+        activateOpenProject(bundle);
     ensureSessionVisible(worker->session());
 }
 
@@ -2983,6 +4885,9 @@ void MainWindow::sltPermissionRequested(const QString &action)
     Worker *worker = qobject_cast<Worker *>(sender());
     if (!worker || !worker->session())
         return;
+    OpenProject *bundle = bundleForWorker(worker);
+    if (bundle && bundle != _activeProject)
+        return;
     focusWorkerSession(worker);
     if (worker->session()->widget())
         worker->session()->widget()->showPermissionRequest(
@@ -3011,6 +4916,9 @@ void MainWindow::sltConsoleInputRequested(const QString &transcript)
 {
     Worker *worker = qobject_cast<Worker *>(sender());
     if (!worker || !worker->session())
+        return;
+    OpenProject *bundle = bundleForWorker(worker);
+    if (bundle && bundle != _activeProject)
         return;
     focusWorkerSession(worker);
     const bool askingUser = worker->isAskingUser();
@@ -3049,6 +4957,9 @@ void MainWindow::sltSubtreeBudgetRequested(const QString &text)
     Worker *worker = qobject_cast<Worker *>(sender());
     if (!worker || !worker->session())
         return;
+    OpenProject *bundle = bundleForWorker(worker);
+    if (bundle && bundle != _activeProject)
+        return;
     focusWorkerSession(worker);
     if (worker->session()->widget())
         worker->session()->widget()->showSubtreeBudgetRequest(text);
@@ -3077,6 +4988,9 @@ void MainWindow::sltToolBudgetExhausted(int chunk)
     Agent *agent = qobject_cast<Agent *>(sender());
     if (!agent)
         return;
+    OpenProject *budgetBundle = bundleForAgent(agent);
+    if (budgetBundle && budgetBundle != _activeProject)
+        return;
     foreach (ChatSession *session, _sessions)
     {
         if (!session || session->agent() != agent || !session->worker())
@@ -3102,6 +5016,9 @@ void MainWindow::sltContinuationRequested(const QString &error)
 {
     Worker *worker = qobject_cast<Worker *>(sender());
     if (!worker || !worker->session())
+        return;
+    OpenProject *bundle = bundleForWorker(worker);
+    if (bundle && bundle != _activeProject)
         return;
     focusWorkerSession(worker);
     if (worker->session()->widget())
@@ -3140,6 +5057,9 @@ void MainWindow::sltInterruptionRaised(const QString &reason)
 {
     Agent *agent = qobject_cast<Agent *>(sender());
     if (!agent)
+        return;
+    OpenProject *interruptBundle = bundleForAgent(agent);
+    if (interruptBundle && interruptBundle != _activeProject)
         return;
     foreach (ChatSession *session, _sessions)
     {
@@ -3205,7 +5125,7 @@ void MainWindow::sltShowProjectSettings()
 {
     if (!_projectSettingsPage || !hasOpenProject())
         return;
-    _projectSettingsPage->setProjectPath(_workspace->root());
+    _projectSettingsPage->setProjectPath(projectWorkspace()->root());
     _projectSettingsPage->reloadAll();
     ensureTabVisible(_projectSettingsPage, tr("Project settings"));
 }
@@ -3214,9 +5134,9 @@ void MainWindow::sltShowProjectSettings()
 
 QString MainWindow::teamSchemaPath() const
 {
-    if (!hasOpenProject() || !_workspace)
+    if (!hasOpenProject() || !projectWorkspace())
         return QString();
-    const QString dir = AppSettings::projectStoreDir(_workspace->root());
+    const QString dir = AppSettings::projectStoreDir(projectWorkspace()->root());
     if (dir.isEmpty())
         return QString();
     return dir + QString::fromUtf8("/team-schema.json");
@@ -3476,7 +5396,7 @@ bool MainWindow::openHelpTarget(const QString &kind, const QString &target,
                                   "No project is open: open a project first.");
                 return false;
             }
-            _projectSettingsPage->setProjectPath(_workspace->root());
+            _projectSettingsPage->setProjectPath(projectWorkspace()->root());
             _projectSettingsPage->reloadAll();
             page = _projectSettingsPage;
         }
@@ -3714,7 +5634,7 @@ void MainWindow::showProjectTreeDock()
     _projectDock->raise();
     // As after opening a project: the tree must be bound to the open project.
     if (hasOpenProject())
-        _projectDock->setProjectRoot(_workspace->root());
+        _projectDock->setProjectRoot(projectWorkspace()->root());
     // A closed dock is restored with almost no width: give it the same default
     // width the layout uses.
     if (!_projectDock->isFloating() && _projectDock->width() < 80)
@@ -3725,6 +5645,7 @@ void MainWindow::showProjectTreeDock()
         sizes << 260;
         resizeDocks(docks, sizes, Qt::Horizontal);
     }
+    updateWindowDockActions();
 }
 
 //----------------------------------------------
@@ -3930,6 +5851,7 @@ void MainWindow::sltShowStatistics()
 void MainWindow::sltAppearanceApplied()
 {
     applyAppStyle();
+    rebuildOpenProjectsMenu();
     if (_graph)
         _graph->applyTheme();
     if (_journal)
@@ -4462,13 +6384,13 @@ void MainWindow::sltComposerHistoryAttachments(QStringList relativePaths)
     // The files of the chosen request replace the attached ones, exactly as they
     // were when it was sent; a file that has left the project is dropped.
     QStringList kept;
-    if (_workspace && _workspace->isSet())
+    if (projectWorkspace() && projectWorkspace()->isSet())
     {
         foreach (const QString &path, relativePaths)
         {
             QString abs;
             QString error;
-            if (!_workspace->resolvePath(path, true, false, &abs, &error)
+            if (!projectWorkspace()->resolvePath(path, true, false, &abs, &error)
                 || abs.isEmpty() || !QFileInfo(abs).exists())
                 continue;
             if (!kept.contains(path))
@@ -4483,7 +6405,7 @@ void MainWindow::sltComposerHistoryAttachments(QStringList relativePaths)
 
 void MainWindow::sltComposerOpenAttachment(QString relativePath)
 {
-    if (!_workspace || !_workspace->isSet())
+    if (!projectWorkspace() || !projectWorkspace()->isSet())
     {
         if (statusBar())
             statusBar()->showMessage(tr("No project is open."));
@@ -4491,7 +6413,7 @@ void MainWindow::sltComposerOpenAttachment(QString relativePath)
     }
     QString abs;
     QString error;
-    if (!_workspace->resolvePath(relativePath, true, false, &abs, &error) || abs.isEmpty())
+    if (!projectWorkspace()->resolvePath(relativePath, true, false, &abs, &error) || abs.isEmpty())
     {
         if (statusBar())
         {
@@ -4542,7 +6464,7 @@ void MainWindow::sltComposerPasteHint(QString text, bool force)
 int MainWindow::addComposerAbsoluteFiles(const QStringList &absolutePaths)
 {
     gComposerAttachAdded = 0;
-    if (!hasOpenProject() || !_workspace)
+    if (!hasOpenProject() || !projectWorkspace())
     {
         if (statusBar() && !absolutePaths.isEmpty())
             statusBar()->showMessage(tr("No project is open."));
@@ -4634,7 +6556,7 @@ QString MainWindow::encodeProjectAudioBase64(QString relativePath, QString *form
 {
     if (formatOut)
         *formatOut = audioFormatForPath(relativePath);
-    if (!_workspace || !_workspace->isSet())
+    if (!projectWorkspace() || !projectWorkspace()->isSet())
     {
         if (error)
             *error = tr("No project is open.");
@@ -4642,7 +6564,7 @@ QString MainWindow::encodeProjectAudioBase64(QString relativePath, QString *form
     }
     QString abs;
     QString resolveError;
-    if (!_workspace->resolvePath(relativePath, true, false, &abs, &resolveError)
+    if (!projectWorkspace()->resolvePath(relativePath, true, false, &abs, &resolveError)
         || abs.isEmpty())
     {
         if (error)
@@ -4708,7 +6630,7 @@ bool MainWindow::isTextLikeAttachmentPath(QString path)
 QString MainWindow::readProjectTextAttachment(QString relativePath, int maxBytes,
                                              QString *error) const
 {
-    if (!_workspace || !_workspace->isSet())
+    if (!projectWorkspace() || !projectWorkspace()->isSet())
     {
         if (error)
             *error = tr("No project is open.");
@@ -4716,7 +6638,7 @@ QString MainWindow::readProjectTextAttachment(QString relativePath, int maxBytes
     }
     QString abs;
     QString resolveError;
-    if (!_workspace->resolvePath(relativePath, true, false, &abs, &resolveError)
+    if (!projectWorkspace()->resolvePath(relativePath, true, false, &abs, &resolveError)
         || abs.isEmpty())
     {
         if (error)
@@ -4761,7 +6683,7 @@ QString MainWindow::readProjectTextAttachment(QString relativePath, int maxBytes
 
 QString MainWindow::encodeProjectFileDataUrl(QString relativePath, QString *error) const
 {
-    if (!_workspace || !_workspace->isSet())
+    if (!projectWorkspace() || !projectWorkspace()->isSet())
     {
         if (error)
             *error = tr("No project is open.");
@@ -4769,7 +6691,7 @@ QString MainWindow::encodeProjectFileDataUrl(QString relativePath, QString *erro
     }
     QString abs;
     QString resolveError;
-    if (!_workspace->resolvePath(relativePath, true, false, &abs, &resolveError)
+    if (!projectWorkspace()->resolvePath(relativePath, true, false, &abs, &resolveError)
         || abs.isEmpty())
     {
         if (error)
@@ -4831,7 +6753,7 @@ static QString chatImageMime(QString mime)
 
 QString MainWindow::encodeProjectImageDataUrl(QString relativePath, QString *error) const
 {
-    if (!_workspace || !_workspace->isSet())
+    if (!projectWorkspace() || !projectWorkspace()->isSet())
     {
         if (error)
             *error = tr("No project is open.");
@@ -4839,7 +6761,7 @@ QString MainWindow::encodeProjectImageDataUrl(QString relativePath, QString *err
     }
     QString abs;
     QString resolveError;
-    if (!_workspace->resolvePath(relativePath, true, false, &abs, &resolveError)
+    if (!projectWorkspace()->resolvePath(relativePath, true, false, &abs, &resolveError)
         || abs.isEmpty())
     {
         if (error)
@@ -4919,7 +6841,7 @@ QString MainWindow::encodeProjectImageDataUrl(QString relativePath, QString *err
 QStringList MainWindow::pickComposerAttachments(QString filter, QString title)
 {
     QStringList result;
-    if (!hasOpenProject() || !_workspace)
+    if (!hasOpenProject() || !projectWorkspace())
         return result;
     QFileDialog picker(this, title, QString(), filter);
     picker.setFileMode(QFileDialog::ExistingFiles);
@@ -4945,23 +6867,23 @@ QStringList MainWindow::pickComposerAttachments(QString filter, QString title)
 
 QString MainWindow::importAttachmentIntoProject(QString absolutePath, QString *error)
 {
-    if (!_workspace || !_workspace->isSet())
+    if (!projectWorkspace() || !projectWorkspace()->isSet())
     {
         if (error)
             *error = tr("No project is open.");
         return QString();
     }
     const QString abs = QFileInfo(absolutePath).absoluteFilePath();
-    if (_workspace->contains(abs))
-        return _workspace->toRelative(abs);
+    if (projectWorkspace()->contains(abs))
+        return projectWorkspace()->toRelative(abs);
 
-    if (!_workspace->ensureTempDir())
+    if (!projectWorkspace()->ensureTempDir())
     {
         if (error)
             *error = tr("Failed to create the project tmp.");
         return QString();
     }
-    const QString uploads = _workspace->tempDir() + QString::fromUtf8("/uploads");
+    const QString uploads = projectWorkspace()->tempDir() + QString::fromUtf8("/uploads");
     QDir().mkpath(uploads);
     const QString destName = QFileInfo(abs).fileName();
     QString dest = uploads + QChar('/') + destName;
@@ -4977,7 +6899,7 @@ QString MainWindow::importAttachmentIntoProject(QString absolutePath, QString *e
             *error = tr("Failed to copy the file into the project.");
         return QString();
     }
-    return _workspace->toRelative(dest);
+    return projectWorkspace()->toRelative(dest);
 }
 
 //----------------------------------------------
@@ -5000,11 +6922,11 @@ LlmProfile MainWindow::profileForComposerTarget() const
 
 QPixmap MainWindow::composerThumbForPath(QString relativePath) const
 {
-    if (!_workspace || !_workspace->isSet() || !isImageAttachmentPath(relativePath))
+    if (!projectWorkspace() || !projectWorkspace()->isSet() || !isImageAttachmentPath(relativePath))
         return QPixmap();
     QString abs;
     QString error;
-    if (!_workspace->resolvePath(relativePath, true, false, &abs, &error) || abs.isEmpty())
+    if (!projectWorkspace()->resolvePath(relativePath, true, false, &abs, &error) || abs.isEmpty())
         return QPixmap();
     QPixmap pix;
     if (!pix.load(abs))
@@ -5126,21 +7048,10 @@ void MainWindow::setupUi()
     _nextConfirmAction->setEnabled(false);
     connect(_nextConfirmAction, SIGNAL(triggered()), this, SLOT(sltNextConfirmation()));
 
-    _tabs = new SessionTabWidget(central);
-    _tabs->setDocumentMode(true);
-    _tabs->setTabsClosable(true);
-    _tabs->setMovable(true);
-    _tabs->setElideMode(Qt::ElideRight);
-    _tabs->setUsesScrollButtons(true);
+    _projectStack = new QStackedWidget(central);
+    _tabs = createSessionTabs(_projectStack);
     _tabBar = static_cast<SessionTabWidget *>(_tabs)->sessionBar();
-    connect(_tabs, SIGNAL(tabCloseRequested(int)),
-            this, SLOT(sltTabCloseRequested(int)));
-    connect(_tabs, SIGNAL(currentChanged(int)),
-            this, SLOT(sltCurrentTabChanged(int)));
-    connect(_tabBar, SIGNAL(tabMoved(int,int)),
-            this, SLOT(updateBusyTabs()));
-    connect(_tabBar, SIGNAL(tabMoved(int,int)),
-            this, SLOT(sltFlushSaveChats()));
+    _projectStack->addWidget(_tabs);
 
     _tabBlinkTimer = new QTimer(this);
     _tabBlinkTimer->setInterval(480);
@@ -5172,7 +7083,7 @@ void MainWindow::setupUi()
     composerSplitter->setObjectName(QString::fromUtf8("composerSplitter"));
     composerSplitter->setHandleWidth(2);
     composerSplitter->setChildrenCollapsible(false);
-    composerSplitter->addWidget(_tabs);
+    composerSplitter->addWidget(_projectStack);
     composerSplitter->addWidget(_composerBar);
     composerSplitter->setStretchFactor(0, 1);
     composerSplitter->setStretchFactor(1, 0);
@@ -5184,8 +7095,17 @@ void MainWindow::setupUi()
         saveAppWindowLayout();
     });
     const QByteArray savedSplitter = AppSettings::instance()->composerSplitterState();
-    if (!savedSplitter.isEmpty() && composerSplitter->restoreState(savedSplitter))
-        _composerSplitterUserMoved = true;
+    if (!savedSplitter.isEmpty()) {
+        const bool restored = composerSplitter->restoreState(savedSplitter);
+        const QList<int> restoredSizes = composerSplitter->sizes();
+        if (!restored || restoredSizes.size() < 2
+                || restoredSizes.at(0) <= 0 || restoredSizes.at(1) <= 0) {
+            composerSplitter->setSizes(QList<int>() << 600 << 180);
+            _composerSplitterUserMoved = false;
+        } else {
+            _composerSplitterUserMoved = true;
+        }
+    }
     connect(composerSplitter, &QSplitter::splitterMoved, this, [this](int, int) {
         if (!_composerSplitterAdjusting)
         {
@@ -5204,9 +7124,7 @@ void MainWindow::setupUi()
     root->addWidget(_composerSplitter, 1);
 
     _projectDock = new ProjectTreeDock(this);
-    // Outer gap of the dock column from the window edge: 2 px left and top,
-    // flush to the central area on the right (the bottom one is on Team dock).
-    _projectDock->setContentsMargins(2, 2, 0, 0);
+    DockPanel::configureFrame(_projectDock);
     if (DockTitleBar *projectTitle = qobject_cast<DockTitleBar *>(
             _projectDock->titleBarWidget()))
     {
@@ -5214,12 +7132,18 @@ void MainWindow::setupUi()
         connect(projectTitle, &DockTitleBar::helpRequested, this, [this]() {
             showHelpPage(QString::fromUtf8("project-tree"));
         });
+        connect(projectTitle, &DockTitleBar::panelsRequested, this,
+                [this, projectTitle]() {
+            showDockPanelsMenu(projectTitle,
+                               qobject_cast<QDockWidget *>(projectTitle->parentWidget()));
+        });
     }
     addDockWidget(Qt::LeftDockWidgetArea, _projectDock);
 
     _graphThumbDock = new QDockWidget(tr("Team"), this);
     _graphThumbDock->setObjectName(QString::fromUtf8("graphThumbDock"));
     _graphThumbDock->setContentsMargins(2, 0, 0, 2);
+    DockPanel::configureFrame(_graphThumbDock);
     _graphThumbDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
     _graphThumbDock->setFeatures(QDockWidget::DockWidgetMovable
                                  | QDockWidget::DockWidgetFloatable);
@@ -5229,20 +7153,84 @@ void MainWindow::setupUi()
     connect(graphTitle, &DockTitleBar::helpRequested, this, [this]() {
         showHelpPage(QString::fromUtf8("workers"));
     });
+    connect(graphTitle, &DockTitleBar::panelsRequested, this, [this, graphTitle]() {
+        showDockPanelsMenu(graphTitle,
+                           qobject_cast<QDockWidget *>(graphTitle->parentWidget()));
+    });
     _graphThumbDock->setTitleBarWidget(graphTitle);
-    QWidget *graphHost = new QWidget(_graphThumbDock);
+    DockContentHost *graphHost = new DockContentHost(_graphThumbDock);
     graphHost->setObjectName(QString::fromUtf8("graphThumbDockContent"));
-    graphHost->setAttribute(Qt::WA_StyledBackground, true);
+    Q_UNUSED(graphHost);
     _graphThumb = new GraphThumb(graphHost);
-    QVBoxLayout *graphLay = new QVBoxLayout(graphHost);
-    graphLay->setContentsMargins(0, 0, 0, 0);
-    graphLay->setSpacing(0);
+    QVBoxLayout *graphLay = graphHost->contentLayout();
+
+
     graphLay->addWidget(_graphThumb, 1);
     _graphThumbDock->setWidget(graphHost);
     connect(_graphThumb, SIGNAL(clicked()), this, SLOT(sltShowGraph()));
     addDockWidget(Qt::LeftDockWidgetArea, _graphThumbDock);
     // By default, under the file tree.
     splitDockWidget(_projectDock, _graphThumbDock, Qt::Vertical);
+
+    _blitzDock = new QDockWidget(tr("Blitz list"), this);
+    _blitzDock->setObjectName(QString::fromUtf8("blitzDock"));
+    _blitzDock->setContentsMargins(2, 0, 0, 2);
+    DockPanel::configureFrame(_blitzDock);
+    _blitzDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+    _blitzDock->setFeatures(QDockWidget::DockWidgetMovable
+                            | QDockWidget::DockWidgetFloatable);
+    DockTitleBar *blitzTitle = new DockTitleBar(tr("Blitz list"), _blitzDock);
+    blitzTitle->setObjectName(QString::fromUtf8("blitzTitleBar"));
+    connect(blitzTitle, &DockTitleBar::panelsRequested, this, [this, blitzTitle]() {
+        showDockPanelsMenu(blitzTitle,
+                           qobject_cast<QDockWidget *>(blitzTitle->parentWidget()));
+    });
+    _blitzDock->setTitleBarWidget(blitzTitle);
+    DockContentHost *blitzHost = new DockContentHost(_blitzDock);
+    blitzHost->setObjectName(QString::fromUtf8("blitzDockContent"));
+    Q_UNUSED(blitzHost);
+    QVBoxLayout *blitzLay = blitzHost->contentLayout();
+
+
+    _blitzEmptyLabel = new QLabel(tr("No blitz projects yet"), blitzHost);
+    _blitzEmptyLabel->setObjectName(QString::fromUtf8("blitzEmptyLabel"));
+    _blitzEmptyLabel->setAlignment(Qt::AlignCenter);
+    _blitzEmptyLabel->setWordWrap(true);
+    blitzLay->addWidget(_blitzEmptyLabel, 1);
+    _blitzList = new QListWidget(blitzHost);
+    _blitzList->setObjectName(QString::fromUtf8("blitzList"));
+    _blitzList->setSelectionMode(QAbstractItemView::SingleSelection);
+    _blitzList->setFrameShape(QFrame::NoFrame);
+    _blitzList->setAttribute(Qt::WA_MacShowFocusRect, false);
+    _blitzList->setMouseTracking(true);
+    _blitzList->setUniformItemSizes(false);
+    _blitzList->installEventFilter(this);
+    blitzLay->addWidget(_blitzList, 1);
+    connect(_blitzList, &QListWidget::itemDoubleClicked, this,
+            [this](QListWidgetItem *item) {
+        if (item)
+            openBlitzProject(item->data(Qt::UserRole).toString());
+    });
+    connect(_blitzList, &QListWidget::itemClicked, this,
+            [this](QListWidgetItem *item) {
+        if (item)
+            openBlitzProject(item->data(Qt::UserRole).toString());
+    });
+    _blitzDock->setWidget(blitzHost);
+    addDockWidget(Qt::LeftDockWidgetArea, _blitzDock);
+    splitDockWidget(_graphThumbDock, _blitzDock, Qt::Vertical);
+    connect(_projectDock, &QDockWidget::visibilityChanged, this,
+            [this](bool) { updateWindowDockActions(); });
+    connect(_blitzDock, &QDockWidget::visibilityChanged, this,
+            [this](bool) { updateWindowDockActions(); });
+    refreshBlitzList();
+    installEventFilter(this);
+    if (_projectDock)
+        _projectDock->installEventFilter(this);
+    if (_graphThumbDock)
+        _graphThumbDock->installEventFilter(this);
+    if (_blitzDock)
+        _blitzDock->installEventFilter(this);
     // Default sizes only when nothing is saved in settings yet.
     {
         AppSettings *settings = AppSettings::instance();
@@ -5252,9 +7240,9 @@ void MainWindow::setupUi()
         if (settings->mainWindowState().isEmpty() && !haveSplit)
         {
             QList<QDockWidget *> docks;
-            docks << _projectDock << _graphThumbDock;
+            docks << _projectDock << _graphThumbDock << _blitzDock;
             QList<int> sizes;
-            sizes << 260 << 140;
+            sizes << 260 << 120 << 140;
             resizeDocks(docks, sizes, Qt::Vertical);
         }
     }
@@ -5809,7 +7797,8 @@ bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, long *r
 
 void MainWindow::sltOpenShell()
 {
-    QString root = AppSettings::instance()->projectRoot();
+    ProjectContext *context = ProjectContext::active();
+    QString root = context ? context->root() : QString();
     if (root.isEmpty())
         root = QDir::currentPath();
     // A closed terminal only hides: reopening returns the same live session
@@ -5832,6 +7821,10 @@ void MainWindow::setupMenus()
     _newProjectExistingAction = _newProjectMenu->addAction(tr("Existing directory"));
     connect(_newProjectExistingAction, SIGNAL(triggered()),
             this, SLOT(sltNewProjectExisting()));
+
+    _newBlitzProjectAction = _fileMenu->addAction(tr("New blitz project"));
+    connect(_newBlitzProjectAction, SIGNAL(triggered()),
+            this, SLOT(sltNewBlitzProject()));
 
     _openProjectAction = _fileMenu->addAction(tr("Open…"));
     _openProjectAction->setShortcut(QKeySequence::Open);
@@ -5866,6 +7859,9 @@ void MainWindow::setupMenus()
     connect(_quitAction, SIGNAL(triggered()), this, SLOT(close()));
 
     _windowMenu = _menuBar->addMenu(tr("Window"));
+    // The dock toggles below draw their state as a checkbox icon, so the label
+    // column must reserve room for it like the Project menu does.
+    CheckStyle::styleCheckboxMenu(_windowMenu);
 
     _windowChatAction = _windowMenu->addAction(tr("Main chat"));
     connect(_windowChatAction, SIGNAL(triggered()), this, SLOT(sltShowChat()));
@@ -5884,6 +7880,16 @@ void MainWindow::setupMenus()
     _windowMenu->addSeparator();
     _projectTreeAction = _windowMenu->addAction(tr("Project tree"));
     connect(_projectTreeAction, SIGNAL(triggered()), this, SLOT(sltToggleProjectTree()));
+    if (_blitzDock)
+    {
+        _windowBlitzAction = _windowMenu->addAction(tr("Blitz list"));
+        _windowBlitzAction->setEnabled(true);
+        connect(_windowBlitzAction, &QAction::triggered, this, [this]() {
+            sltToggleBlitzDock();
+        });
+    }
+
+    updateWindowDockActions();
 
     _workerMenu = _menuBar->addMenu(tr("Worker"));
     _workerCompactAction = _workerMenu->addAction(tr("Compress context"));
@@ -5905,6 +7911,14 @@ void MainWindow::setupMenus()
     updateWorkerMenu();
 
     _projectMenu = _menuBar->addMenu(tr("Project"));
+    // The checkbox column of the project list is drawn as an icon, so every
+    // item of this menu keeps the same label indent.
+    CheckStyle::styleCheckboxMenu(_projectMenu);
+
+    _projectListSeparator = _projectMenu->addSeparator();
+    _closeProjectAction = _projectMenu->addAction(tr("Close project"));
+    connect(_closeProjectAction, SIGNAL(triggered()), this, SLOT(sltCloseProject()));
+    _projectMenu->addSeparator();
 
     _projectSchemaAction = _projectMenu->addAction(tr("Create diagram"));
     connect(_projectSchemaAction, SIGNAL(triggered()),
@@ -5950,6 +7964,7 @@ void MainWindow::setupMenus()
     _helpAboutAction = _helpMenu->addAction(tr("About…"));
     connect(_helpAboutAction, SIGNAL(triggered()), this, SLOT(sltShowAbout()));
     refreshVersionControl();
+    rebuildOpenProjectsMenu();
 }
 
 //----------------------------------------------
@@ -5990,6 +8005,8 @@ QList<QAction *> MainWindow::hotkeyTargets(const QString &id) const
         list << _newProjectDirectoryAction;
     else if (id == QLatin1String("file.newProjectExisting"))
         list << _newProjectExistingAction;
+    else if (id == QLatin1String("file.newBlitzProject"))
+        list << _newBlitzProjectAction;
     else if (id == QLatin1String("file.openProject"))
         list << _openProjectAction;
     else if (id == QLatin1String("file.openLastProject"))
@@ -6016,12 +8033,16 @@ QList<QAction *> MainWindow::hotkeyTargets(const QString &id) const
         list << _nextConfirmAction;
     else if (id == QLatin1String("window.projectTree"))
         list << _projectTreeAction;
+    else if (id == QLatin1String("window.blitzList"))
+        list << _windowBlitzAction;
     else if (id == QLatin1String("worker.compact"))
         list << _workerCompactAction;
     else if (id == QLatin1String("worker.interrupt"))
         list << _workerInterruptAction;
     else if (id == QLatin1String("worker.report"))
         list << _workerReportAction;
+    else if (id == QLatin1String("project.closeProject"))
+        list << _closeProjectAction;
     else if (id == QLatin1String("project.schema"))
         list << _projectSchemaAction;
     else if (id == QLatin1String("project.mySchema"))
@@ -6069,9 +8090,100 @@ void MainWindow::sltToggleProjectTree()
     if (_projectDock->isVisible() && !_projectDock->isFloating())
     {
         _projectDock->hide();
+        updateWindowDockActions();
         return;
     }
     showProjectTreeDock();
+    updateWindowDockActions();
+}
+
+//----------------------------------------------
+
+void MainWindow::sltToggleBlitzDock()
+{
+    if (!_blitzDock)
+        return;
+    if (_blitzDock->toggleViewAction()->isChecked())
+        _blitzDock->hide();
+    else
+    {
+        _blitzDock->show();
+        _blitzDock->raise();
+    }
+    scheduleDockTabBars();
+    updateWindowDockActions();
+}
+
+//----------------------------------------------
+
+void MainWindow::updateWindowDockActions()
+{
+    if (_projectTreeAction)
+    {
+        const bool shown = _projectDock
+                && _projectDock->toggleViewAction()->isChecked();
+        _projectTreeAction->setIcon(projectCheckboxIcon(shown));
+    }
+    if (_windowBlitzAction)
+    {
+        const bool shown = _blitzDock
+                && _blitzDock->toggleViewAction()->isChecked();
+        _windowBlitzAction->setEnabled(true);
+        _windowBlitzAction->setIcon(projectCheckboxIcon(shown));
+    }
+}
+
+//----------------------------------------------
+
+QMenu *MainWindow::createPopupMenu()
+{
+    QMenu *menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose, true);
+    menu->setToolTipsVisible(true);
+    CheckStyle::styleCheckboxMenu(menu);
+    QToolBar *toolbar = findChild<QToolBar *>(QString::fromUtf8("mainToolBar"));
+    if (toolbar)
+    {
+        const QString title = toolbar->windowTitle();
+        QAction *action = menu->addAction(title);
+        action->setToolTip(title);
+        action->setIcon(projectCheckboxIcon(toolbar->isVisible()));
+        QPointer<QToolBar> guard(toolbar);
+        connect(action, &QAction::triggered, this, [this, guard]() {
+            if (!guard)
+                return;
+            guard->setVisible(!guard->isVisible());
+            scheduleDockTabBars();
+        });
+    }
+    auto addDockToggle = [this, menu](const QString &title, QDockWidget *dock) {
+        if (!dock)
+            return;
+        QAction *action = menu->addAction(title);
+        action->setToolTip(title);
+        action->setIcon(projectCheckboxIcon(dock->toggleViewAction()->isChecked()));
+        QPointer<QDockWidget> guard(dock);
+        connect(action, &QAction::triggered, this, [this, guard]() {
+            QDockWidget *d = guard.data();
+            if (!d)
+                return;
+            if (d->toggleViewAction()->isChecked())
+                d->hide();
+            else if (d == _projectDock)
+                showProjectTreeDock();
+            else
+            {
+                d->show();
+                d->raise();
+            }
+            scheduleDockTabBars();
+            updateWindowDockActions();
+        });
+    };
+    addDockToggle(tr("Project tree"), _projectDock);
+    addDockToggle(tr("Team"), _graphThumbDock);
+    addDockToggle(tr("Blitz list"), _blitzDock);
+    return menu;
 }
 
 //----------------------------------------------
@@ -6088,6 +8200,8 @@ void MainWindow::retranslateUi()
         _newProjectDirectoryAction->setText(tr("New directory"));
     if (_newProjectExistingAction)
         _newProjectExistingAction->setText(tr("Existing directory"));
+    if (_newBlitzProjectAction)
+        _newBlitzProjectAction->setText(tr("New blitz project"));
     if (_openLastAction)
         _openLastAction->setText(tr("Open last project"));
     if (_recentMenu)
@@ -6110,6 +8224,8 @@ void MainWindow::retranslateUi()
         _windowShellAction->setText(tr("Terminal"));
     if (_projectTreeAction)
         _projectTreeAction->setText(tr("Project tree"));
+    if (_windowBlitzAction)
+        _windowBlitzAction->setText(tr("Blitz list"));
     if (_workerMenu)
         _workerMenu->setTitle(tr("Worker"));
     if (_workerCompactAction)
@@ -6135,6 +8251,8 @@ void MainWindow::retranslateUi()
         _windowSettingsAction->setText(tr("Settings"));
     if (_projectMenu)
         _projectMenu->setTitle(tr("Project"));
+    if (_closeProjectAction)
+        _closeProjectAction->setText(tr("Close project"));
     if (_projectSchemaAction)
         _projectSchemaAction->setText(tr("Create diagram"));
     if (_projectMySchemaAction)
@@ -6262,6 +8380,33 @@ void MainWindow::retranslateUi()
         if (title)
             title->setTitle(tr("Team"));
     }
+    if (_blitzDock)
+    {
+        _blitzDock->setWindowTitle(tr("Blitz list"));
+        DockTitleBar *title = qobject_cast<DockTitleBar *>(
+            _blitzDock->titleBarWidget());
+        if (title)
+            title->setTitle(tr("Blitz list"));
+    }
+    if (_blitzEmptyLabel)
+        _blitzEmptyLabel->setText(tr("No blitz projects yet"));
+    refreshBlitzList();
+    {
+        QList<QDockWidget *> docks;
+        if (_projectDock)
+            docks << _projectDock;
+        if (_graphThumbDock)
+            docks << _graphThumbDock;
+        if (_blitzDock)
+            docks << _blitzDock;
+        for (int i = 0; i < docks.size(); ++i)
+        {
+            DockTitleBar *title = qobject_cast<DockTitleBar *>(docks.at(i)->titleBarWidget());
+            if (title)
+                title->retranslateUi();
+        }
+    }
+    configureDockTabBars();
     // Composer placeholder and buttons depend on the language and the session state.
     updateComposerState();
 }
@@ -6430,14 +8575,22 @@ ChatSession *MainWindow::createSession(QString id, QString title)
     }
     session->setTitle(title.isEmpty() ? nextChatTitle() : title);
     rememberChatNumber(session->title());
+    ProjectContext *context = ProjectContext::active();
+    if (context)
+    {
+        session->setStoreDir(context->storeDir());
+        session->agent()->setProjectContext(context);
+    }
     if (!_loadingProject)
         attachSessionUi(session);
     applyClientToSession(session);
-    session->agent()->setProjectDirectory(_workspace->root());
+    session->agent()->setProjectDirectory(projectWorkspace() ? projectWorkspace()->root() : QString());
     session->agent()->setInspectIo(
         _inspectRequestsCheck && _inspectRequestsCheck->isChecked(),
         _inspectResponsesCheck && _inspectResponsesCheck->isChecked());
     _sessions.append(session);
+    if (_activeProject)
+        _activeProject->sessions = _sessions;
     return session;
 }
 
@@ -6557,9 +8710,13 @@ void MainWindow::applyClientToAllSessions()
 
 void MainWindow::applyProjectToAllSessions()
 {
-    const QString root = _workspace->root();
+    ProjectWorkspace *workspace = projectWorkspace();
+    const QString root = workspace ? workspace->root() : QString();
     foreach (ChatSession *session, _sessions)
-        session->agent()->setProjectDirectory(root);
+    {
+        if (session && session->agent())
+            session->agent()->setProjectDirectory(root);
+    }
 }
 
 //----------------------------------------------
@@ -6752,7 +8909,7 @@ void MainWindow::loadOpenChats()
             session->applySnapshot(shot);
         else
             session->applySnapshotMeta(shot);
-        session->agent()->setProjectDirectory(_workspace->root());
+        session->agent()->setProjectDirectory(projectWorkspace()->root());
         rememberChatNumber(session->title());
         updateStatusProgress(i, total, session->title());
     }
@@ -7156,9 +9313,9 @@ void MainWindow::updateWindowTitle()
     const QString base = QString::fromUtf8("%1 %2")
                              .arg(QString::fromUtf8(UNIQUE_APP_NAME),
                                   QString::fromUtf8(UNIQUE_APP_VERSION));
-    if (_workspace && _workspace->isSet())
+    if (projectWorkspace() && projectWorkspace()->isSet())
         setWindowTitle(QString::fromUtf8("%1 — %2")
-                           .arg(base, QDir::toNativeSeparators(_workspace->root())));
+                           .arg(base, QDir::toNativeSeparators(projectWorkspace()->root())));
     else
         setWindowTitle(base);
 }
@@ -7276,6 +9433,160 @@ void MainWindow::openTabByKey(const QString &key, bool makeCurrent)
 
 //----------------------------------------------
 
+void MainWindow::saveDockLayoutState()
+{
+    QList<QDockWidget *> docks;
+    if (_projectDock)
+        docks << _projectDock;
+    if (_graphThumbDock)
+        docks << _graphThumbDock;
+    if (_blitzDock)
+        docks << _blitzDock;
+    QStringList groups;
+    QString activeName;
+    QList<QDockWidget *> seen;
+    for (int i = 0; i < docks.size(); ++i)
+    {
+        QDockWidget *dock = docks.at(i);
+        if (!dock || seen.contains(dock))
+            continue;
+        const QList<QDockWidget *> order = stackedDocksInOrder(dock);
+        if (order.size() < 2)
+        {
+            seen << dock;
+            continue;
+        }
+        QStringList names;
+        for (int j = 0; j < order.size(); ++j)
+        {
+            QDockWidget *member = order.at(j);
+            if (!member || !docks.contains(member) || seen.contains(member))
+                continue;
+            names << member->objectName();
+            seen << member;
+        }
+        if (names.size() < 2)
+            continue;
+        groups << names.join(QString::fromUtf8("|"));
+        // The hidden Qt tab bar keeps the real order and the active tab.
+        QDockWidget *active = 0;
+        QWidget *groupWindow = dock->window();
+        const QList<QTabBar *> bars = groupWindow
+                ? groupWindow->findChildren<QTabBar *>() : QList<QTabBar *>();
+        for (int b = 0; b < bars.size() && !active; ++b)
+        {
+            QTabBar *bar = bars.at(b);
+            if (!bar || bar == _tabBar || bar->count() != order.size()
+                || bar->currentIndex() < 0)
+                continue;
+            const QString title = bar->tabText(bar->currentIndex());
+            for (int k = 0; k < order.size(); ++k)
+            {
+                QDockWidget *member = order.at(k);
+                if (member && member->windowTitle() == title)
+                {
+                    active = member;
+                    break;
+                }
+            }
+        }
+        if (!active)
+        {
+            for (int k = 0; k < order.size(); ++k)
+                if (order.at(k) && order.at(k)->isVisible())
+                {
+                    active = order.at(k);
+                    break;
+                }
+        }
+        if (active && active->isVisible())
+            activeName = active->objectName();
+    }
+    QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
+    const QStringList oldGroups = settings.value(QString::fromUtf8("ui/dockStackGroups")).toStringList();
+    const QString oldActive = settings.value(QString::fromUtf8("ui/dockActive")).toString();
+    // During closing the docks are hidden and the active tab cannot be read
+    // from the group window anymore: keep the tab stored while still visible.
+    if (activeName.isEmpty() && (_closing || !isVisible())
+        && !oldActive.isEmpty() && groups == oldGroups)
+    {
+        for (int i = 0; i < groups.size(); ++i)
+            if (groups.at(i).split(QChar('|'), QString::SkipEmptyParts).contains(oldActive))
+            {
+                activeName = oldActive;
+                break;
+            }
+    }
+    settings.setValue(QString::fromUtf8("ui/dockStackGroups"), groups);
+    settings.setValue(QString::fromUtf8("ui/dockActive"), activeName);
+    settings.sync();
+}
+
+//----------------------------------------------
+
+void MainWindow::restoreDockLayoutState()
+{
+    QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
+    if (!settings.contains(QString::fromUtf8("ui/dockStackGroups"))
+        && !settings.contains(QString::fromUtf8("ui/dockActive")))
+        return;
+    QList<QDockWidget *> docks;
+    if (_projectDock)
+        docks << _projectDock;
+    if (_graphThumbDock)
+        docks << _graphThumbDock;
+    if (_blitzDock)
+        docks << _blitzDock;
+    for (int i = 0; i < docks.size(); ++i)
+    {
+        QDockWidget *dock = docks.at(i);
+        if (!dock || dock->isFloating())
+            continue;
+        if (dockWidgetArea(dock) != Qt::NoDockWidgetArea)
+            continue;
+        // A state written by an older version may not mention a dock that was
+        // added later: put it back into the layout instead of leaving it out.
+        addDockWidget(Qt::LeftDockWidgetArea, dock);
+        if (dock == _blitzDock && _graphThumbDock)
+            splitDockWidget(_graphThumbDock, dock, Qt::Vertical);
+        else if (dock == _graphThumbDock && _projectDock)
+            splitDockWidget(_projectDock, dock, Qt::Vertical);
+    }
+    const QStringList groups = settings.value(QString::fromUtf8("ui/dockStackGroups")).toStringList();
+    for (int i = 0; i < groups.size(); ++i)
+    {
+        const QStringList names = groups.at(i).split(QChar('|'), QString::SkipEmptyParts);
+        QList<QDockWidget *> members;
+        for (int j = 0; j < names.size(); ++j)
+            for (int d = 0; d < docks.size(); ++d)
+                if (docks.at(d) && docks.at(d)->objectName() == names.at(j)
+                    && !members.contains(docks.at(d)))
+                    members << docks.at(d);
+        if (members.size() < 2)
+            continue;
+        QDockWidget *base = members.first();
+        for (int j = 1; j < members.size(); ++j)
+        {
+            QDockWidget *member = members.at(j);
+            if (!tabifiedDockWidgets(base).contains(member))
+                tabifyDockWidget(base, member);
+        }
+    }
+    QDockWidget *active = 0;
+    const QString activeName = settings.value(QString::fromUtf8("ui/dockActive")).toString();
+    for (int i = 0; i < docks.size(); ++i)
+        if (docks.at(i) && docks.at(i)->objectName() == activeName)
+            active = docks.at(i);
+    if (active && !tabifiedDockWidgets(active).isEmpty())
+    {
+        active->show();
+        active->raise();
+    }
+    scheduleDockTabBars();
+}
+
+//----------------------------------------------
+
 void MainWindow::saveAppWindowLayout()
 {
     // A construction-time or hidden-state call must not overwrite the stored
@@ -7284,6 +9595,7 @@ void MainWindow::saveAppWindowLayout()
         return;
     AppSettings *settings = AppSettings::instance();
     settings->setMainWindowLayout(saveGeometry(), saveState());
+    saveDockLayoutState();
     if (_projectDock && _graphThumbDock)
     {
         settings->setMainWindowDockSplit(_projectDock->width(),
@@ -7321,6 +9633,7 @@ void MainWindow::restoreAppWindowLayout()
         restoreGeometry(geometry);
     if (!state.isEmpty())
         restoreState(state);
+    restoreDockLayoutState();
 
     // A dock that appears after the window is shown gets its size from the
     // layout, not from the restored state. Apply the stored layout once more on
@@ -7334,6 +9647,7 @@ void MainWindow::restoreAppWindowLayout()
             restoreGeometry(storedGeometry);
         if (!storedState.isEmpty())
             restoreState(storedState);
+        restoreDockLayoutState();
         applySavedDockSizes();
     });
 
@@ -7500,7 +9814,8 @@ void MainWindow::applyProjectDirectory(bool loadFileChanges, bool bindTree)
     // A reader started for the previous project must finish before the store root
     // changes below, otherwise its result would land in the new project.
     waitForChatLoad();
-    const QString root = (_workspace && _workspace->isSet()) ? _workspace->root() : QString();
+    ProjectContext *context = ProjectContext::active();
+    const QString root = (context && context->isOpen()) ? context->root() : QString();
     ChatStore::setProjectRoot(root);
     // The chat files are read on a worker thread from here on, in parallel with the
     // rest of the window construction. The UI thread only waits for the result.
@@ -7538,48 +9853,15 @@ void MainWindow::applyProjectDirectory(bool loadFileChanges, bool bindTree)
         updateProjectActions();
         return;
     }
-    promptOrphanProjectPresets();
     updateProjectActions();
-}
-
-//----------------------------------------------
-
-void MainWindow::promptOrphanProjectPresets()
-{
-    AppSettings *s = AppSettings::instance();
-    const QList<WorkerPreset> orphans = s->orphanProjectPresets();
-    if (orphans.isEmpty())
-        return;
-
-    QStringList lines;
-    foreach (const WorkerPreset &preset, orphans)
-    {
-        QString typeName = workerTypeToString(preset.type);
-        lines << QString::fromUtf8("%1 · %2")
-                     .arg(typeName, preset.profileId);
-    }
-    const QString text = tr(
-        "The project settings have worker presets that reference model "
-        "profiles that do not exist in the program settings:\n\n%1\n\n"
-        "Delete these presets from the project settings?")
-                             .arg(lines.join(QChar('\n')));
-    const int answer = askStyledQuestion(
-        tr("Missing model profiles"), text,
-        tr("Delete"), tr("Keep"));
-    if (answer != QMessageBox::Yes)
-        return;
-    s->removeOrphanProjectPresets();
-    if (_projectSettingsPage)
-        _projectSettingsPage->reloadAll();
-    if (_settingsPage)
-        _settingsPage->reloadAll();
 }
 
 //----------------------------------------------
 
 bool MainWindow::hasOpenProject() const
 {
-    return _workspace && _workspace->isSet();
+    ProjectContext *context = ProjectContext::active();
+    return context && context->isOpen() && context->workspace() && context->workspace()->isSet();
 }
 
 //----------------------------------------------
@@ -7587,7 +9869,7 @@ bool MainWindow::hasOpenProject() const
 QString MainWindow::projectDialogStartPath() const
 {
     if (hasOpenProject())
-        return _workspace->root();
+        return projectWorkspace()->root();
     if (!_recentProjects.isEmpty())
         return _recentProjects.first();
     return QDir::homePath();
@@ -7600,6 +9882,13 @@ void MainWindow::rememberRecentProject(QString root)
     const QString path = QDir::cleanPath(root.trimmed());
     if (path.isEmpty() || !QDir(path).exists())
         return;
+    if (BlitzProjects::isBlitzRoot(path))
+    {
+        RecentProjects::forget(&_recentProjects, path);
+        rebuildRecentProjectsMenu();
+        updateProjectActions();
+        return;
+    }
     // A project that is already in the list moves to the newest place: the old
     // entry is removed, so the list has no repeats (see recentprojects.h).
     RecentProjects::remember(&_recentProjects, path);
@@ -7621,6 +9910,12 @@ void MainWindow::pruneRecentProjects()
     // Stored lists of older versions may hold the same folder several times or
     // in another spelling of its path: keep the newest occurrence of each one.
     RecentProjects::prune(&_recentProjects);
+    // Blitz projects live in the profile and must never appear in Recent.
+    for (int i = _recentProjects.size() - 1; i >= 0; --i)
+    {
+        if (BlitzProjects::isBlitzRoot(_recentProjects.at(i)))
+            _recentProjects.removeAt(i);
+    }
 }
 
 //----------------------------------------------
@@ -7662,6 +9957,8 @@ void MainWindow::updateProjectActions()
         _newProjectDirectoryAction->setEnabled(allowSwitch);
     if (_newProjectExistingAction)
         _newProjectExistingAction->setEnabled(allowSwitch);
+    if (_newBlitzProjectAction)
+        _newBlitzProjectAction->setEnabled(allowSwitch);
     if (_openLastAction)
         _openLastAction->setEnabled(allowSwitch && !_recentProjects.isEmpty());
     if (_recentMenu)
@@ -7786,11 +10083,31 @@ QIcon MainWindow::iconForSession(ChatSession *session) const
 
 //----------------------------------------------
 
+static void applySettingsPageTheme(SettingsPage *page, const QColor &chatColor)
+{
+    if (!page)
+        return;
+    page->applyTheme();
+    if (QWidget *vp = page->viewport())
+    {
+        vp->setAutoFillBackground(true);
+        QPalette pal = vp->palette();
+        pal.setColor(QPalette::Window, chatColor);
+        pal.setColor(QPalette::Base, chatColor);
+        vp->setPalette(pal);
+    }
+}
+
+//----------------------------------------------
+
 void MainWindow::applyAppStyle()
 {
     AppSettings *s = AppSettings::instance();
     QFont appFont = QApplication::font();
-    appFont.setPointSize(s->fontPointSize());
+    QScreen *screen = QGuiApplication::primaryScreen();
+    const qreal dpr = (screen && screen->devicePixelRatio() > 0.0)
+                            ? screen->devicePixelRatio() : 1.0;
+    appFont.setPixelSize(qMax(1, qRound(s->fontPointSize() * 96.0 / 72.0 * dpr)));
     QApplication::setFont(appFont);
     setFont(appFont);
 
@@ -7803,9 +10120,7 @@ void MainWindow::applyAppStyle()
     const QString muted = s->mutedTextColor().name();
     const QString select = s->selectionColor().name();
     const QString selectText = s->selectionTextColor().name();
-    // Keep the previous dark-theme selected-row text (the theme text colour)
-    // while the light theme takes the explicit light text on the blue selection.
-    const QString selectedItemText = s->isLightTheme() ? selectText : text;
+    const QString selectedItemText = selectText;
     const QString scroll = s->scrollbarColor().name();
     const QString hover = s->isLightTheme()
                           ? QColor(s->windowColor()).darker(104).name()
@@ -7852,7 +10167,7 @@ void MainWindow::applyAppStyle()
         "QMenu { background:%3; color:%2; border:1px solid %6; border-radius:8px;"
         "  padding:6px; }"
         "QMenu::item { padding:7px 28px 7px 12px; border-radius:6px; }"
-        "QMenu::item:selected { background:%7; }"
+        "QMenu::item:selected { background:%7; color:%8; }"
         "QMenu::item:disabled { color:%MUTED%; background:transparent; }"
         "QMenu::separator { height:1px; background:%6; margin:6px 8px; }"
         "QStatusBar { background:%1; color:%MUTED%; border:none; }"
@@ -7863,12 +10178,12 @@ void MainWindow::applyAppStyle()
         "QToolButton { background:transparent; color:%2; border:none;"
         "  padding:6px; border-radius:8px; }"
         "QToolButton:hover { background:%HOVER%; }"
-        "QToolButton:pressed { background:%7; }"
+        "QToolButton:pressed { background:%7; color:%8; }"
         "QToolButton:disabled { color:%MUTED%; }"
-        "QDockWidget#projectDock, QDockWidget#graphThumbDock {"
+        "QDockWidget#projectDock, QDockWidget#graphThumbDock, QDockWidget#blitzDock {"
         "  background:transparent; color:%2; border:none;"
         "  titlebar-close-icon: url(none); titlebar-normal-icon: url(none); }"
-        "QWidget#projectDockContent, QWidget#graphThumbDockContent {"
+        "QWidget#projectDockContent, QWidget#graphThumbDockContent, QWidget#blitzDockContent {"
         "  background:%3; border:none;"
         "  border-bottom-left-radius:10px; border-bottom-right-radius:10px; }"
         "QTreeView { background:%3; color:%2; alternate-background-color:%1;"
@@ -7898,7 +10213,7 @@ void MainWindow::applyAppStyle()
         "QPushButton { background:%3; color:%2; border:1px solid %6;"
         "  border-radius:8px; padding:6px 14px; }"
         "QPushButton:hover { background:%HOVER%; }"
-        "QPushButton:pressed { background:%7; }"
+        "QPushButton:pressed { background:%7; color:%8; }"
         "QPushButton:disabled { color:%MUTED%; }"
         "QCheckBox { color:%2; spacing:8px; }"
         "QTabWidget::pane { border:1px solid %6; border-radius:10px;"
@@ -7958,55 +10273,120 @@ void MainWindow::applyAppStyle()
 
     if (_projectDock)
         _projectDock->applyTheme();
+    updateWindowDockActions();
     if (_graphThumbDock)
     {
         _graphThumbDock->setStyleSheet(QString::fromUtf8(
             "QDockWidget#graphThumbDock {"
             "  background:transparent; border:none; }"
-            "QWidget#graphThumbDockContent { background:%1; border:none;"
-            "  border-bottom-left-radius:10px; border-bottom-right-radius:10px; }")
-                                           .arg(panel, border));
+            ""
+            ""));
+
+        if (DockContentHost *host = dynamic_cast<DockContentHost *>(_graphThumbDock->widget()))
+            host->applyTheme(panel, border);
         DockTitleBar *title = qobject_cast<DockTitleBar *>(
             _graphThumbDock->titleBarWidget());
         if (title)
             title->applyTheme(panel, text, border, muted);
     }
+    if (_blitzDock)
+    {
+        _blitzDock->setStyleSheet(QString::fromUtf8(
+            "QDockWidget#blitzDock {"
+            "  background:transparent; border:none; }"
+            ""
+            ""));
+
+        if (DockContentHost *host = dynamic_cast<DockContentHost *>(_blitzDock->widget()))
+            host->applyTheme(panel, border);
+        DockTitleBar *title = qobject_cast<DockTitleBar *>(
+            _blitzDock->titleBarWidget());
+        if (title)
+            title->applyTheme(panel, text, border, muted);
+        if (_blitzEmptyLabel)
+            _blitzEmptyLabel->setStyleSheet(QString::fromUtf8(
+                "color:%1; background:transparent;").arg(muted));
+        if (_blitzList)
+            _blitzList->setStyleSheet(QString::fromUtf8(
+                "QListWidget#blitzList { background:transparent; color:%1; border:none; outline:none; }"
+                "QListWidget#blitzList::item { border:none; outline:none; padding:0px; }"
+                "QListWidget#blitzList::item:selected { background:%2; color:%1; }"
+                "QListWidget#blitzList::item:focus { border:none; outline:none; background:%2; color:%1; }")
+                .arg(text, input));
+    }
     if (_composerBar)
         _composerBar->applyTheme(panel, input, text, border, muted, accent);
     if (_graphThumb)
         _graphThumb->applyTheme(panel, text, border, muted);
-    if (_graph)
-        _graph->applyTheme();
-    if (_journal)
-        _journal->applyTheme();
     if (_helpWindow)
         _helpWindow->applyTheme();
     styleStatusPills();
     updateGraphThumb();
 
+    const QColor chatColor = s->chatBackgroundColor();
+
+    // Every open project keeps its own graph, journal, tabs, chat pages and
+    // project settings page. A theme change must reach all of them, not only
+    // the active one: switching later must never bring back old colours.
+    foreach (OpenProject *bundle, _openProjects)
+    {
+        if (!bundle || bundle == _activeProject)
+            continue;
+        if (bundle->graph)
+            bundle->graph->applyTheme();
+        if (bundle->journal)
+            bundle->journal->applyTheme();
+        if (bundle->tabs)
+        {
+            bundle->tabs->update();
+            if (bundle->tabs->sessionBar())
+                bundle->tabs->sessionBar()->update();
+        }
+        if (bundle->projectSettingsPage)
+            applySettingsPageTheme(bundle->projectSettingsPage, chatColor);
+        foreach (ChatSession *session, bundle->sessions)
+        {
+            if (session && session->widget())
+                session->widget()->applyTheme();
+        }
+    }
+
+    // The active project (or the initial empty pages before any project).
+    if (_graph)
+        _graph->applyTheme();
+    if (_journal)
+        _journal->applyTheme();
+    if (_projectSettingsPage)
+        applySettingsPageTheme(_projectSettingsPage, chatColor);
+    if (_tabs)
+        _tabs->update();
+    if (_tabBar)
+        _tabBar->update();
     foreach (ChatSession *session, _sessions)
     {
         if (session && session->widget())
             session->widget()->applyTheme();
     }
 
-    const QColor chatColor = s->chatBackgroundColor();
-    SettingsPage *settingsPages[2] = { _settingsPage, _projectSettingsPage };
-    for (int i = 0; i < 2; ++i)
+    // Hidden placeholders kept for the no-project state also follow the theme.
+    if (_emptyGraph && _emptyGraph != _graph)
+        _emptyGraph->applyTheme();
+    if (_emptyJournal && _emptyJournal != _journal)
+        _emptyJournal->applyTheme();
+    if (_emptyProjectSettingsPage && _emptyProjectSettingsPage != _projectSettingsPage)
+        applySettingsPageTheme(_emptyProjectSettingsPage, chatColor);
+    applySettingsPageTheme(_settingsPage, chatColor);
+    if (_blitzList)
     {
-        SettingsPage *page = settingsPages[i];
-        if (!page)
-            continue;
-        page->applyTheme();
-        if (QWidget *vp = page->viewport())
+        const QList<QToolButton *> buttons = _blitzList->findChildren<QToolButton *>(
+                    QString::fromUtf8("blitzDeleteButton"));
+        foreach (QToolButton *button, buttons)
         {
-            vp->setAutoFillBackground(true);
-            QPalette pal = vp->palette();
-            pal.setColor(QPalette::Window, chatColor);
-            pal.setColor(QPalette::Base, chatColor);
-            vp->setPalette(pal);
+            if (button)
+                button->update();
         }
     }
+    configureDockTabBars();
 }
 
 //----------------------------------------------
@@ -8399,9 +10779,9 @@ static bool pushNeedsUpstream(const QString &text)
 
 QString MainWindow::projectRootPath() const
 {
-    if (!hasOpenProject() || !_workspace)
+    if (!hasOpenProject() || !projectWorkspace())
         return QString();
-    return _workspace->root();
+    return projectWorkspace()->root();
 }
 
 //----------------------------------------------

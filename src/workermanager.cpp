@@ -1,4 +1,5 @@
 #include "workermanager.h"
+#include "projectcontext.h"
 #include "idgen.h"
 #include <QSettings>
 //----------------------------------------------
@@ -49,9 +50,10 @@ static const qint64 kMaxSubtreeMs = 45LL * 60 * 1000;
 
 //----------------------------------------------
 
-WorkerManager::WorkerManager(ProjectWorkspace *workspace, QObject *parent)
+WorkerManager::WorkerManager(QObject *parent)
     : QObject(parent)
-    , _workspace(workspace)
+    , _context(0)
+    , _boundKnowledge(0)
     , _pumpScheduled(false)
     , _runCounter(0)
     , _talkCounter(0)
@@ -76,12 +78,96 @@ WorkerManager::WorkerManager(ProjectWorkspace *workspace, QObject *parent)
             this, SLOT(sltLimitsChanged()));
     connect(AppSettings::instance(), SIGNAL(workerPresetsChanged()),
             this, SLOT(sltPresetsChanged()));
-    connect(KnowledgeStore::instance(), SIGNAL(indexChanged()),
-            this, SLOT(sltKnowledgeIndexChanged()));
     _docsTimer = new QTimer(this);
     _docsTimer->setInterval(500);
     connect(_docsTimer, SIGNAL(timeout()), this, SLOT(sltSyncContextDocs()));
-    _docsTimer->start();
+    bindContext(ProjectContext::active());
+}
+
+//----------------------------------------------
+
+WorkerManager::WorkerManager(ProjectContext *context, QObject *parent)
+    : WorkerManager(parent)
+{
+    bindContext(context);
+}
+
+//----------------------------------------------
+
+WorkerManager::WorkerManager(ProjectWorkspace *workspace, QObject *parent)
+    : WorkerManager(parent)
+{
+    bindContext(workspace && workspace->context() ? workspace->context()
+                                                   : ProjectContext::active());
+}
+
+//----------------------------------------------
+
+ProjectContext *WorkerManager::context() const
+{
+    return _context;
+}
+
+//----------------------------------------------
+
+KnowledgeStore *WorkerManager::knowledgeStore() const
+{
+    if (_context && _context->knowledgeStore())
+        return _context->knowledgeStore();
+    return KnowledgeStore::instance();
+}
+
+//----------------------------------------------
+
+ProjectWorkspace *WorkerManager::workspace() const
+{
+    return _context ? _context->workspace() : 0;
+}
+
+//----------------------------------------------
+
+void WorkerManager::bindContext(ProjectContext *context)
+{
+    if (_context == context && _boundKnowledge)
+        return;
+    if (_boundKnowledge)
+    {
+        disconnect(_boundKnowledge, 0, this, 0);
+        _boundKnowledge = 0;
+    }
+    _context = context;
+    _docsState.clear();
+    _docsSnapshotsReady = false;
+    _docsSyncing = false;
+    _cardSnapshot.clear();
+    _indexSnapshot.clear();
+    _cardCacheReady = false;
+    _cardPathCache.clear();
+    _cardRawCache.clear();
+    _cardTextCache.clear();
+    _cardMtimeCache = 0;
+    _cardSizeCache = 0;
+    _cardExistsCache = false;
+    if (_docsTimer)
+    {
+        if (context)
+            _docsTimer->start();
+        else
+            _docsTimer->stop();
+    }
+    if (context && context->knowledgeStore())
+    {
+        _boundKnowledge = context->knowledgeStore();
+        connect(_boundKnowledge, SIGNAL(indexChanged()),
+                this, SLOT(sltKnowledgeIndexChanged()));
+    }
+}
+
+//----------------------------------------------
+
+void WorkerManager::sltActiveContextChanged(ProjectContext *context)
+{
+    bindContext(context);
 }
 
 //----------------------------------------------
@@ -2744,10 +2830,11 @@ QString WorkerManager::workspaceCardText() const
     // from the settings is checked too: saying "missing" while the file is right
     // there is worse than looking twice.
     QStringList candidates;
-    const QString dir = ChatStore::storeDir();
+    ProjectContext *context = _context;
+    const QString dir = context ? context->storeDir() : QString();
     if (!dir.isEmpty())
         candidates.append(dir + QString::fromUtf8("/workspace_card.md"));
-    const QString root = AppSettings::instance()->projectRoot();
+    const QString root = context ? context->root() : QString();
     if (!root.isEmpty())
     {
         candidates.append(root + QString::fromUtf8("/___project___/workspace_card.md"));
@@ -3529,8 +3616,8 @@ void WorkerManager::installTools(Worker *worker)
 
     if (workerTaskKindIsMediaExecutor(modality))
     {
-        addReadOnlyFileTools(agent, _workspace);
-        addModalityTools(agent, _workspace, worker, modality);
+        addReadOnlyFileTools(agent, workspace());
+        addModalityTools(agent, workspace(), worker, modality);
         agent->addTool(new CompleteTaskTool(worker, agent));
         agent->addTool(new RequestPermissionTool(worker, agent));
     }
@@ -3538,15 +3625,15 @@ void WorkerManager::installTools(Worker *worker)
     {
         // A discussion partner answers the chief. File edits and child workers
         // turn that answer into another task, and the dialogue never closes.
-        addReadOnlyFileTools(agent, _workspace);
-        addLookupTools(agent, _workspace, worker);
+        addReadOnlyFileTools(agent, workspace());
+        addLookupTools(agent, workspace(), worker);
         addLlmRoleTools(this, agent, worker);
     }
     else if (modality == WorkerTaskKindDecisions)
     {
-        addReadOnlyFileTools(agent, _workspace);
-        addLookupTools(agent, _workspace, worker);
-        addModalityTools(agent, _workspace, worker, modality);
+        addReadOnlyFileTools(agent, workspace());
+        addLookupTools(agent, workspace(), worker);
+        addModalityTools(agent, workspace(), worker, modality);
         agent->addTool(new CompleteTaskTool(worker, agent));
         agent->addTool(new RequestPermissionTool(worker, agent));
         if (!worker->isGroupInterlocutor() && !worker->isTool())
@@ -3564,7 +3651,7 @@ void WorkerManager::installTools(Worker *worker)
     else
     {
         // The executor both does the work and calls children when needed.
-        addFileAndShellTools(agent, _workspace, worker);
+        addFileAndShellTools(agent, workspace(), worker);
         addLlmRoleTools(this, agent, worker);
     }
 
@@ -3594,8 +3681,8 @@ void WorkerManager::installTools(Worker *worker)
         McpHub::instance()->addTools(agent, allowed);
         // attach_image is installed only when the preset explicitly lists it.
         if (allowed.contains(QString::fromUtf8("attach_image"))
-            && _workspace && !agent->hasTool(QString::fromUtf8("attach_image")))
-            agent->addTool(new AttachImageAgentTool(_workspace, agent));
+            && workspace() && !agent->hasTool(QString::fromUtf8("attach_image")))
+            agent->addTool(new AttachImageAgentTool(workspace(), agent));
         // A plugin, MCP server or builtin must not add anything beyond the list.
         agent->retainTools(keep);
 
@@ -3651,13 +3738,13 @@ void WorkerManager::installTools(Worker *worker)
     }
 
     // After retainTools so a preset cannot drop it. Media workers do not chat.
-    if (!toolWorker && !workerTaskKindIsMediaExecutor(modality) && _workspace)
-        agent->addTool(new AttachImageAgentTool(_workspace, agent));
+    if (!toolWorker && !workerTaskKindIsMediaExecutor(modality) && workspace())
+        agent->addTool(new AttachImageAgentTool(workspace(), agent));
 
     const LlmProfile profile = AppSettings::instance()->profileForWorker(
                                    worker->type(), worker->llmProfileId());
     agent->applyProfileLimits(profile);
-    agent->setProjectDirectory(_workspace ? _workspace->root() : QString());
+    agent->setProjectDirectory(workspace() ? workspace()->root() : QString());
 }
 
 //----------------------------------------------
@@ -4349,9 +4436,9 @@ QString WorkerManager::teamSchemaNoteFor(Worker *worker) const
         return QString();
     if (workerTaskKindIsMediaExecutor(modalityOf(worker)))
         return QString();
-    if (!_workspace || _workspace->root().trimmed().isEmpty())
+    if (!workspace() || workspace()->root().trimmed().isEmpty())
         return QString();
-    const QString path = AppSettings::projectStoreDir(_workspace->root())
+    const QString path = AppSettings::projectStoreDir(workspace()->root())
                          + QString::fromUtf8("/team-schema.json");
     if (!QFileInfo(path).isFile())
         return QString();
@@ -4803,7 +4890,7 @@ void WorkerManager::ensureDocsSnapshots()
     if (_docsSnapshotsReady)
         return;
     _cardSnapshot = workspaceCardText();
-    _indexSnapshot = KnowledgeStore::instance()->hintFor(WorkerTypeExecutor, QString());
+    _indexSnapshot = knowledgeStore()->hintFor(WorkerTypeExecutor, QString());
     _docsSnapshotsReady = true;
 }
 
@@ -4828,7 +4915,7 @@ void WorkerManager::deliverFullContextDocs(Worker *worker, bool force)
         return;
     ensureDocsSnapshots();
     const QString card = workspaceCardText();
-    const QString index = KnowledgeStore::instance()->hintFor(WorkerTypeExecutor, QString());
+    const QString index = knowledgeStore()->hintFor(WorkerTypeExecutor, QString());
     ContextDocsState &state = _docsState[worker];
     if (!force && state.hasFull && state.cardHeld == card && state.indexHeld == index)
         return;
@@ -4857,7 +4944,7 @@ void WorkerManager::syncContextDocs()
         return;
     }
     const QString newCard = workspaceCardText();
-    const QString newIndex = KnowledgeStore::instance()->hintFor(WorkerTypeExecutor, QString());
+    const QString newIndex = knowledgeStore()->hintFor(WorkerTypeExecutor, QString());
     const bool cardChanged = newCard != _cardSnapshot;
     const bool indexChanged = newIndex != _indexSnapshot;
     if (!cardChanged && !indexChanged)

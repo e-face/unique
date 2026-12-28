@@ -172,8 +172,8 @@ int main(int argc, char *argv[])
     }
 #endif
     // Crisp icons on a scaled screen. AA_EnableHighDpiScaling is deliberately
-    // off: in Qt 5.9 it recomputes the factor for every screen, which is exactly
-    // the scale jump this code removes.
+    // off: in Qt 5.9 it gives fractional scaling, so the scale stays a single
+    // manual factor above and the interface font size is rounded to whole pixels.
     QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps, true);
 
     QApplication app(argc, argv);
@@ -205,11 +205,6 @@ int main(int argc, char *argv[])
     QFont appFont = app.font();
     if (!fontFamily.isEmpty())
         appFont.setFamily(fontFamily);
-    // Smooth text rendering: keep the existing strategy bits and add explicit
-    // antialiasing and quality preference, whether or not the font file was found.
-    QFont::StyleStrategy strategy = appFont.styleStrategy();
-    strategy = QFont::StyleStrategy(strategy | QFont::PreferAntialias | QFont::PreferQuality);
-    appFont.setStyleStrategy(strategy);
     app.setFont(appFont);
 
     AppSettings::instance()->load();

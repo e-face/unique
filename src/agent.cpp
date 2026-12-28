@@ -4,6 +4,7 @@
 #include "toolrunner.h"
 #include "applocale.h"
 #include "appsettings.h"
+#include "projectcontext.h"
 #include "llmclient.h"
 #include "mcphub.h"
 #include "chatsession.h"
@@ -286,6 +287,7 @@ static void dropFileContexts(QList<LlmMessage> *history, const QStringList &ids)
 Agent::Agent(QObject *parent)
     : QObject(parent)
     , _client(0)
+    , _projectContext(0)
     , _replyTextSuppressed(false)
     , _pendingUserIngress(AgentUserIngressHuman)
     , _lastUserIngress(AgentUserIngressHuman)
@@ -492,7 +494,9 @@ void Agent::appendToolCallLog(const QString &toolName, const QString &argumentsJ
     }
     // A failed log write must never break the tool call itself; appendToolCall
     // reports the path and the reason via qWarning.
-    ChatStore::appendToolCall(chatId, caller, toolName, argumentsJson);
+    const QString storeDir = (_projectContext && _projectContext->isOpen())
+            ? _projectContext->storeDir() : QString();
+    ChatStore::appendToolCallInDir(storeDir, chatId, caller, toolName, argumentsJson);
 }
 
 //----------------------------------------------
@@ -658,7 +662,7 @@ QString Agent::invokeTool(QString name, QString argumentsJson, bool *ok)
     bool localOk = false;
     const bool nested = (name == QString::fromUtf8("delegate_task")
                          || name == QString::fromUtf8("run_tool"));
-    const int span = nested ? 0 : AppSettings::instance()->beginWork();
+    const int span = nested ? 0 : AppSettings::instance()->beginWork(projectContext());
     ++_toolCallDepth;
     const QString result = runAgentToolDetached(tool, arguments, &localOk);
     --_toolCallDepth;
@@ -1082,7 +1086,7 @@ QString Agent::systemPrompt() const
 
 void Agent::setProjectDirectory(QString path)
 {
-    _projectDirectory = path.trimmed();
+    Q_UNUSED(path);
     if (historyIsOnlySystem() && !_busy)
         resetHistory();
 }
@@ -1102,9 +1106,27 @@ void Agent::setRuntimeContextEnabled(bool enabled)
 
 //----------------------------------------------
 
+void Agent::setProjectContext(ProjectContext *context)
+{
+    _projectContext = context;
+}
+
+//----------------------------------------------
+
+ProjectContext *Agent::projectContext() const
+{
+    return _projectContext;
+}
+
+//----------------------------------------------
+
 QString Agent::projectDirectory() const
 {
-    return _projectDirectory;
+    if (_projectContext && _projectContext->isOpen())
+        return _projectContext->root();
+    if (ProjectContext *context = ProjectContext::active())
+        return context->isOpen() ? context->root() : QString();
+    return QString();
 }
 
 //----------------------------------------------
@@ -1129,7 +1151,7 @@ QString Agent::effectiveSystemPrompt() const
         return _systemPrompt;
     const AppLocale *locale = AppLocale::instance();
     QString text = _systemPrompt;
-    if (_projectDirectory.isEmpty())
+    if (projectDirectory().isEmpty())
     {
         text += QString::fromUtf8("\n\n")
                 + locale->model(
@@ -1156,7 +1178,7 @@ QString Agent::effectiveSystemPrompt() const
                           "if missing). Do not put throwaway files in a project-root tmp/ or "
                           "among source files. The rest of ___project___ is service storage: "
                           "do not read, list or modify it."))
-                      .arg(_projectDirectory);
+                      .arg(projectDirectory());
     }
     // The answer language is a program setting, not something the model guesses:
     // it gets a direct order with the language name.
@@ -1961,7 +1983,7 @@ void Agent::sltResponseReceived(const LlmResponse &response)
             emit assistantMessage(stored.content);
         const qint64 ms = t.elapsed();
         if (ms > 100)
-            logFreeze(_projectDirectory,
+            logFreeze(projectDirectory(),
                       QString::fromUtf8("assistant render=%1 chars=%2\n")
                           .arg(ms).arg(stored.content.size()));
     }
@@ -2393,7 +2415,7 @@ void Agent::beginModelWork()
 {
     if (_modelWorkId != 0)
         return;
-    _modelWorkId = AppSettings::instance()->beginWork();
+    _modelWorkId = AppSettings::instance()->beginWork(projectContext());
 }
 
 //----------------------------------------------
@@ -2650,7 +2672,7 @@ void Agent::requestCompletion()
 
     request.messages = _history;
     for (int i = 0; i < request.messages.size(); ++i)
-        repairMessageImages(&request.messages[i], _projectDirectory);
+        repairMessageImages(&request.messages[i], projectDirectory());
     QList<LiveFileContext> cachedFiles;
     if (AppSettings::instance()->dropLargeContextFiles())
     {
@@ -2722,7 +2744,7 @@ void Agent::publishContextUsage()
     emit contextUsageChanged(est, contextLimit());
     const qint64 emitMs = t.elapsed();
     if (estMs > 100 || emitMs > 100)
-        logFreeze(_projectDirectory,
+        logFreeze(projectDirectory(),
                   QString::fromUtf8("ctx estimate=%1 emit=%2\n").arg(estMs).arg(emitMs));
 }
 
@@ -2870,7 +2892,7 @@ void Agent::handleToolCalls(LlmMessage message)
                 emit toolCallStarted(call.name, arguments, forUser);
             const qint64 ms = t.elapsed();
             if (ms > 100)
-                logFreeze(_projectDirectory,
+                logFreeze(projectDirectory(),
                           QString::fromUtf8("toolcall start render=%1 name=%2\n")
                               .arg(ms).arg(call.name));
         }
@@ -2913,7 +2935,7 @@ void Agent::handleToolCalls(LlmMessage message)
             ++_toolCallDepth;
             const bool nested = (call.name == QString::fromUtf8("delegate_task")
                                  || call.name == QString::fromUtf8("run_tool"));
-            const int span = nested ? 0 : AppSettings::instance()->beginWork();
+            const int span = nested ? 0 : AppSettings::instance()->beginWork(projectContext());
             AppSettings::instance()->noteToolCall(tool->name());
             appendToolCallLog(tool->name(), arguments);
             QElapsedTimer t;
@@ -2923,7 +2945,7 @@ void Agent::handleToolCalls(LlmMessage message)
             if (span)
                 AppSettings::instance()->endWork(span);
             if (ms > 100)
-                logFreeze(_projectDirectory,
+                logFreeze(projectDirectory(),
                           QString::fromUtf8("tool invoke=%1 name=%2\n").arg(ms).arg(call.name));
             if (!self)
                 return;
@@ -2939,7 +2961,7 @@ void Agent::handleToolCalls(LlmMessage message)
                 emit toolCallFinished(call.name, result, ok);
             const qint64 ms = t.elapsed();
             if (ms > 100)
-                logFreeze(_projectDirectory,
+                logFreeze(projectDirectory(),
                           QString::fromUtf8("toolcall finish render=%1 name=%2\n")
                               .arg(ms).arg(call.name));
         }

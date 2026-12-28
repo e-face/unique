@@ -125,10 +125,12 @@ void AboutDialog::applyTheme()
 
     const QColor secondaryHover = light ? QColor(panel).darker(105)
                                         : QColor(panel).lighter(118);
-    const QColor accentHover = light ? QColor(accent).darker(110)
-                                     : QColor(accent).lighter(112);
-    const QString accentText = light ? QString::fromUtf8("#ffffff")
-                                     : QString::fromUtf8("#101418");
+    const QColor accentColor = settings->accentColor();
+    const QString accentHover = light ? QColor(accentColor).darker(110).name()
+                                      : QColor(accentColor).lighter(112).name();
+    const QString accentText = accentColor.lightness() >= 128
+                                   ? QString::fromUtf8("#101418")
+                                   : QString::fromUtf8("#ffffff");
 
     setStyleSheet(QString::fromUtf8(
         "QPushButton#aboutSecondary { border: 1px solid %1; border-radius: 7px;"
@@ -139,7 +141,7 @@ void AboutDialog::applyTheme()
         " color: %7; padding: 9px 16px; font-weight: 600; }"
         "QPushButton#aboutPrimary:hover { background: %8; }")
         .arg(border.name(), panel.name(), text.name(), secondaryHover.name(),
-             muted.name(), accent.name(), accentText, accentHover.name()));
+             muted.name(), accent.name(), accentText, accentHover));
 
     if (_name)
         _name->setStyleSheet(QString::fromUtf8("color: %1;").arg(text.name()));

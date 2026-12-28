@@ -4,9 +4,12 @@
 #include <QStringList>
 #include <QWidget>
 
+class QHideEvent;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QSplitter;
+class QTimer;
 class QStackedWidget;
 class QTextBrowser;
 class QTreeWidget;
@@ -25,6 +28,7 @@ class HelpWindow : public QWidget
     Q_OBJECT
 public:
     explicit HelpWindow(QWidget *parent = 0);
+    virtual ~HelpWindow();
 
     /** Show the window on a page by id. Empty keeps the current page. */
     void showHelp(const QString &pageId = QString());
@@ -42,6 +46,7 @@ signals:
 
 protected:
     virtual void changeEvent(QEvent *event);
+    virtual void hideEvent(QHideEvent *event);
 
 private slots:
     void sltSearchChanged(const QString &text);
@@ -62,6 +67,7 @@ private:
     /** Keep the current item of the contents tree on the open page. */
     void syncContentsSelection();
     QString currentPage() const;
+    void saveSplitterState();
 
     QLabel         *_leftTitle;
     QLineEdit      *_search;
@@ -75,6 +81,8 @@ private:
     int             _historyPos;
     QString         _page;
     QString         _query;
+    QSplitter      *_splitter;
+    QTimer         *_splitterSaveTimer;
 };
 
 #endif // HELPWINDOW_H

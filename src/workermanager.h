@@ -12,7 +12,9 @@
 #include <QStringList>
 
 class ChatSession;
+class ProjectContext;
 class ProjectWorkspace;
+class KnowledgeStore;
 class QTimer;
 class Worker;
 
@@ -131,7 +133,11 @@ class WorkerManager : public QObject
 {
     Q_OBJECT
 public:
+    explicit WorkerManager(QObject *parent);
+    explicit WorkerManager(ProjectContext *context, QObject *parent = 0);
     explicit WorkerManager(ProjectWorkspace *workspace, QObject *parent = 0);
+    ProjectContext *context() const;
+    KnowledgeStore *knowledgeStore() const;
 
     Worker *createRoot(ChatSession *session);
     Worker *createWorker(WorkerType type, QString id, ChatSession *session,
@@ -317,6 +323,7 @@ private slots:
     void sltToolFinished();
     void sltPumpTools();
     void sltKnowledgeIndexChanged();
+    void sltActiveContextChanged(ProjectContext *context);
     void sltSyncContextDocs();
     void sltAgentBeforeModelRequest();
     void sltAgentHistoryReset();
@@ -371,7 +378,11 @@ private:
     void loadGroupDialogues();
     void resumeGroupDialogues();
 
-    ProjectWorkspace *_workspace;
+    void initWorkerManager();
+    void bindContext(ProjectContext *context);
+    ProjectWorkspace *workspace() const;
+    ProjectContext   *_context;
+    KnowledgeStore   *_boundKnowledge;
     QList<Worker *>   _workers;
     QList<Worker *>   _startQueue;
     bool              _pumpScheduled;

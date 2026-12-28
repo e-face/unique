@@ -3,6 +3,7 @@
 #include "appsettings.h"
 #include "filechangestore.h"
 #include "knowledgestore.h"
+#include "projectcontext.h"
 #include "projectworkspace.h"
 #include "toollimits.h"
 #include "worker.h"
@@ -20,6 +21,20 @@
 #include <QRegularExpression>
 #include <QStringList>
 #include <QVector>
+
+//----------------------------------------------
+
+static FileChangeStore *projectFileChanges(ProjectWorkspace *workspace)
+{
+    ProjectContext *context = workspace ? workspace->context() : 0;
+    return context ? context->fileChangeStore() : FileChangeStore::instance();
+}
+
+static KnowledgeStore *projectKnowledge(ProjectWorkspace *workspace)
+{
+    ProjectContext *context = workspace ? workspace->context() : 0;
+    return context ? context->knowledgeStore() : KnowledgeStore::instance();
+}
 
 //----------------------------------------------
 
@@ -360,7 +375,7 @@ QString CreateFileAgentTool::createOne(QString relPath, QString content, bool *o
         return QString::fromUtf8("Write error: %1").arg(file.errorString());
     }
     file.close();
-    FileChangeStore::instance()->noteCreated(absolute, content);
+    projectFileChanges(_workspace)->noteCreated(absolute, content);
     const QString shown = _workspace->toRelative(absolute);
     if (_owner)
         _owner->noteFileChanged(shown);
@@ -720,7 +735,7 @@ QString WriteFileAgentTool::writeOne(QString relPath, QString content, bool veri
         return QString::fromUtf8("Write error: %1").arg(file.errorString());
     }
     file.close();
-    FileChangeStore::instance()->noteWritten(absolute, previous, content);
+    projectFileChanges(_workspace)->noteWritten(absolute, previous, content);
     const QString shown = _workspace->toRelative(absolute);
     if (_owner)
         _owner->noteFileChanged(shown);
@@ -1354,7 +1369,7 @@ QString ReplaceInFileAgentTool::invoke(QString argumentsJson, bool *ok)
     }
     file.close();
 
-    FileChangeStore::instance()->noteWritten(absolute, previous, updated);
+    projectFileChanges(_workspace)->noteWritten(absolute, previous, updated);
     const QString shown = _workspace->toRelative(absolute);
     if (_owner)
         _owner->noteFileChanged(shown);
@@ -2088,7 +2103,7 @@ QString ReadFileAgentTool::invoke(QString argumentsJson, bool *ok)
         QString pathError;
         if (_workspace
             && _workspace->resolvePath(rel, false, false, &absolute, &pathError, true))
-            KnowledgeStore::instance()->markSeenByPath(absolute);
+            projectKnowledge(_workspace)->markSeenByPath(absolute);
     }
 
     const QString mode = args.value(QString::fromUtf8("mode")).toString().trimmed().toLower();
@@ -2258,7 +2273,7 @@ QString DeleteFileAgentTool::invoke(QString argumentsJson, bool *ok)
             *ok = false;
         return QString::fromUtf8("Failed to delete file: %1").arg(file.errorString());
     }
-    FileChangeStore::instance()->noteDeleted(absolute);
+    projectFileChanges(_workspace)->noteDeleted(absolute);
     if (_owner)
         _owner->noteFileChanged(rel);
     if (ok)
@@ -2393,7 +2408,7 @@ QString RenameFileAgentTool::invoke(QString argumentsJson, bool *ok)
             *ok = false;
         return QString::fromUtf8("Failed to rename %1 to %2").arg(fromRel, toRel);
     }
-    FileChangeStore::instance()->noteRenamed(fromAbs, toAbs);
+    projectFileChanges(_workspace)->noteRenamed(fromAbs, toAbs);
     if (_owner)
     {
         _owner->noteFileChanged(fromRel);

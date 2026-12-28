@@ -151,13 +151,13 @@ void DebugWindow::applyTheme()
     const QString textFg = settings->textColor().name();
     const QString borderFg = settings->borderColor().name();
     const QString accent = settings->accentColor().name();
-    const bool lightTheme = settings->isLightTheme();
-    const QString comboSelection = lightTheme
-        ? QString::fromUtf8("selection-background-color: %1; selection-color: %2;")
-              .arg(settings->selectionColor().name(),
-                   settings->selectionTextColor().name())
-        : QString::fromUtf8("selection-background-color: %1; selection-color: %2;")
-              .arg(accent, textFg);
+    const QColor accentColor = settings->accentColor();
+    const QString accentText = accentColor.lightness() >= 128
+                               ? QString::fromUtf8("#101418")
+                               : QString::fromUtf8("#ffffff");
+    const QString comboSelection =
+        QString::fromUtf8("selection-background-color: %1; selection-color: %2;")
+            .arg(accent, accentText);
     setStyleSheet(QString::fromUtf8(
         "QWidget { background: %1; color: %4; }"
         "QLabel { background: transparent; color: %4; }"
@@ -175,8 +175,8 @@ void DebugWindow::applyTheme()
                       .arg(windowBg, panelBg, inputBg, textFg, borderFg, accent)
                       .replace(QString::fromUtf8("%COMBOSEL%"), comboSelection));
 
-    const QColor selBg = settings->selectionColor();
-    const QColor selText = settings->selectionTextColor();
+    const QColor selBg = accentColor;
+    const QColor selText(accentText);
     QWidget *selectionWidgets[2] = { _workersBox, _prefixView };
     for (int i = 0; i < 2; ++i)
     {

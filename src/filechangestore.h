@@ -33,6 +33,7 @@ struct FileLineDelta
 class FileChangeStore : public QObject
 {
     Q_OBJECT
+    friend class ProjectContext;
 public:
     static FileChangeStore *instance();
 
@@ -75,6 +76,7 @@ private:
     void emitChanged();
 
     QString                       _root;
+    bool                          _diskLoaded;
     QHash<QString, QString>       _baseline;
     QHash<QString, FileLineDelta> _delta;
 };

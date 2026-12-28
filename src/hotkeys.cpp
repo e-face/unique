@@ -27,6 +27,7 @@ static const HotkeyDef kHotkeys[] = {
     // File
     { "file.newProjectDirectory", "file",    "Ctrl+Alt+N" },
     { "file.newProjectExisting",  "file",    "Ctrl+Alt+Shift+N" },
+    { "file.newBlitzProject",     "file",    "" },
     { "file.openProject",         "file",    "Ctrl+O" },
     { "file.openLastProject",     "file",    "Ctrl+Alt+O" },
     { "file.clearAll",            "file",    "" },
@@ -41,11 +42,13 @@ static const HotkeyDef kHotkeys[] = {
     { "window.prevConfirm",       "window",  "Ctrl+Alt+H" },
     { "window.nextConfirm",       "window",  "Ctrl+Alt+J" },
     { "window.projectTree",       "window",  "Ctrl+Alt+P" },
+    { "window.blitzList",         "window",  "" },
     // Worker
     { "worker.compact",           "worker",  "Ctrl+Alt+K" },
     { "worker.interrupt",         "worker",  "Ctrl+Alt+I" },
     { "worker.report",            "worker",  "Ctrl+Alt+R" },
     // Project
+    { "project.closeProject",     "project", "" },
     { "project.schema",           "project", "Ctrl+Alt+G" },
     { "project.mySchema",         "project", "Ctrl+Alt+Shift+G" },
     { "project.settings",         "project", "Ctrl+Alt+S" },
@@ -80,6 +83,8 @@ static QString hotkeyLabel(const QString &id)
         return Hotkeys::tr("New directory");
     if (id == QLatin1String("file.newProjectExisting"))
         return Hotkeys::tr("Existing directory");
+    if (id == QLatin1String("file.newBlitzProject"))
+        return Hotkeys::tr("New blitz project");
     if (id == QLatin1String("file.openProject"))
         return Hotkeys::tr("Open…");
     if (id == QLatin1String("file.openLastProject"))
@@ -106,12 +111,16 @@ static QString hotkeyLabel(const QString &id)
         return Hotkeys::tr("Next confirmation");
     if (id == QLatin1String("window.projectTree"))
         return Hotkeys::tr("Project tree");
+    if (id == QLatin1String("window.blitzList"))
+        return Hotkeys::tr("Blitz list");
     if (id == QLatin1String("worker.compact"))
         return Hotkeys::tr("Compress context");
     if (id == QLatin1String("worker.interrupt"))
         return Hotkeys::tr("Abort");
     if (id == QLatin1String("worker.report"))
         return Hotkeys::tr("Report to parent");
+    if (id == QLatin1String("project.closeProject"))
+        return Hotkeys::tr("Close project");
     if (id == QLatin1String("project.schema"))
         return Hotkeys::tr("Create diagram");
     if (id == QLatin1String("project.mySchema"))

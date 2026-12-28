@@ -1,4 +1,5 @@
 #include "filechangestore.h"
+#include "projectcontext.h"
 //----------------------------------------------
 #include <QDir>
 #include <QDirIterator>
@@ -12,6 +13,7 @@
 
 FileChangeStore::FileChangeStore(QObject *parent)
     : QObject(parent)
+    , _diskLoaded(false)
 {
 }
 
@@ -19,6 +21,8 @@ FileChangeStore::FileChangeStore(QObject *parent)
 
 FileChangeStore *FileChangeStore::instance()
 {
+    if (ProjectContext *context = ProjectContext::active())
+        return context->fileChangeStore();
     static FileChangeStore store;
     return &store;
 }
@@ -42,6 +46,7 @@ QString FileChangeStore::normalizeAbs(QString absPath) const
 void FileChangeStore::forget()
 {
     _root.clear();
+    _diskLoaded = false;
     _baseline.clear();
     _delta.clear();
 }
@@ -51,9 +56,10 @@ void FileChangeStore::forget()
 void FileChangeStore::setRoot(QString root, bool loadFromDisk)
 {
     const QString clean = QDir::cleanPath(root.trimmed());
-    if (_root == clean && loadFromDisk)
+    if (_root == clean && loadFromDisk && _diskLoaded)
         return;
     _root = clean;
+    _diskLoaded = false;
     _baseline.clear();
     _delta.clear();
     if (_root.isEmpty())
@@ -62,7 +68,10 @@ void FileChangeStore::setRoot(QString root, bool loadFromDisk)
         return;
     }
     if (loadFromDisk)
+    {
         loadIndex();
+        _diskLoaded = true;
+    }
     emitChanged();
 }
 

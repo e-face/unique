@@ -45,6 +45,9 @@ public:
     QPlainTextEdit *editor() const;
     QString text() const;
     void clearText();
+    /** Replaces the typed request without treating it as user input: no
+        history change, no autocomplete request, no focus change. */
+    void setDraftText(const QString &text);
     /** The minimum height of the frame from its visible contents, so a splitter
         cannot squeeze the editor, attachments and toolbar over each other. */
     virtual QSize minimumSizeHint() const;
@@ -193,6 +196,7 @@ private:
     QList<RequestHistoryItem> _historyItems;
     int                      _historyIndex;
     int                      _historyRowHeight;
+    bool                     _settingDraft;
     QString                  _themePanel;
     QString                  _themeInput;
     QString                  _themeText;

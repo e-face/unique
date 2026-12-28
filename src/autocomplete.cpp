@@ -281,6 +281,7 @@ void AutocompleteProvider::cancel()
         reply->deleteLater();
     }
     _timeout->stop();
+    _retryTimer->stop();
 }
 
 //----------------------------------------------

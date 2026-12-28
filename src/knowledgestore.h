@@ -71,6 +71,7 @@ struct KnowledgeNote
 class KnowledgeStore : public QObject
 {
     Q_OBJECT
+    friend class ProjectContext;
 public:
     static KnowledgeStore *instance();
 
@@ -114,7 +115,9 @@ signals:
     void indexChanged();
 
 private:
-    KnowledgeStore();
+    explicit KnowledgeStore(QObject *parent = 0);
+    void setStoreDir(const QString &dir);
+    QString storeDir() const;
     void ensureLoaded();
     void load();
     bool save();
@@ -132,6 +135,7 @@ private:
     static QString clip(QString text, int maxChars);
     QString newId() const;
 
+    QString              _storeDir;
     QString              _loadedDir;
     QList<KnowledgeEntry> _entries;
     QList<KnowledgeNote>  _notes;

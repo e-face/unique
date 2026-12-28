@@ -15,6 +15,7 @@ class WorkerManager;
 class QContextMenuEvent;
 class QGraphicsScene;
 class QKeyEvent;
+class QMenu;
 class QMouseEvent;
 class QWheelEvent;
 
@@ -37,6 +38,8 @@ public:
      *        An empty pixmap if the graph is not built yet.
      */
     QPixmap overviewPixmap(QSize size) const;
+    /** Fills a model profile submenu with the themed checkbox entries (also used by the probe). */
+    void populateProfileMenu(QMenu *profileMenu, const QString &currentProfileId);
 
 signals:
     void workerActivated(const QString &id);

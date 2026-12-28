@@ -503,8 +503,13 @@ QString HelpStore::themeStyle()
     const QString text = s->textColor().name();
     const QString border = s->borderColor().name();
     const QString accent = s->accentColor().name();
-    const QString muted = s->mutedTextColor().name();
     const bool light = s->isLightTheme();
+    const QString link = light ? QColor(accent).darker(180).name() : accent;
+    const QString textOnAccent =
+            QColor(accent).lightness() >= 128
+                ? (QColor(text).lightness() <= QColor(window).lightness() ? text : window)
+                : (QColor(text).lightness() >= QColor(window).lightness() ? text : window);
+    const QString muted = s->mutedTextColor().name();
     // Everything comes from the theme, nothing is a fixed colour of the page.
     const QString warn = light ? QString::fromUtf8("#b45309") : QString::fromUtf8("#ffb454");
     const QString ok = light ? QString::fromUtf8("#15803d") : QString::fromUtf8("#56d364");
@@ -529,7 +534,7 @@ QString HelpStore::themeStyle()
                "h4 { font-size:%13pt; }"
                "h5, h6 { font-size:%9pt; }"
                "p, li { color:%2; }"
-               "a { color:%5; }"
+               "a { color:%LINK%; }"
                "hr { color:%4; }"
                "table { border-collapse:collapse; font-size:%9pt; }"
                "th, td { border:1px solid %4; padding:4px 8px; color:%2; }"
@@ -537,9 +542,9 @@ QString HelpStore::themeStyle()
                ".note { color:%6; }"
                ".warn { color:%7; font-weight:600; }"
                ".ok { color:%8; font-weight:600; }"
-               ".kbd { background:%3; color:%5; border:1px solid %4; }"
+               ".kbd { background:%3; color:%LINK%; border:1px solid %4; }"
                ".code { background:%3; color:%2; font-size:%14pt; }"
-               ".hl { background:%5; color:%1; }"
+               ".hl { background:%5; color:%ONACCENT%; }"
                ".path { color:%6; }"
                "</style>")
         .arg(window, text, panel, border, accent, muted, warn, ok)
@@ -548,5 +553,7 @@ QString HelpStore::themeStyle()
         .arg(h2)
         .arg(h3)
         .arg(h4)
-        .arg(small);
+        .arg(small)
+        .replace(QString::fromUtf8("%LINK%"), link)
+        .replace(QString::fromUtf8("%ONACCENT%"), textOnAccent);
 }

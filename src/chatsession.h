@@ -100,6 +100,8 @@ public:
     /** Apply everything except the conversation itself: the content stays on
      *  disk and is read when the tab is first shown. */
     void applySnapshotMeta(const ChatSnapshot &shot);
+    void setStoreDir(const QString &storeDir);
+    QString storeDir() const;
     bool contentLoaded() const;
     void ensureContentLoaded();
 
@@ -139,6 +141,7 @@ private:
 
     QString             _id;
     QString             _title;
+    QString             _storeDir;
     LlmClient          *_client;
     Agent              *_agent;
     ConversationWidget *_widget;
@@ -179,6 +182,10 @@ public:
     static bool save(const QList<ChatSnapshot> &chats, QString activeId);
     static bool load(QList<ChatSnapshot> *chats, QString *activeId);
     static bool loadChat(QString id, ChatSnapshot *shot);
+    static bool loadChatInDir(const QString &storeDir, QString id, ChatSnapshot *shot);
+    static bool appendToolCallInDir(const QString &storeDir, const QString &id,
+                                    const QString &caller, const QString &toolName,
+                                    const QString &argumentsJson);
     /// True when the chat file of @p id already exists on disk.
     static bool hasChatFile(const QString &id);
     /// Append-only tool call log of the chat: chatsDir()/<safe id>.calls.log.

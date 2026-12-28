@@ -737,6 +737,8 @@ void SettingsPage::retranslateUi()
 
     if (_hotkeysBox)
         _hotkeysBox->setTitle(tr("Hot keys"));
+    if (_hotkeysResetAllButton)
+        _hotkeysResetAllButton->setText(tr("Reset all"));
 
     // Section "Local models": the box is built by buildLocalModelsBox(), so its
     // texts are not part of the toggles above; they carry tr() too and a language
@@ -1250,6 +1252,8 @@ QString SettingsPage::presetListLabel(const WorkerPreset &preset) const
         break;
     }
     QString profileName = profile.name.trimmed();
+    if (profileName.isEmpty() && !preset.profileId.trimmed().isEmpty() && profile.id.isEmpty())
+        profileName = tr("profile not found: %1").arg(preset.profileId.trimmed());
     if (profileName.isEmpty())
         profileName = preset.profileId;
     if (profileName.isEmpty())
@@ -1304,6 +1308,14 @@ void SettingsPage::loadPresets()
         {
             QListWidgetItem *item = new QListWidgetItem(presetListLabel(preset), _presetList);
             item->setData(Qt::UserRole, preset.id);
+            const QString pid = preset.profileId.trimmed();
+            if (!pid.isEmpty()
+                && AppSettings::instance()->profileById(pid).id.isEmpty())
+            {
+                item->setToolTip(tr("The model profile \"%1\" was deleted or renamed. "
+                                    "The preset is kept; open it and choose another profile.")
+                                    .arg(pid));
+            }
         }
         restoreListSelection(_presetList, keepIds);
     }
@@ -1691,9 +1703,9 @@ void SettingsPage::sltRemoveProfile()
                    .arg(names.join(QString::fromUtf8("\n")));
     if (!depLines.isEmpty() || liveTotal > 0)
     {
-        text += tr("\n\nThis also deletes worker presets "
-                   "that reference these profiles, and live workers "
-                   "of the current project with these models.");
+        text += tr("\n\nLive workers of the current project with these models "
+                   "will be removed. Worker presets that reference these profiles "
+                   "are kept and marked with a missing profile until you choose another one.");
         if (!depLines.isEmpty())
             text += QString::fromUtf8("\n\n") + depLines.join(QString::fromUtf8("\n"));
         if (liveTotal > 0)
@@ -1716,13 +1728,15 @@ void SettingsPage::sltRemoveProfile()
             break;
         const QList<WorkerPreset> used = s->presetsUsingProfile(id);
         const int liveCount = _workers ? _workers->countWorkersUsingProfile(id) : 0;
-        if (!used.isEmpty())
-            s->removePresetsUsingProfile(id);
+        // Presets that reference the profile are deliberately kept: they stay in
+        // the list with a missing-profile mark until the user picks another profile.
         if (!used.isEmpty() || liveCount > 0)
             emit removeWorkersForProfile(id);
         s->removeProfile(id);
     }
     loadProfiles();
+    loadPresets();
+    refreshPresetPreview();
     emit profilesChanged();
 }
 
@@ -1870,6 +1884,9 @@ QString SettingsPage::presetPreviewHtml(const WorkerPreset &preset) const
 {
     const LlmProfile profile = AppSettings::instance()->profileById(preset.profileId);
     QString profileTitle = profile.name.trimmed();
+    if (profileTitle.isEmpty() && profile.id.isEmpty()
+        && !preset.profileId.trimmed().isEmpty())
+        profileTitle = tr("profile not found: %1").arg(preset.profileId.trimmed());
     if (profileTitle.isEmpty())
         profileTitle = preset.profileId.trimmed();
     if (profileTitle.isEmpty())
@@ -2063,6 +2080,7 @@ void SettingsPage::editProfileById(const QString &id)
         return;
     AppSettings::instance()->updateProfile(profile);
     loadProfiles();
+    loadPresets();
     selectOnlyId(_profileList, profile.id);
     refreshProfilePreview();
     updateProfileActionButtons();

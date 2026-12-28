@@ -26,16 +26,26 @@ struct RequestHistoryItem
  * mixes with the history of another one. Without an open project the list is
  * empty and nothing is written.
  */
+class QObject;
+
 class RequestHistory
 {
 public:
+    explicit RequestHistory(const QString &storeDir, QObject *parent = 0);
+    ~RequestHistory();
+
     /** Oldest request first, the newest one last. */
-    static QList<RequestHistoryItem> items();
+    QList<RequestHistoryItem> list() const;
     /** Remembers a sent request; only the last 10 of them are kept. */
+    void remember(const QString &text, const QStringList &attachments);
+    QString filePath() const;
+
+    /** Active project wrappers. */
+    static QList<RequestHistoryItem> items();
     static void add(const QString &text, const QStringList &attachments);
 
 private:
-    static QString filePath();
+    QString _storeDir;
 };
 
 #endif // REQUESTHISTORY_H

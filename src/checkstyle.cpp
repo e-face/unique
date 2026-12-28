@@ -1,9 +1,13 @@
 #include "checkstyle.h"
 
 #include <QColor>
+#include <QMenu>
 #include <QPainter>
 #include <QPen>
 #include <QStyleOption>
+#include <QPixmap>
+#include <QStyleOptionButton>
+#include <QStyleOptionMenuItem>
 
 #include "appsettings.h"
 
@@ -41,10 +45,45 @@ int CheckStyle::indicatorSide()
 
 //----------------------------------------------
 
+QIcon CheckStyle::checkboxIcon(bool checked)
+{
+    const int side = indicatorSide();
+    QPixmap pixmap(side, side);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    QStyleOptionButton option;
+    option.rect = QRect(0, 0, side, side);
+    option.state = QStyle::State_Enabled
+            | (checked ? QStyle::State_On : QStyle::State_Off);
+    CheckStyle style;
+    style.drawPrimitive(QStyle::PE_IndicatorCheckBox, &option, &painter);
+    painter.end();
+    return QIcon(pixmap);
+}
+
+//----------------------------------------------
+
+QString CheckStyle::checkboxMenuStyleSheet()
+{
+    // 41 px instead of 38 px moves the label 3 px right; QMenu::icon left: 3px
+    // moves the square icon by the same 3 px, so the gap between them stays.
+    return QString::fromUtf8("QMenu::item { padding-left: 41px; } QMenu::icon { left: 3px; }");
+}
+
+//----------------------------------------------
+
+void CheckStyle::styleCheckboxMenu(QMenu *menu)
+{
+    if (menu)
+        menu->setStyleSheet(checkboxMenuStyleSheet());
+}
+
+//----------------------------------------------
+
 void CheckStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *option,
                                QPainter *painter, const QWidget *widget) const
 {
-    if (element != PE_IndicatorCheckBox)
+    if (element != PE_IndicatorCheckBox && element != PE_IndicatorMenuCheckMark)
     {
         QProxyStyle::drawPrimitive(element, option, painter, widget);
         return;
@@ -52,11 +91,25 @@ void CheckStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *opt
     if (!option || !painter)
         return;
 
+    // A checkable menu item gets the very same square as a checkbox: keep the
+    // QStyleOptionMenuItem checked flag when the style passes that option.
+    QStyleOption opt(*option);
+    if (element == PE_IndicatorMenuCheckMark)
+    {
+        bool on = (option->state & State_On) != 0;
+        if (const QStyleOptionMenuItem *item =
+                qstyleoption_cast<const QStyleOptionMenuItem *>(option))
+            on = item->checked != 0;
+        opt.state &= ~(State_On | State_NoChange);
+        if (on)
+            opt.state |= State_On;
+    }
+
     const AppSettings *settings = AppSettings::instance();
-    const bool enabled = (option->state & State_Enabled) != 0;
-    const bool hovered = (option->state & State_MouseOver) != 0;
-    const bool checked = (option->state & State_On) != 0;
-    const bool partial = (option->state & State_NoChange) != 0;
+    const bool enabled = (opt.state & State_Enabled) != 0;
+    const bool hovered = (opt.state & State_MouseOver) != 0;
+    const bool checked = (opt.state & State_On) != 0;
+    const bool partial = (opt.state & State_NoChange) != 0;
 
     QColor fill = settings->inputColor();
     QColor border = settings->borderColor();
@@ -72,7 +125,7 @@ void CheckStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *opt
 
     // The square is always the same size and sits in the middle of the area.
     QRect square(0, 0, kSide, kSide);
-    square.moveCenter(option->rect.center());
+    square.moveCenter(opt.rect.center());
 
     const qreal radius = (kSide * 3 + 7) / 15;      // about 1/5 of the side: 4 px at 18
     const qreal innerRadius = radius * 2.0 / 3.0;   // keeps the inner square soft

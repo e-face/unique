@@ -15,6 +15,7 @@
 
 class QSettings;
 class QTimer;
+class ProjectContext;
 
 //----------------------------------------------
 
@@ -432,6 +433,12 @@ public:
     QByteArray composerSplitterState() const;
     void setComposerSplitterState(const QByteArray &state);
     /**
+     * @brief Saved state of a QSplitter by its stable name; empty when absent.
+     *        Stored in settings.ini under ui/<name>State as base64.
+     */
+    QByteArray splitterState(const QString &name) const;
+    void setSplitterState(const QString &name, const QByteArray &state);
+    /**
      * @brief Splitter sizes of the left dock column (width / heights).
      *        Zero means no saved sizes.
      */
@@ -449,12 +456,18 @@ public:
      */
     void addUsage(int promptTokens, int completionTokens, int totalTokens,
                   int cachedPromptTokens = 0, QString role = QString());
+    /** The same, but the project totals go to the given context (an inactive open project). */
+    void addUsageFor(ProjectContext *context, int promptTokens, int completionTokens,
+                     int totalTokens, int cachedPromptTokens = 0, QString role = QString());
     /**
      * @brief Start a work span (a model request or a function call).
      *        The time is added to statistics in endWork.
      */
     int beginWork();
+    int beginWork(ProjectContext *context);
     void endWork(int id);
+    /** Announce the newly active project without reloading its settings from disk. */
+    void notifyProjectActivated();
     /**
      * @brief Accumulated time plus spans that are still running.
      *        @p project — the open project's counter, otherwise the global one.
@@ -685,13 +698,14 @@ private:
     void loadProjectWorkspace();
     void saveProjectWorkspace() const;
     void saveDefaultsWorkspace() const;
+    WorkspaceSettings &projectBundle();
+    const WorkspaceSettings &projectBundle() const;
+    UsageStats &projectUsageRef();
+    const UsageStats &projectUsageRef() const;
     void emitWorkspaceSignals(SettingsKind kind, bool limits, bool profiles,
                               bool presets, bool permissions, bool controls);
 
-    QString                _projectRoot;
-    bool                   _projectOpen;
     WorkspaceSettings      _defaults;
-    WorkspaceSettings      _project;
     int                    _fontPointSize;
     QColor                 _textColor;
     QColor                 _windowColor;
@@ -702,10 +716,10 @@ private:
     QColor                 _chatOtherColor;
     QString                _themeName;
     UsageStats             _globalUsage;
-    UsageStats             _projectUsage;
     /** Model tool calls over all time, by tool id (report/toolstatistic.ini). */
     QMap<QString, qint64>  _toolCalls;
     QMap<int, qint64>      _openWork;
+    QMap<int, ProjectContext *> _openWorkContext;
     int                    _nextWorkId;
     QTimer                *_statsTimer;
     QTimer                *_persistTimer;

@@ -10,6 +10,7 @@
 class ProjectTreeDelegate;
 class ProjectTreeWatchThread;
 class ProjectWatchWorker;
+class DockContentHost;
 class DockTitleBar;
 class ProjectTreeModel;
 class QLabel;
@@ -35,6 +36,8 @@ public:
     void releaseFileModel();
     void applyTheme();
     void retranslateUi();
+    /** Refresh the dock title from the current BlitzProjects display name. */
+    void refreshTitle();
     qreal flashAmount(QString absPath) const;
     QString dropDirectoryForIndex(const QModelIndex &index) const;
     void copyDroppedLocalFiles(const QStringList &absolutePaths, const QModelIndex &target);
@@ -73,10 +76,11 @@ private:
     void startFlash(QString absPath);
     void refreshView();
     void setDockTitle(QString title);
+    QString projectDisplayName() const;
 
     ProjectTreeModel      *_model;
     QSortFilterProxyModel *_proxy;
-    QWidget               *_contentHost;
+    DockContentHost       *_contentHost;
     QStackedWidget        *_stack;
     QLabel                *_emptyLabel;
     QTreeView             *_tree;

@@ -1590,7 +1590,9 @@ QString Worker::composeStartPrefixInternal(bool includeDocs) const
     }
     if (includeDocs)
     {
-        const QString hint = KnowledgeStore::instance()->hintFor(_type, _task);
+        KnowledgeStore *knowledge = manager ? manager->knowledgeStore()
+                                           : KnowledgeStore::instance();
+        const QString hint = knowledge ? knowledge->hintFor(_type, _task) : QString();
         if (!hint.isEmpty())
             parts.append(hint);
     }

@@ -124,6 +124,20 @@ Continue working or finish the task?</source>
       <source>The function call limit is exhausted (%1). Waiting for a decision.</source>
       <translation>函数调用限额已用尽（%1）。等待决定。</translation>
     </message>
+    <message>
+      <source>the model returned an empty reply</source>
+      <translation>模型返回了空回复</translation>
+    </message>
+    <message>
+      <source>the model stopped without calling finish_task/complete_task</source>
+      <translation>模型已停止，未调用 finish_task/complete_task</translation>
+    </message>
+    <message>
+      <source>The request cycle is ending without a finish_task/complete_task call, so the task is not reported as finished.
+Reason: %1</source>
+      <translation>请求循环即将结束，但未调用 finish_task/complete_task，因此任务不会被报告为已完成。
+原因：%1</translation>
+    </message>
   </context>
   <context>
     <name>AppSettings</name>
@@ -723,6 +737,14 @@ Reset the limits and continue or finish?</source>
       <location filename="../src/conversationwidget.cpp" line="2378" />
       <source>Running function %1</source>
       <translation>正在执行函数 %1</translation>
+    </message>
+    <message>
+      <source>Child worker answer</source>
+      <translation>子工作器的回答</translation>
+    </message>
+    <message>
+      <source>Forwarded context between workers</source>
+      <translation>工作器之间转发的上下文</translation>
     </message>
   </context>
   <context>
@@ -2189,6 +2211,99 @@ References: %1</source>
       <source>Autocomplete response</source>
       <translation>自动补全响应</translation>
     </message>
+    <message>
+      <source>New blitz project</source>
+      <translation>新建闪电项目</translation>
+    </message>
+    <message>
+      <source>Blitz list</source>
+      <translation>闪电列表</translation>
+    </message>
+    <message>
+      <source>Blitz %1</source>
+      <translation>闪电 %1</translation>
+    </message>
+    <message>
+      <source>No blitz projects yet</source>
+      <translation>暂无闪电项目</translation>
+    </message>
+    <message>
+      <source>Delete blitz project</source>
+      <translation>删除闪电项目</translation>
+    </message>
+    <message>
+      <source>Delete the blitz project "%1"?
+Its folder and all files will be removed.</source>
+      <translation>删除闪电项目“%1”？
+其文件夹和所有文件将被删除。</translation>
+    </message>
+    <message>
+      <source>Could not create a blitz project.
+%1</source>
+      <translation>无法创建闪电项目。
+%1</translation>
+    </message>
+    <message>
+      <source>Could not delete the blitz project folder.
+%1</source>
+      <translation>无法删除闪电项目文件夹。
+%1</translation>
+    </message>
+    <message>
+      <source>Blitz project deleted: %1</source>
+      <translation>闪电项目已删除：%1</translation>
+    </message>
+    <message>
+      <source>Rename</source>
+      <translation>重命名</translation>
+    </message>
+    <message>
+      <source>working</source>
+      <translation>工作中</translation>
+    </message>
+    <message>
+      <source>idle</source>
+      <translation>空闲</translation>
+    </message>
+    <message>
+      <source>root</source>
+      <translation>根</translation>
+    </message>
+    <message>
+      <source>child</source>
+      <translation>子</translation>
+    </message>
+    <message>
+      <source>The continuation answer was not applied: the chat was not found.</source>
+      <translation>未应用继续回答：未找到聊天。</translation>
+    </message>
+    <message>
+      <source>The answer to the interruption was not applied: the chat was not found.</source>
+      <translation>未应用中断回答：未找到聊天。</translation>
+    </message>
+    <message>
+      <source>Close project</source>
+      <translation>关闭项目</translation>
+    </message>
+    <message>
+      <source>Unique</source>
+      <translation>Unique</translation>
+    </message>
+    <message>
+      <source>Notice</source>
+      <translation>提示</translation>
+    </message>
+    <message>
+      <source>The agent is working: this message will reach it at the next step</source>
+      <translation>代理正在工作：此消息将在下一步送达</translation>
+    </message>
+  </context>
+  <context>
+    <name>BlitzProjects</name>
+    <message>
+      <source>Empty %1</source>
+      <translation>空 %1</translation>
+    </message>
   </context>
   <context>
     <name>McpHub</name>
@@ -2227,6 +2342,78 @@ References: %1</source>
       <location filename="../src/mcphub.cpp" line="1009" />
       <source>error: %1</source>
       <translation>错误：%1</translation>
+    </message>
+    <message>
+      <source>not started</source>
+      <translation>未启动</translation>
+    </message>
+    <message>
+      <source>No such MCP server in the settings: %1</source>
+      <translation>设置中没有该 MCP 服务器：%1</translation>
+    </message>
+    <message>
+      <source>MCP server is disabled in the settings: %1</source>
+      <translation>MCP 服务器已在设置中禁用：%1</translation>
+    </message>
+    <message>
+      <source>All %1 MCP instances are busy.</source>
+      <translation>所有 %1 个 MCP 实例均忙碌。</translation>
+    </message>
+    <message>
+      <source>MCP server failed to start.</source>
+      <translation>MCP 服务器启动失败。</translation>
+    </message>
+    <message>
+      <source>This MCP instance belongs to another worker.</source>
+      <translation>此 MCP 实例属于另一个工作器。</translation>
+    </message>
+    <message>
+      <source>No such MCP instance: %1</source>
+      <translation>没有该 MCP 实例：%1</translation>
+    </message>
+    <message>
+      <source>MCP instances: %1 of %2 used</source>
+      <translation>MCP 实例：已使用 %1 / %2</translation>
+    </message>
+    <message>
+      <source>No MCP servers are configured.</source>
+      <translation>未配置 MCP 服务器。</translation>
+    </message>
+    <message>
+      <source>Templates:</source>
+      <translation>模板：</translation>
+    </message>
+    <message>
+      <source>  %1 (%2, %3)</source>
+      <translation>  %1 (%2, %3)</translation>
+    </message>
+    <message>
+      <source>enabled</source>
+      <translation>已启用</translation>
+    </message>
+    <message>
+      <source>No instance is open. Open one with mcp_control action=open.</source>
+      <translation>没有打开的实例。请使用 mcp_control action=open 打开。</translation>
+    </message>
+    <message>
+      <source>Open instances:</source>
+      <translation>打开的实例：</translation>
+    </message>
+    <message>
+      <source>%1 tools</source>
+      <translation>%1 个工具</translation>
+    </message>
+    <message>
+      <source>starting…</source>
+      <translation>启动中…</translation>
+    </message>
+    <message>
+      <source>  %1: %2, owner %3, %4</source>
+      <translation>  %1: %2，所有者 %3，%4</translation>
+    </message>
+    <message>
+      <source>The MCP server "%1" is not open. Call mcp_control with action=open and server=%1 first.</source>
+      <translation>MCP 服务器 "%1" 未打开。请先调用 mcp_control（action=open，server=%1）。</translation>
     </message>
   </context>
   <context>
@@ -2319,6 +2506,10 @@ References: %1</source>
     <message>
       <source>Network error: %1</source>
       <translation>网络错误：%1</translation>
+    </message>
+    <message>
+      <source>The local model server is not available.</source>
+      <translation>本地模型服务器不可用。</translation>
     </message>
   </context>
   <context>
@@ -2938,6 +3129,10 @@ Why: %1</source>
     <message>
       <source>yes</source>
       <translation>是</translation>
+    </message>
+    <message>
+      <source>local model=%1</source>
+      <translation>本地模型=%1</translation>
     </message>
   </context>
   <context>
@@ -3797,10 +3992,10 @@ Purpose: %1</source>
       <location filename="../src/settingspage.cpp" line="1544" />
       <source>
 
-This also deletes worker presets that reference these profiles, and live workers of the current project with these models.</source>
+Live workers of the current project with these models will be removed. Worker presets that reference these profiles are kept and marked with a missing profile until you choose another one.</source>
       <translation>
 
-这也会删除引用这些配置的工作器预设，以及当前项目中使用这些模型的运行中工作器。</translation>
+当前项目中使用这些模型的运行中工作器将被删除。引用这些配置的工作器预设会保留并标记为缺少配置，直到您选择另一个配置。</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="1550" />
@@ -4086,6 +4281,14 @@ The last profile cannot be deleted.</source>
       <location filename="../src/settingspage.cpp" line="2439" />
       <source>profile not found</source>
       <translation>未找到配置</translation>
+    </message>
+    <message>
+      <source>profile not found: %1</source>
+      <translation>未找到配置：%1</translation>
+    </message>
+    <message>
+      <source>The model profile "%1" was deleted or renamed. The preset is kept; open it and choose another profile.</source>
+      <translation>模型配置“%1”已删除或重命名。预设已保留；请打开它并选择另一个配置。</translation>
     </message>
     <message>
       <location filename="../src/settingspage.cpp" line="2262" />
@@ -4913,6 +5116,10 @@ Continue working or finish the task?</source>
       <location filename="../src/worker.cpp" line="2753" />
       <source>Continue working or finish the task?</source>
       <translation>继续工作还是结束任务？</translation>
+    </message>
+    <message>
+      <source>The agent is still busy after waiting; nothing was sent.</source>
+      <translation>等待后代理仍忙碌；未发送任何内容。</translation>
     </message>
   </context>
   <context>
@@ -5955,6 +6162,10 @@ Continue working or finish the task?</source>
         <source>Open help for this panel</source>
         <translation>打开此面板的帮助</translation>
     </message>
+    <message>
+        <source>Other panels</source>
+        <translation>其他面板</translation>
+    </message>
   </context>
   <context>
     <name>Hotkeys</name>
@@ -6110,6 +6321,18 @@ Continue working or finish the task?</source>
       <source>Help</source>
       <translation>帮助</translation>
     </message>
+    <message>
+      <source>New blitz project</source>
+      <translation>新建闪电项目</translation>
+    </message>
+    <message>
+      <source>Close project</source>
+      <translation>关闭项目</translation>
+    </message>
+    <message>
+      <source>Blitz list</source>
+      <translation>闪电列表</translation>
+    </message>
   </context>
   <context>
     <name>LocalServer</name>
@@ -6136,6 +6359,69 @@ Continue working or finish the task?</source>
     <message>
       <source>The llama.cpp server is missing: %1. Run %2 to download it.</source>
       <translation>未找到 llama.cpp 服务器：%1。请运行 %2 下载。</translation>
+    </message>
+    <message>
+      <source>Not enough free memory to start the local model %1: it needs about %2 MB (%3 MB for the model plus %4 MB of reserve) and only %5 MB are free. Close other programs or stop another local model and try again.</source>
+      <translation>可用内存不足，无法启动本地模型 %1：需要约 %2 MB（模型 %3 MB 加 %4 MB 预留），但仅剩 %5 MB 可用。请关闭其他程序或停止另一个本地模型后重试。</translation>
+    </message>
+    <message>
+      <source>Unknown local model: %1</source>
+      <translation>未知的本地模型：%1</translation>
+    </message>
+    <message>
+      <source>Cannot start the local server %1: %2</source>
+      <translation>无法启动本地服务器 %1：%2</translation>
+    </message>
+    <message>
+      <source>The local server of %1 did not answer on port %2 within %3 seconds.</source>
+      <translation>%1 的本地服务器未在 %3 秒内于端口 %2 上响应。</translation>
+    </message>
+    <message>
+      <source>The process has ended: %1</source>
+      <translation>进程已结束：%1</translation>
+    </message>
+    <message>
+      <source>See the log %1.</source>
+      <translation>请查看日志 %1。</translation>
+    </message>
+    <message>
+      <source>The local model %1 is still loading.</source>
+      <translation>本地模型 %1 仍在加载。</translation>
+    </message>
+    <message>
+      <source>Port %1 of the local model %2 is taken by another program. Free the port or change it in config/models.ini.</source>
+      <translation>本地模型 %2 的端口 %1 被其他程序占用。请释放该端口，或在 config/models.ini 中更改。</translation>
+    </message>
+    <message>
+      <source>The local model %1 is not downloaded. Download it in Settings - Local models.</source>
+      <translation>本地模型 %1 尚未下载。请在 设置 - 本地模型 中下载。</translation>
+    </message>
+    <message>
+      <source>Port %1 of the local model %2 is taken by another program.</source>
+      <translation>本地模型 %2 的端口 %1 被其他程序占用。</translation>
+    </message>
+    <message>
+      <source>The local model %1 is not downloaded.</source>
+      <translation>本地模型 %1 尚未下载。</translation>
+    </message>
+    <message>
+      <source>The llama.cpp server is missing: %1.</source>
+      <translation>缺少 llama.cpp 服务器：%1。</translation>
+    </message>
+    <message>
+      <source>The local model %1 is starting.</source>
+      <translation>本地模型 %1 正在启动。</translation>
+    </message>
+  </context>
+  <context>
+    <name>QWidgetTextControl</name>
+    <message>
+      <source>&amp;Copy</source>
+      <translation>&amp;复制</translation>
+    </message>
+    <message>
+      <source>&amp;Paste</source>
+      <translation>&amp;粘贴</translation>
     </message>
   </context>
 </TS>

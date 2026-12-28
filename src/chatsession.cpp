@@ -1,4 +1,5 @@
 #include "chatsession.h"
+#include "projectcontext.h"
 #include "idgen.h"
 #include "agent.h"
 #include "openaicompatibleclient.h"
@@ -27,6 +28,7 @@
 ChatSession::ChatSession(QObject *parent)
     : QObject(parent)
     , _id(makeId())
+    , _storeDir()
     , _client(new OpenAiCompatibleClient(QString(), QString(), this))
     , _agent(new Agent(this))
     , _widget(0)
@@ -303,12 +305,30 @@ bool ChatSession::contentLoaded() const
 
 //----------------------------------------------
 
+void ChatSession::setStoreDir(const QString &storeDir)
+{
+    _storeDir = QDir::cleanPath(storeDir.trimmed());
+    if (storeDir.trimmed().isEmpty())
+        _storeDir.clear();
+}
+
+//----------------------------------------------
+
+QString ChatSession::storeDir() const
+{
+    return _storeDir;
+}
+
+//----------------------------------------------
+
 void ChatSession::ensureContentLoaded()
 {
     if (_contentLoaded)
         return;
     ChatSnapshot shot;
-    if (ChatStore::loadChat(_id, &shot))
+    const bool loaded = _storeDir.isEmpty() ? ChatStore::loadChat(_id, &shot)
+                                            : ChatStore::loadChatInDir(_storeDir, _id, &shot);
+    if (loaded)
         applyContent(shot);
     else
         _contentLoaded = true;
@@ -438,14 +458,25 @@ void ChatSession::setWorker(Worker *worker)
 
 //----------------------------------------------
 
-static QString g_chatProjectRoot;
+static QString chatProjectRoot()
+{
+    if (ProjectContext *context = ProjectContext::active())
+    {
+        if (context->isOpen())
+            return context->root();
+    }
+    return QString();
+}
 
 //----------------------------------------------
 
 QString ChatStore::storeDir()
 {
-    if (!g_chatProjectRoot.isEmpty())
-        return g_chatProjectRoot + QString::fromUtf8("/___project___");
+    if (ProjectContext *context = ProjectContext::active())
+    {
+        if (context->isOpen())
+            return context->storeDir();
+    }
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 }
 
@@ -644,21 +675,34 @@ static QString singleLineField(QString text, int maxChars)
 bool ChatStore::appendToolCall(const QString &id, const QString &caller,
                                const QString &toolName, const QString &argumentsJson)
 {
+    return appendToolCallInDir(storeDir(), id, caller, toolName, argumentsJson);
+}
+
+//----------------------------------------------
+
+bool ChatStore::appendToolCallInDir(const QString &storeDir, const QString &id,
+                                    const QString &caller, const QString &toolName,
+                                    const QString &argumentsJson)
+{
+    const QString dir = storeDir.trimmed().isEmpty() ? ChatStore::storeDir()
+                                                     : QDir::cleanPath(storeDir);
     const QString chatId = id.trimmed();
+    const QString dirPath = dir + QString::fromUtf8("/chats");
+    const QString chatPath = dirPath + QChar('/') + safeId(chatId)
+            + QString::fromUtf8(".calls.log");
     if (chatId.isEmpty()) {
         qWarning("unique: не удалось записать лог вызовов %s: пустой id чата",
-                 qPrintable(toolCallLogPath(chatId)));
+                 qPrintable(chatPath));
         return false;
     }
-    const QString dirPath = chatsDir();
-    QDir dir;
-    if (!dir.exists(dirPath) && !dir.mkpath(dirPath)) {
+    QDir dirHandle;
+    if (!dirHandle.exists(dirPath) && !dirHandle.mkpath(dirPath)) {
         qWarning("unique: не удалось записать лог вызовов %s: не удалось создать каталог %s",
-                 qPrintable(toolCallLogPath(chatId)), qPrintable(dirPath));
+                 qPrintable(chatPath), qPrintable(dirPath));
         return false;
     }
 
-    const QString path = toolCallLogPath(chatId);
+    const QString path = chatPath;
     const int sequence = toolCallLogLines(path) + 1;
     const QString time = QDateTime::currentDateTime().toString(Qt::ISODate);
     const QString callerField = singleLineField(
@@ -714,7 +758,18 @@ bool ChatStore::appendToolCall(const QString &id, const QString &caller,
 
 void ChatStore::setProjectRoot(QString root)
 {
-    g_chatProjectRoot = QDir::cleanPath(root.trimmed());
+    const QString trimmed = root.trimmed();
+    if (trimmed.isEmpty())
+    {
+        ProjectContext::setActive(0);
+        return;
+    }
+    const QString clean = QDir::cleanPath(trimmed);
+    ProjectContext *context = ProjectContext::active();
+    if (context && context->root() == clean)
+        return;
+    if (!context || context->root() != clean)
+        new ProjectContext(clean);
 }
 
 //----------------------------------------------
@@ -1040,7 +1095,7 @@ bool ChatStore::readJsonFile(QString path, QJsonObject *root)
 
 bool ChatStore::saveChat(const ChatSnapshot &shot)
 {
-    if (g_chatProjectRoot.isEmpty() || shot.id.isEmpty())
+    if (chatProjectRoot().isEmpty() || shot.id.isEmpty())
         return false;
     QJsonObject object = snapshotMetaToJson(shot);
     QJsonArray history;
@@ -1058,10 +1113,21 @@ bool ChatStore::saveChat(const ChatSnapshot &shot)
 
 bool ChatStore::loadChat(QString id, ChatSnapshot *shot)
 {
+    return loadChatInDir(storeDir(), id, shot);
+}
+
+//----------------------------------------------
+
+bool ChatStore::loadChatInDir(const QString &storeDir, QString id, ChatSnapshot *shot)
+{
     if (!shot || id.isEmpty())
         return false;
+    const QString dir = storeDir.trimmed().isEmpty() ? ChatStore::storeDir()
+                                                     : QDir::cleanPath(storeDir);
+    const QString path = dir + QString::fromUtf8("/chats") + QChar('/')
+            + safeId(id) + QString::fromUtf8(".json");
     QJsonObject object;
-    if (!readJsonFile(chatFilePath(id), &object))
+    if (!readJsonFile(path, &object))
         return false;
     *shot = snapshotMetaFromJson(object);
     if (shot->id.isEmpty())
@@ -1115,7 +1181,7 @@ bool ChatStore::migrateLegacyMonolith()
 
 bool ChatStore::save(const QList<ChatSnapshot> &chats, QString activeId)
 {
-    if (g_chatProjectRoot.isEmpty())
+    if (chatProjectRoot().isEmpty())
         return false;
     QSet<QString> keep;
     QJsonArray list;
@@ -1160,7 +1226,7 @@ bool ChatStore::save(const QList<ChatSnapshot> &chats, QString activeId)
 
 bool ChatStore::load(QList<ChatSnapshot> *chats, QString *activeId)
 {
-    if (!chats || g_chatProjectRoot.isEmpty())
+    if (!chats || chatProjectRoot().isEmpty())
         return false;
     chats->clear();
     if (activeId)
@@ -1190,7 +1256,7 @@ bool ChatStore::load(QList<ChatSnapshot> *chats, QString *activeId)
 
 bool ChatStore::saveUiState(const ProjectUiState &ui)
 {
-    if (g_chatProjectRoot.isEmpty())
+    if (chatProjectRoot().isEmpty())
         return false;
     QJsonObject root;
     root.insert(QString::fromUtf8("version"), 1);
@@ -1213,7 +1279,7 @@ bool ChatStore::saveUiState(const ProjectUiState &ui)
 
 bool ChatStore::loadUiState(ProjectUiState *ui)
 {
-    if (!ui || g_chatProjectRoot.isEmpty())
+    if (!ui || chatProjectRoot().isEmpty())
         return false;
     *ui = ProjectUiState();
     QJsonObject root;

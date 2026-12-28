@@ -1,4 +1,5 @@
 #include "appsettings.h"
+#include "projectcontext.h"
 #include "idgen.h"
 #include "applocale.h"
 #include "secretbox.h"
@@ -105,14 +106,13 @@ WorkspaceSettings::WorkspaceSettings()
 
 AppSettings::AppSettings(QObject *parent)
     : QObject(parent)
-    , _projectOpen(false)
     , _autocompleteMaxTokens(24)
     , _autocompleteDelayMs(600)
     , _fontPointSize(11)
     , _textColor(QString::fromUtf8("#000000"))
     , _windowColor(QString::fromUtf8("#ececed"))
     , _panelColor(QString::fromUtf8("#f3f3f3"))
-    , _accentColor(QString::fromUtf8("#1565c0"))
+    , _accentColor(QString::fromUtf8("#86c0ff"))
     , _chatUserColor(QString::fromUtf8("#f3f3f3"))
     , _chatAssistantColor(QString::fromUtf8("#f3f3f3"))
     , _chatOtherColor(QString::fromUtf8("#e8e9eb"))
@@ -370,7 +370,8 @@ QString AppSettings::profileFilePath(QString id) const
 
 QString AppSettings::projectIniPath() const
 {
-    const QString dir = projectStoreDir(_projectRoot);
+    ProjectContext *context = ProjectContext::active();
+    const QString dir = context ? context->storeDir() : QString();
     if (dir.isEmpty())
         return QString();
     return dir + QString::fromUtf8("/project.ini");
@@ -434,35 +435,77 @@ void AppSettings::clearHotkeyOverrides()
 
 QString AppSettings::projectRoot() const
 {
-    return _projectRoot;
+    ProjectContext *context = ProjectContext::active();
+    return context ? context->root() : QString();
 }
 
 //----------------------------------------------
 
 bool AppSettings::hasProjectSettings() const
 {
-    return _projectOpen;
+    ProjectContext *context = ProjectContext::active();
+    return context && context->isOpen();
 }
 
 //----------------------------------------------
 
 SettingsKind AppSettings::activeKind() const
 {
-    return _projectOpen ? SettingsKindProject : SettingsKindDefaults;
+    return hasProjectSettings() ? SettingsKindProject : SettingsKindDefaults;
+}
+
+//----------------------------------------------
+
+WorkspaceSettings &AppSettings::projectBundle()
+{
+    if (ProjectContext *context = ProjectContext::active())
+        return context->settings();
+    static WorkspaceSettings emptyProject;
+    return emptyProject;
+}
+
+//----------------------------------------------
+
+const WorkspaceSettings &AppSettings::projectBundle() const
+{
+    if (ProjectContext *context = ProjectContext::active())
+        return context->settings();
+    static WorkspaceSettings emptyProject;
+    return emptyProject;
+}
+
+//----------------------------------------------
+
+UsageStats &AppSettings::projectUsageRef()
+{
+    if (ProjectContext *context = ProjectContext::active())
+        return context->usageStats();
+    static UsageStats emptyUsage;
+    return emptyUsage;
+}
+
+//----------------------------------------------
+
+const UsageStats &AppSettings::projectUsageRef() const
+{
+    if (ProjectContext *context = ProjectContext::active())
+        return context->usageStats();
+    static UsageStats emptyUsage;
+    return emptyUsage;
 }
 
 //----------------------------------------------
 
 WorkspaceSettings &AppSettings::ws(SettingsKind kind)
 {
-    return (kind == SettingsKindProject) ? _project : _defaults;
+    return (kind == SettingsKindProject) ? projectBundle() : _defaults;
 }
 
 //----------------------------------------------
 
 const WorkspaceSettings &AppSettings::ws(SettingsKind kind) const
 {
-    return (kind == SettingsKindProject) ? _project : _defaults;
+    return (kind == SettingsKindProject) ? projectBundle() : _defaults;
 }
 
 //----------------------------------------------
@@ -707,12 +750,13 @@ bool AppSettings::projectWorkspaceSeeded() const
 
 void AppSettings::seedProjectFromDefaults()
 {
-    _project = _defaults;
+    WorkspaceSettings &project = projectBundle();
+    project = _defaults;
     // Profile bodies are not copied: the project stores only id references into config/ai.
-    _project.profiles.clear();
-    ensureWorkerProfileIds(&_project);
-    ensureWorkerPresetsSeeded(&_project);
-    ensureRootWorkerPresetId(&_project);
+    project.profiles.clear();
+    ensureWorkerProfileIds(&project);
+    ensureWorkerPresetsSeeded(&project);
+    ensureRootWorkerPresetId(&project);
     saveProjectWorkspace();
 }
 
@@ -726,14 +770,15 @@ void AppSettings::loadProjectWorkspace()
         seedProjectFromDefaults();
         return;
     }
-    _project = WorkspaceSettings();
+    WorkspaceSettings &project = projectBundle();
+    project = WorkspaceSettings();
     migrateProjectLocalProfiles();
-    QSettings project(path, QSettings::IniFormat);
-    loadWorkspaceIni(&project, &_project);
-    _project.profiles.clear();
-    ensureWorkerPresetsSeeded(&_project);
-    ensureRootWorkerPresetId(&_project);
-    if (copyMissingDefaultPresets(&_project))
+    QSettings settings(path, QSettings::IniFormat);
+    loadWorkspaceIni(&settings, &project);
+    project.profiles.clear();
+    ensureWorkerPresetsSeeded(&project);
+    ensureRootWorkerPresetId(&project);
+    if (copyMissingDefaultPresets(&project))
         saveProjectWorkspace();
 }
 
@@ -741,13 +786,13 @@ void AppSettings::loadProjectWorkspace()
 
 void AppSettings::saveProjectWorkspace() const
 {
-    if (!_projectOpen)
+    if (!hasProjectSettings())
         return;
-    const QString dir = projectStoreDir(_projectRoot);
+    const QString dir = projectStoreDir(projectRoot());
     if (dir.isEmpty() || !QDir(dir).exists())
         return;
     QSettings project(projectIniPath(), QSettings::IniFormat);
-    saveWorkspaceIni(&project, _project);
+    saveWorkspaceIni(&project, ws(SettingsKindProject));
     project.sync();
 }
 
@@ -765,56 +810,78 @@ void AppSettings::saveDefaultsWorkspace() const
 
 void AppSettings::setProjectRoot(QString root)
 {
-    flushPersist();
-    const QString clean = QDir::cleanPath(root.trimmed());
-    if (_projectRoot == clean && _projectOpen == !clean.isEmpty())
+    const QString trimmed = root.trimmed();
+    const QString clean = trimmed.isEmpty() ? QString() : QDir::cleanPath(trimmed);
+    ProjectContext *context = ProjectContext::active();
+
+    if (clean.isEmpty() && !(context && context->isOpen()))
+        return;
+
+    const bool freshContext = context && context->isOpen()
+            && context->root() == clean && !context->isStateLoaded();
+    if (!freshContext)
     {
-        // Same root, but ___project___ was recreated: project statistics and settings
-        // are taken from defaults again.
-        if (!clean.isEmpty() && !QFileInfo(projectIniPath()).exists())
+        flushPersist();
+        if (context && context->isOpen() && context->root() == clean
+            && context->isStateLoaded())
         {
-            _projectUsage.clear();
-            seedProjectFromDefaults();
-            emit projectSettingsChanged();
-            emitWorkspaceSignals(SettingsKindProject, true, true, true, true, true);
-            emit usageChanged();
+            // Same root, but ___project___ was recreated: project statistics and settings
+            // are taken from defaults again.
+            if (!QFileInfo(projectIniPath()).exists())
+            {
+                projectUsageRef().clear();
+                seedProjectFromDefaults();
+                emit projectSettingsChanged();
+                emitWorkspaceSignals(SettingsKindProject, true, true, true, true, true);
+                emit usageChanged();
+            }
+            return;
         }
+
+        save();
+        if (_statsTimer)
+            _statsTimer->stop();
+    }
+
+    if (clean.isEmpty())
+    {
+        if (context && context->isOpen())
+            ProjectContext::closeActive();
+        emit projectSettingsChanged();
+        emitWorkspaceSignals(activeKind(), true, true, true, true, true);
+        emit usageChanged();
         return;
     }
 
-    save();
-    if (_statsTimer)
-        _statsTimer->stop();
-    _projectRoot = clean;
-    _projectOpen = !clean.isEmpty();
-    if (_projectOpen)
+    context = ProjectContext::active();
+    if (!context || !context->isOpen() || context->root() != clean)
     {
-        // Read seeded before seedProjectFromDefaults, otherwise a fresh ini
-        // is treated as old and foreign or empty keys can be pulled in wrongly.
-        const bool seeded = projectWorkspaceSeeded();
-        if (seeded)
+        context = new ProjectContext(clean, 0, false);
+    }
+    if (!context)
+        return;
+
+    // Read seeded before seedProjectFromDefaults, otherwise a fresh ini
+    // is treated as old and foreign or empty keys can be pulled in wrongly.
+    const bool seeded = projectWorkspaceSeeded();
+    if (seeded)
+    {
+        loadProjectWorkspace();
+        if (QFileInfo(projectIniPath()).exists())
         {
-            loadProjectWorkspace();
-            if (QFileInfo(projectIniPath()).exists())
-            {
-                QSettings project(projectIniPath(), QSettings::IniFormat);
-                loadUsage(&project, &_projectUsage);
-            }
-            else
-                _projectUsage.clear();
+            QSettings project(projectIniPath(), QSettings::IniFormat);
+            loadUsage(&project, &context->usageStats());
         }
         else
-        {
-            seedProjectFromDefaults();
-            _projectUsage.clear();
-        }
-        maybeSeedGlobalUsage();
+            context->usageStats().clear();
     }
     else
     {
-        _project = WorkspaceSettings();
-        _projectUsage.clear();
+        seedProjectFromDefaults();
+        context->usageStats().clear();
     }
+    maybeSeedGlobalUsage();
+    context->setStateLoaded(true);
     emit projectSettingsChanged();
     emitWorkspaceSignals(activeKind(), true, true, true, true, true);
     emit usageChanged();
@@ -852,7 +919,7 @@ void AppSettings::load()
         _panelColor = QColor(settings.value(QString::fromUtf8("ui/panelColor"),
                                             QString::fromUtf8("#f3f3f3")).toString());
         _accentColor = QColor(settings.value(QString::fromUtf8("ui/accentColor"),
-                                             QString::fromUtf8("#1565c0")).toString());
+                                             QString::fromUtf8("#86c0ff")).toString());
         _chatUserColor = QColor(settings.value(QString::fromUtf8("ui/chatUserColor"),
                                                QString::fromUtf8("#f3f3f3")).toString());
         _chatAssistantColor = QColor(settings.value(QString::fromUtf8("ui/chatAssistantColor"),
@@ -866,7 +933,7 @@ void AppSettings::load()
         if (!_panelColor.isValid())
             _panelColor = QColor(QString::fromUtf8("#f3f3f3"));
         if (!_accentColor.isValid())
-            _accentColor = QColor(QString::fromUtf8("#1565c0"));
+            _accentColor = QColor(QString::fromUtf8("#86c0ff"));
         if (!_chatUserColor.isValid())
             _chatUserColor = QColor(QString::fromUtf8("#f3f3f3"));
         if (!_chatAssistantColor.isValid())
@@ -884,7 +951,7 @@ void AppSettings::load()
     migrateLightBackgrounds();
     loadUsage(&settings, &_globalUsage);
     loadToolCalls();
-    _projectUsage.clear();
+    projectUsageRef().clear();
     _showForwardedContext = settings.value(QString::fromUtf8("ui/showForwardedContext"),
                                            true).toBool();
     _inspectAutoRequests = settings.value(QString::fromUtf8("inspectAutoRequests"),
@@ -946,8 +1013,6 @@ void AppSettings::load()
     _graphThumbDockHeight = settings.value(QString::fromUtf8("ui/graphThumbDockHeight"), 0).toInt();
 
     // No project is open yet: defaults stay active.
-    _projectOpen = false;
-    _project = _defaults;
 }
 
 //----------------------------------------------
@@ -995,13 +1060,13 @@ void AppSettings::save() const
 
     saveDefaultsWorkspace();
 
-    if (_projectOpen)
+    if (hasProjectSettings())
     {
-        const QString dir = projectStoreDir(_projectRoot);
+        const QString dir = projectStoreDir(projectRoot());
         if (!dir.isEmpty() && QDir(dir).exists())
         {
             QSettings project(projectIniPath(), QSettings::IniFormat);
-            saveUsage(&project, _projectUsage);
+            saveUsage(&project, projectUsageRef());
             project.sync();
             saveProjectWorkspace();
         }
@@ -1482,16 +1547,19 @@ QColor AppSettings::mutedTextColor() const
 
 QColor AppSettings::selectionColor() const
 {
-    // The dark selection blue reads well on the light background too; the light
-    // theme used to return #ececec, which merged with the text.
-    return QColor(QString::fromUtf8("#1a5580"));
+    // Selection and focus use the accent of the theme in both themes, so light
+    // and dark show the same blue on selected rows, menus and fields.
+    return _accentColor;
 }
 
 //----------------------------------------------
 
 QColor AppSettings::selectionTextColor() const
 {
-    // White text stays readable on the #1a5580 selection blue in both themes.
+    // Contrasting text on the selection background: a light accent (or a
+    // custom light colour) takes dark text, a dark one white text.
+    if (_accentColor.lightness() >= 128)
+        return QColor(QString::fromUtf8("#101418"));
     return QColor(QString::fromUtf8("#ffffff"));
 }
 
@@ -1891,19 +1959,38 @@ void AppSettings::setMainWindowLayout(const QByteArray &geometry, const QByteArr
 
 QByteArray AppSettings::composerSplitterState() const
 {
-    return _composerSplitterState;
+    return splitterState(QString::fromUtf8("composerSplitter"));
 }
 
 //----------------------------------------------
 
 void AppSettings::setComposerSplitterState(const QByteArray &state)
 {
-    _composerSplitterState = state;
-    if (state.isEmpty())
-        return;
+    setSplitterState(QString::fromUtf8("composerSplitter"), state);
+}
+
+//----------------------------------------------
+
+QByteArray AppSettings::splitterState(const QString &name) const
+{
+    if (name.isEmpty())
+        return QByteArray();
     QSettings settings(settingsFilePath(), QSettings::IniFormat);
-    settings.setValue(QString::fromUtf8("ui/composerSplitterState"),
-                      QString::fromLatin1(state.toBase64()));
+    const QString key = QString::fromUtf8("ui/") + name + QString::fromUtf8("State");
+    return QByteArray::fromBase64(settings.value(key).toString().toLatin1());
+}
+
+//----------------------------------------------
+
+void AppSettings::setSplitterState(const QString &name, const QByteArray &state)
+{
+    if (name.isEmpty() || state.isEmpty())
+        return;
+    if (name == QString::fromUtf8("composerSplitter"))
+        _composerSplitterState = state;
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    const QString key = QString::fromUtf8("ui/") + name + QString::fromUtf8("State");
+    settings.setValue(key, QString::fromLatin1(state.toBase64()));
     settings.sync();
 }
 
@@ -1952,7 +2039,7 @@ void AppSettings::applyLightDefaults()
     _textColor = QColor(QString::fromUtf8("#000000"));
     _windowColor = QColor(QString::fromUtf8("#ececed"));
     _panelColor = QColor(QString::fromUtf8("#f3f3f3"));
-    _accentColor = QColor(QString::fromUtf8("#1565c0"));
+    _accentColor = QColor(QString::fromUtf8("#86c0ff"));
     _chatUserColor = QColor(QString::fromUtf8("#f3f3f3"));
     _chatAssistantColor = QColor(QString::fromUtf8("#f3f3f3"));
     _chatOtherColor = QColor(QString::fromUtf8("#e8e9eb"));
@@ -1976,6 +2063,10 @@ void AppSettings::migrateLightBackgrounds()
         _chatAssistantColor = QColor(QString::fromUtf8("#f3f3f3"));
     if (_chatOtherColor == QColor(QString::fromUtf8("#f3f4f6")))
         _chatOtherColor = QColor(QString::fromUtf8("#e8e9eb"));
+    // The light theme accent used to be #1565c0; the saved old default follows
+    // the dark theme accent so every accent indicator is the same blue.
+    if (_accentColor == QColor(QString::fromUtf8("#1565c0")))
+        _accentColor = QColor(QString::fromUtf8("#86c0ff"));
 }
 
 //----------------------------------------------
@@ -2113,9 +2204,19 @@ void UsageStats::add(int prompt, int completion, int total, int cached, QString 
 void AppSettings::addUsage(int promptTokens, int completionTokens, int totalTokens,
                            int cachedPromptTokens, QString role)
 {
+    addUsageFor(hasProjectSettings() ? ProjectContext::active() : 0,
+                promptTokens, completionTokens, totalTokens, cachedPromptTokens, role);
+}
+
+//----------------------------------------------
+
+void AppSettings::addUsageFor(ProjectContext *context, int promptTokens, int completionTokens,
+                              int totalTokens, int cachedPromptTokens, QString role)
+{
     _globalUsage.add(promptTokens, completionTokens, totalTokens, cachedPromptTokens, role);
-    if (_projectOpen)
-        _projectUsage.add(promptTokens, completionTokens, totalTokens, cachedPromptTokens, role);
+    if (context && context->isOpen())
+        context->usageStats().add(promptTokens, completionTokens, totalTokens,
+                                  cachedPromptTokens, role);
     scheduleStatsSave();
 }
 
@@ -2123,11 +2224,20 @@ void AppSettings::addUsage(int promptTokens, int completionTokens, int totalToke
 
 int AppSettings::beginWork()
 {
+    return beginWork(hasProjectSettings() ? ProjectContext::active() : 0);
+}
+
+//----------------------------------------------
+
+int AppSettings::beginWork(ProjectContext *context)
+{
     const int id = ++_nextWorkId;
     if (id <= 0)
         _nextWorkId = 1;
     const int stored = _nextWorkId;
     _openWork.insert(stored, QDateTime::currentMSecsSinceEpoch());
+    if (context)
+        _openWorkContext.insert(stored, context);
     return stored;
 }
 
@@ -2138,22 +2248,34 @@ void AppSettings::endWork(int id)
     if (id <= 0 || !_openWork.contains(id))
         return;
     const qint64 started = _openWork.take(id);
+    ProjectContext *context = _openWorkContext.take(id);
     const qint64 ms = QDateTime::currentMSecsSinceEpoch() - started;
     if (ms <= 0)
         return;
     _globalUsage.workMs += ms;
-    if (_projectOpen)
-        _projectUsage.workMs += ms;
+    if (context && context->isOpen())
+        context->usageStats().workMs += ms;
+    else if (hasProjectSettings())
+        projectUsageRef().workMs += ms;
     scheduleStatsSave();
+}
+
+//----------------------------------------------
+
+void AppSettings::notifyProjectActivated()
+{
+    emit projectSettingsChanged();
+    emitWorkspaceSignals(activeKind(), true, true, true, true, true);
+    emit usageChanged();
 }
 
 //----------------------------------------------
 
 qint64 AppSettings::liveWorkMs(bool project) const
 {
-    if (project && !_projectOpen)
+    if (project && !hasProjectSettings())
         return 0;
-    qint64 total = project ? _projectUsage.workMs : _globalUsage.workMs;
+    qint64 total = project ? projectUsageRef().workMs : _globalUsage.workMs;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     for (QMap<int, qint64>::const_iterator it = _openWork.constBegin();
          it != _openWork.constEnd(); ++it)
@@ -2172,7 +2294,7 @@ UsageStats AppSettings::globalUsage() const
 
 UsageStats AppSettings::projectUsage() const
 {
-    return _projectUsage;
+    return projectUsageRef();
 }
 
 //----------------------------------------------
@@ -2267,7 +2389,7 @@ void AppSettings::saveUsage(QSettings *settings, const UsageStats &stats) const
 
 void AppSettings::resetUsage()
 {
-    _projectUsage.clear();
+    projectUsageRef().clear();
     if (_statsTimer)
         _statsTimer->stop();
     saveStats();
@@ -2278,9 +2400,9 @@ void AppSettings::resetUsage()
 
 void AppSettings::reseedOpenProject()
 {
-    if (!_projectOpen)
+    if (!hasProjectSettings())
         return;
-    _projectUsage.clear();
+    projectUsageRef().clear();
     if (_statsTimer)
         _statsTimer->stop();
     seedProjectFromDefaults();
@@ -2330,13 +2452,13 @@ void AppSettings::saveStats() const
     global.setValue(QString::fromUtf8("stats/initialized"), true);
     saveUsage(&global, _globalUsage);
     saveToolCalls();
-    if (!_projectOpen)
+    if (!hasProjectSettings())
         return;
-    const QString dir = projectStoreDir(_projectRoot);
+    const QString dir = projectStoreDir(projectRoot());
     if (dir.isEmpty() || !QDir(dir).exists())
         return;
     QSettings project(projectIniPath(), QSettings::IniFormat);
-    saveUsage(&project, _projectUsage);
+    saveUsage(&project, projectUsageRef());
 }
 
 //----------------------------------------------
@@ -2516,8 +2638,8 @@ void AppSettings::maybeSeedGlobalUsage()
     QSettings settings(settingsFilePath(), QSettings::IniFormat);
     if (settings.contains(QString::fromUtf8("stats/initialized")))
         return;
-    if (_globalUsage.requestCount <= 0 && _projectUsage.requestCount > 0)
-        _globalUsage = _projectUsage;
+    if (_globalUsage.requestCount <= 0 && projectUsageRef().requestCount > 0)
+        _globalUsage = projectUsageRef();
     settings.setValue(QString::fromUtf8("stats/initialized"), true);
     saveUsage(&settings, _globalUsage);
 }
@@ -3139,7 +3261,7 @@ void AppSettings::migrateProjectLocalProfiles()
 {
     // Old projects stored full profiles in ___project___/ai. Move
     // missing ids into config/ai and delete the local copy.
-    const QString store = projectStoreDir(_projectRoot);
+    const QString store = projectStoreDir(projectRoot());
     if (store.isEmpty())
         return;
     const QString dirPath = QDir::cleanPath(store + QString::fromUtf8("/ai"));
@@ -3386,8 +3508,8 @@ QString AppSettings::addProfile(LlmProfile profile)
         profile.name = QString::fromUtf8("Profile %1").arg(_defaults.profiles.size() + 1);
     _defaults.profiles.append(profile);
     ensureWorkerProfileIds(&_defaults);
-    if (_projectOpen)
-        ensureWorkerProfileIds(&_project);
+    if (hasProjectSettings())
+        ensureWorkerProfileIds(&projectBundle());
     saveDefaultsWorkspace();
     emit profilesChanged();
     return profile.id;
@@ -3427,9 +3549,9 @@ void AppSettings::updateProfile(const LlmProfile &profile)
     {
         syncBundlePresetTaskKinds(&_defaults);
         schedulePersist(SettingsKindDefaults);
-        if (_projectOpen)
+        if (hasProjectSettings())
         {
-            syncBundlePresetTaskKinds(&_project);
+            syncBundlePresetTaskKinds(&projectBundle());
             schedulePersist(SettingsKindProject);
         }
         scheduleWorkerPresetsSignal();
@@ -3464,10 +3586,10 @@ void AppSettings::removeProfile(QString id)
         }
     }
     ensureWorkerProfileIds(&_defaults);
-    if (_projectOpen)
-        ensureWorkerProfileIds(&_project);
+    if (hasProjectSettings())
+        ensureWorkerProfileIds(&projectBundle());
     saveDefaultsWorkspace();
-    if (_projectOpen)
+    if (hasProjectSettings())
         saveProjectWorkspace();
     emit profilesChanged();
 }
@@ -3832,7 +3954,7 @@ bool AppSettings::copyMissingDefaultPresets(WorkspaceSettings *bundle)
     bool changed = false;
     foreach (const WorkerPreset &src, _defaults.workerPresets)
     {
-        if (src.id.trimmed().isEmpty() || src.profileId.trimmed().isEmpty())
+        if (src.id.trimmed().isEmpty())
             continue;
         if (bundle->hiddenWorkerPresetIds.contains(src.id))
             continue;
@@ -3887,8 +4009,8 @@ void AppSettings::loadWorkerPresets(QSettings *settings, WorkspaceSettings *bund
                 takenPresetIds.append(existingPreset.id);
             preset.id = uniqueNewId(takenPresetIds).remove(QChar('{')).remove(QChar('}'));
         }
-        if (preset.profileId.isEmpty())
-            continue;
+        // A preset whose model profile is missing (deleted or renamed) is kept:
+        // dropping it here would erase the user's preset on the next save.
         syncPresetTaskKind(&preset);
         bundle->workerPresets.append(preset);
     }
@@ -3948,8 +4070,8 @@ QString AppSettings::addWorkerPreset(SettingsKind kind, WorkerPreset preset, QSt
     }
     bundle.workerPresets.append(preset);
     ensureRootWorkerPresetId(&bundle);
-    if (kind == SettingsKindDefaults && _projectOpen
-        && copyMissingDefaultPresets(&_project))
+    if (kind == SettingsKindDefaults && hasProjectSettings()
+        && copyMissingDefaultPresets(&projectBundle()))
         schedulePersist(SettingsKindProject);
     schedulePersist(kind);
     scheduleWorkerPresetsSignal();
@@ -4019,7 +4141,7 @@ void AppSettings::syncBundlePresetTaskKinds(WorkspaceSettings *bundle) const
 QList<WorkerPreset> AppSettings::presetsUsingProfile(QString profileId) const
 {
     QList<WorkerPreset> out = presetsUsingProfile(SettingsKindDefaults, profileId);
-    if (_projectOpen)
+    if (hasProjectSettings())
         out += presetsUsingProfile(SettingsKindProject, profileId);
     return out;
 }
@@ -4046,9 +4168,9 @@ QList<WorkerPreset> AppSettings::presetsUsingProfile(SettingsKind kind,
 QList<WorkerPreset> AppSettings::orphanProjectPresets() const
 {
     QList<WorkerPreset> out;
-    if (!_projectOpen)
+    if (!hasProjectSettings())
         return out;
-    foreach (const WorkerPreset &preset, _project.workerPresets)
+    foreach (const WorkerPreset &preset, projectBundle().workerPresets)
     {
         if (preset.profileId.trimmed().isEmpty())
             continue;
@@ -4088,7 +4210,7 @@ int AppSettings::removePresetsUsingProfile(SettingsKind kind, QString profileId)
 int AppSettings::removePresetsUsingProfile(QString profileId)
 {
     int removed = removePresetsUsingProfile(SettingsKindDefaults, profileId);
-    if (_projectOpen)
+    if (hasProjectSettings())
         removed += removePresetsUsingProfile(SettingsKindProject, profileId);
     if (removed > 0)
         emit workerPresetsChanged();
@@ -4099,21 +4221,22 @@ int AppSettings::removePresetsUsingProfile(QString profileId)
 
 int AppSettings::removeOrphanProjectPresets()
 {
-    if (!_projectOpen)
+    if (!hasProjectSettings())
         return 0;
+    WorkspaceSettings &project = projectBundle();
     int removed = 0;
-    for (int i = _project.workerPresets.size() - 1; i >= 0; --i)
+    for (int i = project.workerPresets.size() - 1; i >= 0; --i)
     {
-        const QString pid = _project.workerPresets.at(i).profileId.trimmed();
+        const QString pid = project.workerPresets.at(i).profileId.trimmed();
         if (pid.isEmpty() || profileById(pid).id.isEmpty())
         {
-            _project.workerPresets.removeAt(i);
+            project.workerPresets.removeAt(i);
             ++removed;
         }
     }
     if (removed > 0)
     {
-        ensureRootWorkerPresetId(&_project);
+        ensureRootWorkerPresetId(&project);
         saveProjectWorkspace();
         emit workerPresetsChanged();
     }

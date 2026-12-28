@@ -10,12 +10,119 @@
 #include <QPushButton>
 #include <QRegion>
 #include <QTimer>
+#include <QImage>
+#include <QPixmap>
+#include <QVBoxLayout>
 
 //----------------------------------------------
 
 namespace
 {
 const int kDockCornerRadius = 10;
+
+QImage loadDockButtonImage(const QString &path)
+{
+    QImage image(path);
+    if (image.isNull())
+        return QImage();
+    return image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+}
+
+/**
+ * A dock title button painted from two ready-made colour PNG pictures per
+ * theme (idle and hovered/pressed). Every picture already contains both the
+ * round outline and the glyph in the theme colours; no masks or recolouring
+ * are used. The 160 px picture is downsampled with Qt::SmoothTransformation
+ * to 20 logical pixels taking devicePixelRatioF() into account. Nothing is
+ * painted outside the picture: no square background on hover, press, focus
+ * or disabled state.
+ */
+class DockTitleButton : public QPushButton
+{
+public:
+    explicit DockTitleButton(const QString &iconName, QWidget *parent = 0)
+        : QPushButton(parent)
+        , _iconName(iconName)
+        , _lightTheme(false)
+        , _hovered(false)
+    {
+        setFlat(true);
+        setAttribute(Qt::WA_Hover, true);
+        setAttribute(Qt::WA_StyledBackground, false);
+        setAutoFillBackground(false);
+        setAutoDefault(false);
+        setDefault(false);
+        setFocusPolicy(Qt::NoFocus);
+    }
+
+    void setHovered(bool hovered)
+    {
+        if (_hovered == hovered)
+            return;
+        _hovered = hovered;
+        update();
+    }
+
+    void setColors(const QColor &glyph, const QColor &ring, const QColor &accent)
+    {
+        const bool light = qGray(glyph.rgb()) < 128;
+        if (_glyphColor == glyph && _ringColor == ring && _accentColor == accent
+                && _lightTheme == light && !_idleImage.isNull())
+            return;
+        _glyphColor = glyph;
+        _ringColor = ring;
+        _accentColor = accent;
+        _lightTheme = light;
+        rebuild();
+        update();
+    }
+
+protected:
+    virtual void paintEvent(QPaintEvent *)
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        qreal dpr = devicePixelRatioF();
+        if (dpr <= 0.0)
+            dpr = 1.0;
+        const bool highlight = isEnabled() && (_hovered || isDown());
+        const QImage &source = highlight ? _hoverImage : _idleImage;
+        if (source.isNull())
+            return;
+        const QSize physicalSize(qMax(1, qRound(width() * dpr)),
+                                 qMax(1, qRound(height() * dpr)));
+        QImage scaled = source.scaled(physicalSize, Qt::IgnoreAspectRatio,
+                                      Qt::SmoothTransformation);
+        if (scaled.isNull())
+            return;
+        scaled = scaled.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        scaled.setDevicePixelRatio(dpr);
+        painter.drawImage(QRectF(QPointF(0.0, 0.0),
+                                 QSizeF(scaled.width() / dpr,
+                                        scaled.height() / dpr)),
+                          scaled);
+    }
+
+private:
+    void rebuild()
+    {
+        const QString base = QString::fromUtf8(":/icons/%1_%2")
+                .arg(_iconName, _lightTheme ? QString::fromUtf8("light")
+                                            : QString::fromUtf8("dark"));
+        _idleImage = loadDockButtonImage(base + QString::fromUtf8(".png"));
+        _hoverImage = loadDockButtonImage(base + QString::fromUtf8("_hover.png"));
+    }
+
+    QString _iconName;
+    QColor  _glyphColor;
+    QColor  _ringColor;
+    QColor  _accentColor;
+    bool    _lightTheme;
+    bool    _hovered;
+    QImage _idleImage;
+    QImage _hoverImage;
+};
 
 /** Draws the 1 px border of the whole dock above its children. */
 class DockBorderOverlay : public QWidget
@@ -201,15 +308,74 @@ private:
 
 //----------------------------------------------
 
+DockContentHost::DockContentHost(QWidget *parent)
+    : QWidget(parent)
+    , _layout(new QVBoxLayout(this))
+{
+    setAttribute(Qt::WA_StyledBackground, true);
+    _layout->setContentsMargins(DockPanel::ContentPadding, DockPanel::ContentPadding,
+                                DockPanel::ContentPadding, DockPanel::ContentPadding);
+    _layout->setSpacing(DockPanel::ContentSpacing);
+}
+
+//----------------------------------------------
+
+QVBoxLayout *DockContentHost::contentLayout() const
+{
+    return _layout;
+}
+
+//----------------------------------------------
+
+void DockContentHost::applyTheme(const QString &panel, const QString &border)
+{
+    Q_UNUSED(border);
+    setStyleSheet(QString::fromUtf8(
+        "QWidget#%1 {"
+        "  background:%2; border:none;"
+        "  border-bottom-left-radius:%3px; border-bottom-right-radius:%3px; }")
+                  .arg(objectName(), panel).arg(kDockCornerRadius));
+}
+
+//----------------------------------------------
+
+void DockPanel::configureFrame(QDockWidget *dock)
+{
+    if (!dock)
+        return;
+    dock->setContentsMargins(FrameMargin, FrameMargin, 0, FrameMargin);
+    dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+    dock->setFeatures(QDockWidget::DockWidgetMovable
+                      | QDockWidget::DockWidgetFloatable);
+}
+
+//----------------------------------------------
+
 DockTitleBar::DockTitleBar(QString title, QWidget *parent)
     : QWidget(parent)
     , _label(new QLabel(title, this))
-    , _help(new QPushButton(QString::fromUtf8("?"), this))
+    , _list(new DockTitleButton(QString::fromUtf8("dock_list"), this))
+    , _help(new DockTitleButton(QString::fromUtf8("dock_help"), this))
+    , _textColor(160, 160, 160)
+    , _accentColor(160, 160, 160)
+    , _borderColor(160, 160, 160)
+    , _listHovered(false)
+    , _helpHovered(false)
 {
     setObjectName(QString::fromUtf8("dockTitleBar"));
     setAttribute(Qt::WA_StyledBackground, true);
     _label->setObjectName(QString::fromUtf8("dockTitleLabel"));
     _label->setAlignment(Qt::AlignVCenter | Qt::AlignLeft);
+
+    _list->setObjectName(QString::fromUtf8("dockListButton"));
+    _list->setFixedSize(20, 20);
+    _list->setFlat(true);
+    _list->setFocusPolicy(Qt::NoFocus);
+    _list->setCursor(Qt::PointingHandCursor);
+    _list->setToolTip(tr("Other panels"));
+    _list->installEventFilter(this);
+    _list->hide();
+    connect(_list, SIGNAL(clicked()), this, SIGNAL(panelsRequested()));
 
     _help->setObjectName(QString::fromUtf8("dockHelpButton"));
     _help->setFixedSize(20, 20);
@@ -217,16 +383,54 @@ DockTitleBar::DockTitleBar(QString title, QWidget *parent)
     _help->setFocusPolicy(Qt::NoFocus);
     _help->setCursor(Qt::PointingHandCursor);
     _help->setToolTip(tr("Open help for this panel"));
+    _help->installEventFilter(this);
     _help->hide();
     connect(_help, SIGNAL(clicked()), this, SIGNAL(helpRequested()));
+    updateButtonIcons();
 
     QHBoxLayout *lay = new QHBoxLayout(this);
     lay->setContentsMargins(12, 8, 12, 8);
     lay->setSpacing(6);
     lay->addWidget(_label, 1);
+    lay->addWidget(_list, 0, Qt::AlignVCenter);
     lay->addWidget(_help, 0, Qt::AlignVCenter);
     if (QWidget *dock = parentWidget())
         new DockRoundClip(dock, this);
+}
+
+//----------------------------------------------
+
+void DockTitleBar::updateButtonIcons()
+{
+    if (_list)
+    {
+        DockTitleButton *button = static_cast<DockTitleButton *>(_list);
+        button->setColors(_textColor, _borderColor, _accentColor);
+        button->setHovered(_listHovered);
+    }
+    if (_help)
+    {
+        DockTitleButton *button = static_cast<DockTitleButton *>(_help);
+        button->setColors(_textColor, _borderColor, _accentColor);
+        button->setHovered(_helpHovered);
+    }
+}
+
+//----------------------------------------------
+
+bool DockTitleBar::eventFilter(QObject *watched, QEvent *event)
+{
+    if (event && (watched == _list || watched == _help)
+            && (event->type() == QEvent::Enter || event->type() == QEvent::Leave))
+    {
+        const bool hovered = event->type() == QEvent::Enter;
+        if (watched == _list)
+            _listHovered = hovered;
+        else
+            _helpHovered = hovered;
+        updateButtonIcons();
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 //----------------------------------------------
@@ -247,6 +451,41 @@ bool DockTitleBar::helpEnabled() const
 
 //----------------------------------------------
 
+void DockTitleBar::setListEnabled(bool enabled)
+{
+    if (!_list)
+        return;
+    _list->setVisible(enabled);
+}
+
+//----------------------------------------------
+
+bool DockTitleBar::listEnabled() const
+{
+    return _list && !_list->isHidden();
+}
+
+//----------------------------------------------
+
+QPoint DockTitleBar::panelsMenuAnchor() const
+{
+    if (!_list)
+        return mapToGlobal(QPoint(width(), height()));
+    return _list->mapToGlobal(QPoint(_list->width(), _list->height()));
+}
+
+//----------------------------------------------
+
+void DockTitleBar::retranslateUi()
+{
+    if (_help)
+        _help->setToolTip(tr("Open help for this panel"));
+    if (_list)
+        _list->setToolTip(tr("Other panels"));
+}
+
+//----------------------------------------------
+
 void DockTitleBar::setTitle(QString title)
 {
     if (_label)
@@ -258,17 +497,17 @@ void DockTitleBar::setTitle(QString title)
 void DockTitleBar::applyTheme(QString panel, QString text, QString border, QString muted)
 {
     Q_UNUSED(muted);
+    _textColor = QColor(text);
+    _borderColor = QColor(border);
+    _accentColor = AppSettings::instance()->accentColor();
+    updateButtonIcons();
     setStyleSheet(QString::fromUtf8(
         "DockTitleBar {"
         "  background:%1; border:none; border-bottom:1px solid %3;"
         "  border-top-left-radius:10px; border-top-right-radius:10px; }"
         "QLabel#dockTitleLabel {"
         "  background:transparent; color:%2; border:none;"
-        "  font-size:12px; font-weight:600; }"
-        "QPushButton#dockHelpButton {"
-        "  background:transparent; color:%2; border:1px solid %3;"
-        "  border-radius:9px; font-size:11px; font-weight:700; padding:0; }"
-        "QPushButton#dockHelpButton:hover { border:1px solid %2; }")
+        "  font-size:12px; font-weight:600; }")
                       .arg(panel, text, border));
     if (QWidget *dock = parentWidget())
     {

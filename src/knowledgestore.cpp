@@ -2,6 +2,7 @@
 #include "idgen.h"
 #ifndef UNIQUE_NO_APPSETTINGS
 #include "appsettings.h"
+#include "projectcontext.h"
 #endif
 #include "chatsession.h"
 //----------------------------------------------
@@ -65,8 +66,8 @@ struct LegacyLesson
 
 //----------------------------------------------
 
-KnowledgeStore::KnowledgeStore()
-    : QObject(0)
+KnowledgeStore::KnowledgeStore(QObject *parent)
+    : QObject(parent)
     , _requestCounter(0)
     , _dirtyUses(false)
     , _inLoad(false)
@@ -80,22 +81,53 @@ KnowledgeStore::KnowledgeStore()
 
 KnowledgeStore *KnowledgeStore::instance()
 {
+#ifndef UNIQUE_NO_APPSETTINGS
+    if (ProjectContext *context = ProjectContext::active())
+        return context->knowledgeStore();
+#endif
     static KnowledgeStore store;
     return &store;
 }
 
 //----------------------------------------------
 
+void KnowledgeStore::setStoreDir(const QString &dir)
+{
+    _storeDir = dir;
+    _loadedDir.clear();
+}
+
+//----------------------------------------------
+
+QString KnowledgeStore::storeDir() const
+{
+    if (!_storeDir.isEmpty())
+        return _storeDir;
+#ifdef UNIQUE_NO_APPSETTINGS
+    return ChatStore::storeDir();
+#else
+    return QString();
+#endif
+}
+
+//----------------------------------------------
+
 QString KnowledgeStore::filePath() const
 {
-    return ChatStore::storeDir() + QString::fromUtf8("/knowledge.json");
+    const QString dir = storeDir();
+    if (dir.isEmpty())
+        return QString();
+    return dir + QString::fromUtf8("/knowledge.json");
 }
 
 //----------------------------------------------
 
 QString KnowledgeStore::knowledgeDir() const
 {
-    return ChatStore::storeDir() + QString::fromUtf8("/knowledge");
+    const QString dir = storeDir();
+    if (dir.isEmpty())
+        return QString();
+    return dir + QString::fromUtf8("/knowledge");
 }
 
 //----------------------------------------------
@@ -217,7 +249,9 @@ double KnowledgeStore::similarity(const QSet<QString> &a, const QSet<QString> &b
 
 void KnowledgeStore::ensureLoaded()
 {
-    const QString dir = ChatStore::storeDir();
+    const QString dir = storeDir();
+    if (dir.isEmpty())
+        return;
     if (dir != _loadedDir)
     {
         if (!_loadedDir.isEmpty() && _dirtyUses)

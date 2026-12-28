@@ -23,9 +23,9 @@
 
 static const int kJournalTextClip       = 16000;
 
-static QString journalImageBase()
+static QString journalImageBase(const QString &storeDir)
 {
-    const QString store = ChatStore::storeDir();
+    const QString store = storeDir.trimmed().isEmpty() ? ChatStore::storeDir() : storeDir;
     if (QFileInfo(store).fileName() == QString::fromUtf8("___project___"))
         return QFileInfo(store).absolutePath();
     return QString();
@@ -41,6 +41,7 @@ static const int kLiveFadeCycleMs       = 2200;
 
 JournalWidget::JournalWidget(QWidget *parent)
     : ConversationWidget(parent)
+    , _storeDir()
     , _lastPermanentFromUser(false)
     , _loading(false)
     , _restoreIndex(0)
@@ -99,17 +100,29 @@ void JournalWidget::clearMessages()
 
 //----------------------------------------------
 
-bool JournalWidget::canPersist()
+void JournalWidget::setStoreDir(const QString &storeDir)
 {
+    _storeDir = QDir::cleanPath(storeDir.trimmed());
+    if (storeDir.trimmed().isEmpty())
+        _storeDir.clear();
+}
+
+//----------------------------------------------
+
+bool JournalWidget::canPersist() const
+{
+    if (!_storeDir.trimmed().isEmpty())
+        return true;
     return AppSettings::instance()->hasProjectSettings()
            && !ChatStore::storeDir().trimmed().isEmpty();
 }
 
 //----------------------------------------------
 
-QString JournalWidget::persistPath()
+QString JournalWidget::persistPath() const
 {
-    return ChatStore::storeDir() + QString::fromUtf8("/journal.json");
+    const QString store = _storeDir.trimmed().isEmpty() ? ChatStore::storeDir() : _storeDir;
+    return store + QString::fromUtf8("/journal.json");
 }
 
 //----------------------------------------------
@@ -946,7 +959,7 @@ void JournalWidget::addPermanent(const QString &author, const QString &text, boo
     {
         bubble = addBubble(caption, text.left(kJournalTextClip), text,
                            QString::fromUtf8("assistantMsg"), false, forceCollapsed,
-                           colorKey, journalImageBase());
+                           colorKey, journalImageBase(_storeDir));
     }
     bindTitleLink(bubble, workerId);
     _lastPermanent = qobject_cast<ChatMessageFrame *>(bubble);

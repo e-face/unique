@@ -2,6 +2,7 @@
 //----------------------------------------------
 #include "applocale.h"
 #include "appsettings.h"
+#include "checkstyle.h"
 #include "worker.h"
 #include "workermanager.h"
 //----------------------------------------------
@@ -106,7 +107,7 @@ static QColor stateBorder(WorkerState state)
     switch (state)
     {
     case WorkerStateRunning:
-        return QColor(QString::fromUtf8("#1565c0"));
+        return AppSettings::instance()->accentColor();
     case WorkerStateWaitingApproval:
         return QColor(QString::fromUtf8("#e04b32"));
     case WorkerStateWaitingChildren:
@@ -541,33 +542,8 @@ void WorkerGraphWidget::contextMenuEvent(QContextMenuEvent *event)
     QString currentProfileId = worker->llmProfileId().trimmed();
     if (currentProfileId.isEmpty())
         currentProfileId = AppSettings::instance()->profileForWorkerType(worker->type()).id;
-    QActionGroup *profileGroup = new QActionGroup(profileMenu);
-    profileGroup->setExclusive(true);
-    const QList<LlmProfile> profiles = AppSettings::instance()->profiles();
-    if (profiles.isEmpty())
-    {
-        QAction *empty = profileMenu->addAction(tr("(no profiles in settings)"));
-        empty->setEnabled(false);
-    }
-    else
-    {
-        foreach (const LlmProfile &profile, profiles)
-        {
-            QString title = profile.name.trimmed();
-            if (title.isEmpty())
-                title = profile.model.trimmed();
-            if (title.isEmpty())
-                title = profile.id;
-            if (!profile.model.trimmed().isEmpty()
-                && profile.name.trimmed() != profile.model.trimmed())
-                title += QString::fromUtf8(" · ") + profile.model.trimmed();
-            QAction *act = profileMenu->addAction(title);
-            act->setCheckable(true);
-            act->setData(profile.id);
-            act->setChecked(profile.id == currentProfileId);
-            profileGroup->addAction(act);
-        }
-    }
+    populateProfileMenu(profileMenu, currentProfileId);
+    QList<QAction *> profileActions = profileMenu->actions();
 
     menu.addSeparator();
     QAction *stopAction = menu.addAction(tr("Interrupt worker"));
@@ -602,11 +578,44 @@ void WorkerGraphWidget::contextMenuEvent(QContextMenuEvent *event)
         emit toolRemoveRequested(id);
     else if (workerRemoveAction && chosen == workerRemoveAction)
         emit workerRemoveRequested(id);
-    else if (profileGroup->actions().contains(chosen))
+    else if (profileActions.contains(chosen))
     {
         const QString profileId = chosen->data().toString().trimmed();
         if (!profileId.isEmpty() && profileId != currentProfileId)
             emit workerProfileChangeRequested(id, profileId);
+    }
+}
+
+//----------------------------------------------
+
+void WorkerGraphWidget::populateProfileMenu(QMenu *profileMenu, const QString &currentProfileId)
+{
+    if (!profileMenu)
+        return;
+    CheckStyle::styleCheckboxMenu(profileMenu);
+    QActionGroup *profileGroup = new QActionGroup(profileMenu);
+    profileGroup->setExclusive(true);
+    const QList<LlmProfile> profiles = AppSettings::instance()->profiles();
+    if (profiles.isEmpty())
+    {
+        QAction *empty = profileMenu->addAction(tr("(no profiles in settings)"));
+        empty->setEnabled(false);
+        return;
+    }
+    foreach (const LlmProfile &profile, profiles)
+    {
+        QString title = profile.name.trimmed();
+        if (title.isEmpty())
+            title = profile.model.trimmed();
+        if (title.isEmpty())
+            title = profile.id;
+        if (!profile.model.trimmed().isEmpty()
+            && profile.name.trimmed() != profile.model.trimmed())
+            title += QString::fromUtf8(" · ") + profile.model.trimmed();
+        QAction *act = profileMenu->addAction(title);
+        act->setData(profile.id);
+        act->setIcon(CheckStyle::checkboxIcon(profile.id == currentProfileId));
+        profileGroup->addAction(act);
     }
 }
 

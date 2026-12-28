@@ -53,6 +53,8 @@ public:
     void detachAgent(Agent *agent);
     void setAgentLabel(Agent *agent, QString label);
     void clearMessages();
+    /** Journal of an open project that can be inactive: its own ___project___ folder. */
+    void setStoreDir(const QString &storeDir);
     /** Load the permanent feed from the current project's directory. */
     void loadPersisted();
     /** Write deferred changes to disk immediately. */
@@ -119,8 +121,9 @@ private:
                        const QString &workerId);
     void rebuildFromEntries();
     void schedulePersist();
-    static QString persistPath();
-    static bool canPersist();
+    QString persistPath() const;
+    bool canPersist() const;
+    QString _storeDir;
 
     struct LiveAction
     {

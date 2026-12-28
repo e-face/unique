@@ -10,6 +10,8 @@
 /**
  * @brief Project root directory, and a check that a path does not leave it.
  */
+class ProjectContext;
+
 class ProjectWorkspace : public QObject
 {
     Q_OBJECT
@@ -17,6 +19,8 @@ public:
     explicit ProjectWorkspace(QObject *parent = 0);
 
     void    setRoot(QString path);
+    void    setContext(ProjectContext *context);
+    ProjectContext *context() const;
     QString root() const;
     bool    isSet() const;
 
@@ -76,6 +80,7 @@ private:
     bool    isInsideRoot(QString candidate) const;
 
     QString _root;
+    ProjectContext *_context;
 };
 
 #endif // PROJECTWORKSPACE_H

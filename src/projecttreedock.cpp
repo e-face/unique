@@ -2,6 +2,7 @@
 //----------------------------------------------
 #include "appsettings.h"
 #include "docktitlebar.h"
+#include "blitzprojects.h"
 //----------------------------------------------
 #include <QApplication>
 #include <QClipboard>
@@ -623,7 +624,7 @@ ProjectTreeDock::ProjectTreeDock(QWidget *parent)
     : QDockWidget(parent)
     , _model(new ProjectTreeModel(this))
     , _proxy(new ProjectNameFilter(this))
-    , _contentHost(new QWidget(this))
+    , _contentHost(new DockContentHost(this))
     , _stack(new QStackedWidget(_contentHost))
     , _emptyLabel(new QLabel(_contentHost))
     , _tree(new ProjectTreeView(this, _contentHost))
@@ -637,6 +638,7 @@ ProjectTreeDock::ProjectTreeDock(QWidget *parent)
 {
     setWindowTitle(tr("Project"));
     setObjectName(QString::fromUtf8("projectDock"));
+    DockPanel::configureFrame(this);
     setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
     setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
     _titleBar->setObjectName(QString::fromUtf8("projectDockTitleBar"));
@@ -672,9 +674,9 @@ ProjectTreeDock::ProjectTreeDock(QWidget *parent)
 
     _stack->addWidget(_emptyLabel);
     _stack->addWidget(_tree);
-    QVBoxLayout *hostLay = new QVBoxLayout(_contentHost);
-    hostLay->setContentsMargins(0, 0, 0, 0);
-    hostLay->setSpacing(0);
+    QVBoxLayout *hostLay = _contentHost->contentLayout();
+
+
     hostLay->addWidget(_stack, 1);
     setWidget(_contentHost);
     showEmptyState();
@@ -754,7 +756,7 @@ void ProjectTreeDock::setProjectRoot(QString path)
                 .arg(_proxy ? _proxy->rowCount() : -1));
     if (_stack)
         _stack->setCurrentWidget(_tree);
-    setDockTitle(tr("Project — %1").arg(QDir(root).dirName()));
+    refreshTitle();
     QTimer::singleShot(0, this, SLOT(sltStartWatch()));
 }
 
@@ -779,7 +781,31 @@ void ProjectTreeDock::retranslateUi()
             _emptyLabel->setText(tr("No project open"));
     }
     else
-        setDockTitle(tr("Project — %1").arg(QDir(_root).dirName()));
+        refreshTitle();
+}
+
+//----------------------------------------------
+
+QString ProjectTreeDock::projectDisplayName() const
+{
+    if (_root.isEmpty())
+        return QString();
+    if (BlitzProjects::isBlitzRoot(_root))
+        return BlitzProjects::nameForRoot(_root);
+    const QString name = QDir(_root).dirName();
+    return name.isEmpty() ? _root : name;
+}
+
+//----------------------------------------------
+
+void ProjectTreeDock::refreshTitle()
+{
+    if (_root.isEmpty())
+    {
+        setDockTitle(tr("Project"));
+        return;
+    }
+    setDockTitle(tr("Project — %1").arg(projectDisplayName()));
 }
 
 //----------------------------------------------
@@ -853,9 +879,9 @@ void ProjectTreeDock::clearWatches()
     _flashUntilMs.clear();
     if (_flashTimer)
         _flashTimer->stop();
-    // The handles and the cap now live in the worker thread: ask it to drop
-    // every path, then stop the thread itself (switch of the project root).
-    watchRemoveAll();
+    // The handles and the cap now live in the worker thread. stopOsWatch()
+    // itself posts ClearMode (remove every path and quit), so a second post
+    // here could race with the worker being deleted as the thread finishes.
     stopOsWatch();
 }
 
@@ -882,7 +908,9 @@ void ProjectTreeDock::stopOsWatch()
     ProjectWatchWorker *worker = _watchWorker;
     _watchThread = 0;
     _watchWorker = 0;
-    if (worker)
+    // While the thread is running its worker is alive; once the thread has
+    // finished the worker was already deleted through finished -> deleteLater.
+    if (worker && thread->isRunning())
     {
         // Drop the OS handles inside the worker thread, then leave the loop.
         QCoreApplication::postEvent(
@@ -1092,18 +1120,19 @@ void ProjectTreeDock::applyTheme()
     const QString muted = s->mutedTextColor().name();
     const QString select = s->selectionColor().name();
     const QString selectText = s->selectionTextColor().name();
-    // Dark theme keeps the theme text colour on the selected row as before.
-    const QString selectedItemText = s->isLightTheme() ? selectText : text;
+    const QString selectedItemText = selectText;
     const QString hover = s->isLightTheme()
                           ? QColor(s->windowColor()).darker(104).name()
-                          : select;
+                          : QColor(s->panelColor()).lighter(118).name();
 
     setStyleSheet(QString::fromUtf8(
         "QDockWidget#projectDock {"
         "  background:transparent; border:none; }"
-        "QWidget#projectDockContent { background:%1; border:none;"
-        "  border-bottom-left-radius:10px; border-bottom-right-radius:10px; }")
-                      .arg(panel, border));
+        ""
+        ""
+        ""));
+    if (_contentHost)
+        _contentHost->applyTheme(panel, border);
 
     if (_titleBar)
         _titleBar->applyTheme(panel, text, border, muted);

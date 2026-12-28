@@ -4,6 +4,7 @@
 #include "agenttool.h"
 #include "applocale.h"
 #include "appsettings.h"
+#include "projectcontext.h"
 #include "appversion.h"
 #include "secretbox.h"
 #include "toollimits.h"
@@ -383,9 +384,9 @@ private:
         // so the server does not have to be re-configured for every new project.
         QString mcpWorkDir = _config.workDir.trimmed();
         QString mcpArguments = _config.arguments;
-        AppSettings *mcpSettings = AppSettings::instance();
-        const QString mcpProjectDir = mcpSettings
-                ? QDir::toNativeSeparators(mcpSettings->projectRoot()).trimmed()
+        ProjectContext *mcpContext = ProjectContext::active();
+        const QString mcpProjectDir = (mcpContext && mcpContext->isOpen())
+                ? QDir::toNativeSeparators(mcpContext->root()).trimmed()
                 : QString();
         if (!mcpProjectDir.isEmpty())
         {
@@ -895,7 +896,8 @@ private:
         else if (method == QString::fromUtf8("roots/list"))
         {
             QJsonArray roots;
-            const QString root = AppSettings::instance()->projectRoot().trimmed();
+            ProjectContext *context = ProjectContext::active();
+            const QString root = context ? context->root().trimmed() : QString();
             if (!root.isEmpty())
             {
                 QJsonObject one;
