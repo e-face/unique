@@ -8,6 +8,7 @@
 #include "appicons.h"
 #include "appsettings.h"
 #include "autocomplete.h"
+
 #include "speechinput.h"
 //----------------------------------------------
 #include <QApplication>
@@ -15,6 +16,7 @@
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
+#include <QDesktopWidget>
 #include <QFontMetrics>
 #include <QDir>
 #include <QElapsedTimer>
@@ -41,7 +43,9 @@
 #include <QPainterPath>
 #include <QPlainTextEdit>
 #include <QProgressBar>
+#include <QPropertyAnimation>
 #include <QPushButton>
+#include <QStyle>
 #include <QScrollArea>
 #include <QSizePolicy>
 #include <QSplitter>
@@ -56,8 +60,11 @@
 #include <QRegExp>
 #include <QUrl>
 #include <QVariant>
+#include <QVariantAnimation>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 #include <QtGlobal>
+#include <functional>
 
 //----------------------------------------------
 
@@ -499,6 +506,546 @@ private:
     QToolButton   *_remove;
 };
 
+//----------------------------------------------
+
+// Colours shared with the Unique logo (kept in sync with src/logoactivity.cpp).
+static const char kThinkingLogoLeft[]  = "#6E6BFF";
+static const char kThinkingLogoRight[] = "#24C3F2";
+static const char kThinkingLogoDot[]   = "#22D3EE";
+
+class ThinkingSlider : public QWidget
+{
+public:
+    explicit ThinkingSlider(QWidget *parent,
+                            std::function<void(int)> changed,
+                            std::function<void()> cancelled)
+        : QWidget(parent)
+        , _capsuleWidth(kCapsuleMinWidth)
+        , _value(0)
+        , _thumbPos(0.0)
+        , _dragPos(0.0)
+        , _nearest(0)
+        , _dragging(false)
+        , _dragMoved(false)
+        , _pressOnThumb(false)
+        , _changed(changed)
+        , _cancelled(cancelled)
+        , _panel()
+        , _border()
+        , _accent()
+        , _muted()
+        , _moveAnim(new QVariantAnimation(this))
+    {
+        setObjectName(QString::fromUtf8("thinkingTrack"));
+        setFocusPolicy(Qt::StrongFocus);
+        setCursor(Qt::PointingHandCursor);
+        setAttribute(Qt::WA_Hover, true);
+        setProperty("levelCount", 5);
+        setProperty("selectedIndex", 0);
+        setProperty("passedLevelCount", 0);
+        setProperty("isCustomTrack", true);
+        setProperty("isCapsuleRow", true);
+        _labels << QString::fromLatin1("Off")
+                << QString::fromLatin1("Low")
+                << QString::fromLatin1("Medium")
+                << QString::fromLatin1("High")
+                << QString::fromLatin1("Max");
+        updateMetrics();
+
+        _moveAnim->setObjectName(QString::fromUtf8("thinkingMoveAnim"));
+        _moveAnim->setDuration(140);
+        _moveAnim->setEasingCurve(QEasingCurve::OutCubic);
+        connect(_moveAnim, &QVariantAnimation::valueChanged, this,
+                [this](const QVariant &value) {
+            _thumbPos = value.toReal();
+            update();
+        });
+    }
+
+    void setColors(const QString &panel, const QString &border,
+                   const QString &accent, const QString &muted)
+    {
+        _panel = panel;
+        _border = border;
+        _accent = accent;
+        _muted = muted;
+        update();
+    }
+
+    void setLabels(const QStringList &labels)
+    {
+        _labels = labels;
+        while (_labels.size() < 5)
+            _labels << QString();
+        if (_labels.size() > 5)
+            _labels = _labels.mid(0, 5);
+        updateMetrics();
+        update();
+    }
+
+    QStringList labels() const { return _labels; }
+    int value() const { return _value; }
+
+    void setValue(int index, bool animate = true)
+    {
+        index = qBound(0, index, 4);
+        const bool changed = (index != _value);
+        _value = index;
+        _nearest = index;
+        setProperty("selectedIndex", _value);
+        setProperty("passedLevelCount", _value);
+        if (animate && !(_dragging && _dragMoved))
+            startMoveTo(qreal(index));
+        else if (!_dragging)
+        {
+            _moveAnim->stop();
+            _thumbPos = qreal(index);
+        }
+        if (changed && _changed)
+            _changed(index);
+        update();
+    }
+
+    QSize sizeHint() const
+    {
+        return QSize(5 * _capsuleWidth + 4 * kCapsuleGap + 2 * kGlowPad,
+                     kCapsuleHeight + 2 * kGlowPad);
+    }
+    QSize minimumSizeHint() const { return sizeHint(); }
+
+protected:
+    virtual void paintEvent(QPaintEvent *)
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        painter.setRenderHint(QPainter::TextAntialiasing, true);
+
+        const QColor logoLeft(QString::fromLatin1(kThinkingLogoLeft));
+        const QColor logoRight(QString::fromLatin1(kThinkingLogoRight));
+        const QColor logoDot(QString::fromLatin1(kThinkingLogoDot));
+        QColor panel = QColor(_panel);
+        if (!panel.isValid())
+            panel = palette().color(QPalette::Window);
+        QColor border = QColor(_border);
+        if (!border.isValid())
+            border = palette().color(QPalette::Mid);
+        QColor accent = QColor(_accent);
+        if (!accent.isValid())
+            accent = palette().color(QPalette::Highlight);
+        QColor muted = QColor(_muted);
+        if (!muted.isValid())
+            muted = palette().color(QPalette::Text);
+        const bool darkTheme = panel.lightness() < 128;
+
+        QFont normalFont = font();
+        QFont boldFont = normalFont;
+        boldFont.setBold(true);
+
+        // The active capsule eases in over 140 ms; no timers or frame ticks.
+        const qreal motion = 1.0 - qBound<qreal>(0.0, qAbs(_thumbPos - qreal(_value)), 1.0);
+        const qreal glowFactor = 0.40 + 0.60 * motion;
+
+        // Soft glow behind the current capsule: a white halo plus accent rings.
+        if (_value >= 0 && _value < 5)
+        {
+            const QRectF activeRect = capsuleRect(_value);
+            const qreal radius = activeRect.height() / 2.0;
+            for (int k = 3; k >= 1; --k)
+            {
+                const qreal grow = 1.0 + k * 1.15;
+                QPainterPath halo;
+                halo.addRoundedRect(activeRect.adjusted(-grow, -grow, grow, grow),
+                                    radius + grow, radius + grow);
+                QColor c(255, 255, 255);
+                c.setAlpha(int((k == 3 ? 42 : k == 2 ? 68 : 98) * glowFactor));
+                painter.setPen(QPen(c, 2.0));
+                painter.setBrush(Qt::NoBrush);
+                painter.drawPath(halo);
+            }
+            for (int k = 3; k >= 1; --k)
+            {
+                const qreal grow = 0.4 + k * 0.6;
+                QPainterPath ring;
+                ring.addRoundedRect(activeRect.adjusted(-grow, -grow, grow, grow),
+                                    radius + grow, radius + grow);
+                QColor c = accent;
+                c.setAlpha(int((k == 3 ? 35 : k == 2 ? 65 : 100) * glowFactor));
+                painter.setPen(QPen(c, 1.8));
+                painter.setBrush(Qt::NoBrush);
+                painter.drawPath(ring);
+            }
+        }
+
+        for (int i = 0; i < 5; ++i)
+        {
+            const QRectF r = capsuleRect(i);
+            const qreal radius = r.height() / 2.0;
+            QPainterPath path;
+            path.addRoundedRect(r, radius, radius);
+            const QString label = (i < _labels.size()) ? _labels.at(i) : QString();
+
+            if (i <= _value)
+            {
+                QLinearGradient gradient(r.left(), 0.0, r.right(), 0.0);
+                gradient.setColorAt(0.0, logoLeft);
+                gradient.setColorAt(0.5, logoRight);
+                gradient.setColorAt(1.0, logoDot);
+                painter.fillPath(path, gradient);
+
+                if (i == _value)
+                {
+                    painter.setBrush(Qt::NoBrush);
+                    painter.setPen(QPen(QColor(255, 255, 255, 220), 1.6));
+                    painter.drawPath(path);
+                    painter.setFont(boldFont);
+                    painter.setPen(QColor(255, 255, 255));
+                    painter.drawText(r, Qt::AlignCenter, label);
+                }
+                else
+                {
+                    const QPointF c = r.center();
+                    QPainterPath check;
+                    check.moveTo(c.x() - 6.5, c.y() + 0.5);
+                    check.lineTo(c.x() - 1.8, c.y() + 5.2);
+                    check.lineTo(c.x() + 7.0, c.y() - 5.0);
+                    QPen checkPen(QColor(255, 255, 255), 2.2,
+                                  Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+                    painter.setBrush(Qt::NoBrush);
+                    painter.setPen(checkPen);
+                    painter.drawPath(check);
+                }
+            }
+            else
+            {
+                QColor fill = panel.lighter(darkTheme ? 122 : 108);
+                painter.fillPath(path, fill);
+                QColor edge = border;
+                edge.setAlpha(185);
+                painter.setBrush(Qt::NoBrush);
+                painter.setPen(QPen(edge, 1.0));
+                painter.drawPath(path);
+
+                QColor textColor = muted;
+                textColor.setAlpha(220);
+                painter.setFont(normalFont);
+                painter.setPen(textColor);
+                painter.drawText(r, Qt::AlignCenter, label);
+            }
+        }
+    }
+
+    virtual void mousePressEvent(QMouseEvent *event)
+    {
+        if (!event || event->button() != Qt::LeftButton)
+        {
+            QWidget::mousePressEvent(event);
+            return;
+        }
+        setFocus(Qt::MouseFocusReason);
+        _dragging = true;
+        _dragMoved = false;
+        const qreal pos = positionAtX(event->pos().x());
+        const int index = qBound(0, qRound(pos), 4);
+        _pressOnThumb = (index == _value);
+        if (_pressOnThumb)
+        {
+            _dragPos = _thumbPos;
+        }
+        else
+        {
+            _dragPos = pos;
+            setValue(index);
+        }
+        update();
+        event->accept();
+    }
+
+    virtual void mouseMoveEvent(QMouseEvent *event)
+    {
+        if (!_dragging || !event)
+        {
+            QWidget::mouseMoveEvent(event);
+            return;
+        }
+        _dragPos = positionAtX(event->pos().x());
+        if (!_dragMoved)
+        {
+            if (_pressOnThumb
+                && qAbs(event->pos().x() - capsuleCenterX(_value)) < 2.0) {
+                event->accept();
+                return;
+            }
+            _dragMoved = true;
+            _moveAnim->stop();
+        }
+        _thumbPos = _dragPos;
+        const int index = qBound(0, qRound(_dragPos), 4);
+        if (index != _value)
+            setValue(index, false);
+        update();
+        event->accept();
+    }
+
+    virtual void mouseReleaseEvent(QMouseEvent *event)
+    {
+        if (!_dragging || !event || event->button() != Qt::LeftButton)
+        {
+            QWidget::mouseReleaseEvent(event);
+            return;
+        }
+        const int index = qBound(0, qRound(_dragMoved ? _dragPos : qreal(_value)), 4);
+        _dragging = false;
+        _dragMoved = false;
+        _pressOnThumb = false;
+        setValue(index);
+        event->accept();
+    }
+
+    virtual void wheelEvent(QWheelEvent *event)
+    {
+        if (!event)
+            return;
+        int steps = 0;
+        if (!event->angleDelta().isNull())
+            steps = event->angleDelta().y() / 120;
+        else
+            steps = event->delta() / 120;
+        if (steps == 0)
+        {
+            event->ignore();
+            return;
+        }
+        setValue(_value + (steps > 0 ? 1 : -1));
+        event->accept();
+    }
+
+    virtual void keyPressEvent(QKeyEvent *event)
+    {
+        if (!event)
+            return;
+        switch (event->key())
+        {
+        case Qt::Key_Escape:
+            if (_cancelled)
+                _cancelled();
+            event->accept();
+            return;
+        case Qt::Key_Left:
+        case Qt::Key_Down:
+            setValue(_value - 1);
+            event->accept();
+            return;
+        case Qt::Key_Right:
+        case Qt::Key_Up:
+            setValue(_value + 1);
+            event->accept();
+            return;
+        case Qt::Key_Home:
+            setValue(0);
+            event->accept();
+            return;
+        case Qt::Key_End:
+            setValue(4);
+            event->accept();
+            return;
+        default:
+            break;
+        }
+        QWidget::keyPressEvent(event);
+    }
+
+    virtual void changeEvent(QEvent *event)
+    {
+        if (event && event->type() == QEvent::FontChange)
+            updateMetrics();
+        QWidget::changeEvent(event);
+    }
+
+private:
+    static const int kCapsuleHeight = 46;
+    static const int kCapsuleMinWidth = 46;
+    static const int kCapsuleTextPad = 7;
+    static const int kCapsuleGap = 5;
+    static const int kGlowPad = 6;
+
+    void updateMetrics()
+    {
+        QFont normalFont = font();
+        QFont boldFont = normalFont;
+        boldFont.setBold(true);
+        QFontMetrics fmNormal(normalFont);
+        QFontMetrics fmBold(boldFont);
+        int maxText = 0;
+        for (int i = 0; i < _labels.size(); ++i)
+        {
+            const QString text = _labels.at(i);
+            maxText = qMax(maxText, fmNormal.width(text));
+            maxText = qMax(maxText, fmBold.width(text));
+        }
+        _capsuleWidth = qMax(kCapsuleMinWidth, maxText + 2 * kCapsuleTextPad);
+        setProperty("capsuleWidth", _capsuleWidth);
+        setProperty("capsuleHeight", kCapsuleHeight);
+        setProperty("capsuleSpacing", kCapsuleGap);
+        setProperty("glowPadding", kGlowPad);
+        setProperty("labels", _labels);
+        setFixedSize(sizeHint());
+    }
+
+    QRectF capsuleRect(int i) const
+    {
+        return QRectF(kGlowPad + i * (_capsuleWidth + kCapsuleGap), kGlowPad,
+                      _capsuleWidth, kCapsuleHeight);
+    }
+
+    qreal capsuleCenterX(int i) const
+    {
+        return kGlowPad + i * (_capsuleWidth + kCapsuleGap) + _capsuleWidth / 2.0;
+    }
+
+    qreal positionAtX(int x) const
+    {
+        const qreal first = capsuleCenterX(0);
+        const qreal step = qMax<qreal>(1.0, _capsuleWidth + kCapsuleGap);
+        return qBound(0.0, (qreal(x) - first) / step, 4.0);
+    }
+
+    void startMoveTo(qreal target)
+    {
+        if (!_moveAnim)
+            return;
+        _moveAnim->stop();
+        _moveAnim->setStartValue(_thumbPos);
+        _moveAnim->setEndValue(target);
+        _moveAnim->start();
+    }
+
+    int             _capsuleWidth;
+    QStringList     _labels;
+    int             _value;
+    qreal           _thumbPos;
+    qreal           _dragPos;
+    int             _nearest;
+    bool            _dragging;
+    bool            _dragMoved;
+    bool            _pressOnThumb;
+    std::function<void(int)> _changed;
+    std::function<void()>    _cancelled;
+    QString         _panel;
+    QString         _border;
+    QString         _accent;
+    QString         _muted;
+    QVariantAnimation *_moveAnim;
+};
+
+//----------------------------------------------
+
+class ThinkingPopup : public QFrame
+{
+public:
+    ThinkingPopup(QWidget *parent, int initial,
+                  const QString &panel, const QString &border,
+                  const QString &accent, const QString &muted,
+                  const QStringList &levelNames,
+                  std::function<void(int)> changed,
+                  std::function<void()> cancelled)
+        : QFrame(parent)
+        , _slider(0)
+        , _panel(panel)
+        , _border(border)
+        , _accent(accent)
+        , _muted(muted)
+        , _changed(changed)
+        , _cancelled(cancelled)
+    {
+        setObjectName(QString::fromUtf8("thinkingPopup"));
+        setWindowFlags(Qt::Popup);
+        setFrameShape(QFrame::StyledPanel);
+        applyTheme();
+
+        QVBoxLayout *root = new QVBoxLayout(this);
+        root->setContentsMargins(8, 8, 8, 8);
+        root->setSpacing(0);
+
+        _slider = new ThinkingSlider(this,
+            [this](int value) {
+                if (_changed)
+                    _changed(value);
+            },
+            [this]() {
+                if (_cancelled)
+                    _cancelled();
+            });
+        _slider->setColors(_panel, _border, _accent, _muted);
+        _slider->setLabels(levelNames);
+        _slider->setValue(qBound(0, initial, 4), false);
+        root->addWidget(_slider);
+
+        // Short fade-in without any heavy effect; the track itself carries the motion.
+        setWindowOpacity(0.0);
+        QPropertyAnimation *fade = new QPropertyAnimation(this, "windowOpacity", this);
+        fade->setDuration(120);
+        fade->setStartValue(0.0);
+        fade->setEndValue(1.0);
+        fade->start(QAbstractAnimation::DeleteWhenStopped);
+    }
+
+    void setTheme(const QString &panel, const QString &border,
+                  const QString &accent, const QString &muted)
+    {
+        _panel = panel;
+        _border = border;
+        _accent = accent;
+        _muted = muted;
+        applyTheme();
+        if (_slider)
+            _slider->setColors(_panel, _border, _accent, _muted);
+    }
+
+    void focusSlider()
+    {
+        if (_slider)
+            _slider->setFocus(Qt::PopupFocusReason);
+    }
+
+protected:
+    virtual void keyPressEvent(QKeyEvent *event)
+    {
+        if (event && event->key() == Qt::Key_Escape)
+        {
+            if (_cancelled)
+                _cancelled();
+            event->accept();
+            return;
+        }
+        if (event && _slider
+            && (event->key() == Qt::Key_Left || event->key() == Qt::Key_Right
+                || event->key() == Qt::Key_Home || event->key() == Qt::Key_End)) {
+            QApplication::sendEvent(_slider, event);
+            event->accept();
+            return;
+        }
+        QFrame::keyPressEvent(event);
+    }
+
+private:
+    void applyTheme()
+    {
+        setStyleSheet(QString::fromUtf8(
+            "QFrame#thinkingPopup {"
+            "  background:%1; border:1px solid %2; border-radius:10px; }")
+            .arg(_panel, _border));
+    }
+
+    ThinkingSlider        *_slider;
+    QString                _panel;
+    QString                _border;
+    QString                _accent;
+    QString                _muted;
+    std::function<void(int)> _changed;
+    std::function<void()>    _cancelled;
+};
+
 } // namespace
 
 //----------------------------------------------
@@ -521,7 +1068,10 @@ ComposerInput::ComposerInput(QWidget *parent)
     , _vcsBranch(0)
     , _vcsActions(0)
     , _autoApproveBox(0)
-    , _reasoningBox(0)
+    , _thinkingButton(0)
+    , _thinkingPopup(0)
+    , _thinkingSupported(true)
+    , _composerEnabled(true)
     , _stopButton(0)
     , _micButton(0)
     , _sendButton(0)
@@ -651,12 +1201,10 @@ ComposerInput::ComposerInput(QWidget *parent)
     connect(AppSettings::instance(), SIGNAL(displayOptionsChanged()),
             this, SLOT(sltDisplayOptionsChanged()));
 
-    _reasoningBox = new QCheckBox(this);
-    _reasoningBox->setObjectName(QString::fromUtf8("composerReasoning"));
-    _reasoningBox->setCursor(Qt::PointingHandCursor);
-    _reasoningBox->setChecked(AppSettings::instance()->reasoningEnabled());
-    connect(_reasoningBox, SIGNAL(toggled(bool)),
-            this, SLOT(sltReasoningToggled(bool)));
+    _thinkingButton = new QPushButton(this);
+    _thinkingButton->setObjectName(QString::fromUtf8("composerThinking"));
+    _thinkingButton->setCursor(Qt::PointingHandCursor);
+    connect(_thinkingButton, SIGNAL(clicked()), this, SLOT(sltThinkingClicked()));
 
     _stopButton = new QPushButton(this);
     _stopButton->setObjectName(QString::fromUtf8("composerStop"));
@@ -689,7 +1237,7 @@ ComposerInput::ComposerInput(QWidget *parent)
     toolbar->addWidget(_vcsActions, 0, Qt::AlignVCenter);
     toolbar->addWidget(_commandsButton, 0, Qt::AlignVCenter);
     toolbar->addStretch(1);
-    toolbar->addWidget(_reasoningBox, 0, Qt::AlignVCenter);
+    toolbar->addWidget(_thinkingButton, 0, Qt::AlignVCenter);
     toolbar->addWidget(_autoApproveBox, 0, Qt::AlignVCenter);
     toolbar->addWidget(_stopButton, 0, Qt::AlignVCenter);
     toolbar->addWidget(_micButton, 0, Qt::AlignVCenter);
@@ -847,11 +1395,8 @@ void ComposerInput::retranslateUi()
         _autoApproveBox->setText(tr("Auto-approve"));
         _autoApproveBox->setToolTip(tr("Approve confirmation requests from models without asking"));
     }
-    if (_reasoningBox)
-    {
-        _reasoningBox->setText(tr("Reasoning"));
-        _reasoningBox->setToolTip(tr("The model reasons first, then answers. On Grok 4.5 and newer, reasoning cannot be turned off: unchecking sets the lowest depth."));
-    }
+    if (_thinkingButton)
+        refreshThinkingButton();
     if (_stopButton)
     {
         _stopButton->setText(tr("Stop"));
@@ -924,11 +1469,16 @@ void ComposerInput::setComposerEnabled(bool on)
 {
     if (!on)
         commitSpeech();
+    _composerEnabled = on;
     setEnabled(on);
     if (_editor)
         _editor->setEnabled(on);
     if (_plusButton)
         _plusButton->setEnabled(on);
+    if (!on)
+        closeThinkingPopup();
+    if (_thinkingButton)
+        _thinkingButton->setEnabled(on && _thinkingSupported);
 }
 
 //----------------------------------------------
@@ -937,6 +1487,16 @@ void ComposerInput::setSchemaAvailable(bool on)
 {
     if (_schemaButton)
         _schemaButton->setVisible(on);
+}
+
+//----------------------------------------------
+
+void ComposerInput::setThinkingAvailable(bool on)
+{
+    _thinkingSupported = on;
+    if (!on)
+        closeThinkingPopup();
+    refreshThinkingButton();
 }
 
 //----------------------------------------------
@@ -1112,8 +1672,13 @@ void ComposerInput::applyTheme(QString panel, QString input, QString text, QStri
         "QPushButton#composerMic:disabled { color:%5; border-color:%5; }"
         "QPushButton#composerMic[listening=\"true\"] {"
         "  background:%4; border:none; }"
-        "QCheckBox#composerAutoApprove, QCheckBox#composerReasoning {"
+        "QCheckBox#composerAutoApprove {"
         "  background:transparent; color:%3; spacing:6px; }"
+        "QPushButton#composerThinking {"
+        "  background:transparent; color:%3; border:1px solid %2; border-radius:12px;"
+        "  padding:3px 10px; }"
+        "QPushButton#composerThinking:hover { background:%6; }"
+        "QPushButton#composerThinking:disabled { color:%5; border-color:%5; }"
         "QPushButton#composerStop {"
         "  background:transparent; color:%3; border:1px solid %2; border-radius:12px;"
         "  padding:4px 10px; }"
@@ -1132,6 +1697,9 @@ void ComposerInput::applyTheme(QString panel, QString input, QString text, QStri
     refreshContextMeter();
     // Chips use the input-field fill so the attachment strip does not stand out.
     setProperty("chipFill", input);
+    if (_thinkingPopup)
+        static_cast<ThinkingPopup *>(_thinkingPopup)->setTheme(_themePanel, _themeBorder,
+                                                              _themeAccent, _themeMuted);
     styleHistoryPanel();
     styleVcsActions();
     updateMinimumHeightFromContents();
@@ -1147,9 +1715,92 @@ void ComposerInput::sltAutoApproveToggled(bool checked)
 
 //----------------------------------------------
 
-void ComposerInput::sltReasoningToggled(bool checked)
+void ComposerInput::sltThinkingClicked()
 {
-    AppSettings::instance()->setReasoningEnabled(checked);
+    if (!_thinkingSupported || !_composerEnabled)
+        return;
+    if (_thinkingPopup)
+    {
+        const bool visible = _thinkingPopup->isVisible();
+        closeThinkingPopup();
+        if (visible)
+            return;
+    }
+    const ThinkingLevel level = AppSettings::instance()->thinkingLevel();
+    QStringList levelNames;
+    for (int i = 0; i < 5; ++i)
+        levelNames << thinkingLevelName((ThinkingLevel)i);
+    ThinkingPopup *popup = new ThinkingPopup(
+        this, (int)level, _themePanel, _themeBorder, _themeAccent, _themeMuted,
+        levelNames,
+        [this](int value) { applyThinkingLevel((ThinkingLevel)value); },
+        [this]() { closeThinkingPopup(); });
+    _thinkingPopup = popup;
+    popup->adjustSize();
+    const QPoint pos = _thinkingButton->mapToGlobal(QPoint(0, 0));
+    int x = pos.x() + _thinkingButton->width() / 2 - popup->width() / 2;
+    int y = pos.y() - popup->height() - 6;
+    const QRect screen = QApplication::desktop()->availableGeometry(_thinkingButton);
+    if (y < screen.top())
+        y = pos.y() + _thinkingButton->height() + 6;
+    x = qBound(screen.left(), x, qMax(screen.left(), screen.right() - popup->width()));
+    popup->move(x, y);
+    popup->show();
+    popup->raise();
+    popup->focusSlider();
+}
+
+//----------------------------------------------
+
+void ComposerInput::closeThinkingPopup()
+{
+    if (!_thinkingPopup)
+        return;
+    QWidget *popup = _thinkingPopup;
+    _thinkingPopup = 0;
+    popup->hide();
+    popup->deleteLater();
+}
+
+//----------------------------------------------
+
+QString ComposerInput::thinkingLevelName(ThinkingLevel level) const
+{
+    switch (level)
+    {
+    case ThinkingOff:    return tr("Off");
+    case ThinkingLow:    return tr("Low");
+    case ThinkingMedium: return tr("Medium");
+    case ThinkingHigh:   return tr("High");
+    case ThinkingMax:    return tr("Max");
+    }
+    return tr("Medium");
+}
+
+//----------------------------------------------
+
+void ComposerInput::applyThinkingLevel(ThinkingLevel level)
+{
+    AppSettings::instance()->setThinkingLevel(level);
+    refreshThinkingButton();
+}
+
+//----------------------------------------------
+
+void ComposerInput::refreshThinkingButton()
+{
+    if (!_thinkingButton)
+        return;
+    const ThinkingLevel level = AppSettings::instance()->thinkingLevel();
+    const QString name = _thinkingSupported ? thinkingLevelName(level)
+                                           : thinkingLevelName(ThinkingOff);
+    _thinkingButton->setText(name);
+    _thinkingButton->setAccessibleName(name);
+    _thinkingButton->setEnabled(_composerEnabled && _thinkingSupported);
+    if (_thinkingSupported)
+        _thinkingButton->setToolTip(tr("Thinking level: %1").arg(name));
+    else
+        _thinkingButton->setToolTip(tr("This model does not support thinking level control"));
 }
 
 //----------------------------------------------
@@ -1166,16 +1817,7 @@ void ComposerInput::sltDisplayOptionsChanged()
             _autoApproveBox->blockSignals(false);
         }
     }
-    if (_reasoningBox)
-    {
-        const bool on = AppSettings::instance()->reasoningEnabled();
-        if (_reasoningBox->isChecked() != on)
-        {
-            _reasoningBox->blockSignals(true);
-            _reasoningBox->setChecked(on);
-            _reasoningBox->blockSignals(false);
-        }
-    }
+    refreshThinkingButton();
 }
 
 //----------------------------------------------

@@ -466,17 +466,6 @@ void AutocompleteProvider::send(const QString &context, const QString &typed, in
     body.insert(QString::fromUtf8("stop"), stop);
     body.insert(QString::fromUtf8("messages"), messages);
 
-    // A thinking cloud model (DeepSeek v4) spends the whole small max_tokens on
-    // its reasoning and returns an empty content: measured 24 of 24 tokens in
-    // reasoning_content. The reasoning is turned off for a remote profile; a
-    // provider that rejects the field gets the same request again without it.
-    _sentReasoningField = false;
-    if (!localProfile && !withoutReasoning)
-    {
-        body.insert(QString::fromUtf8("reasoning_effort"), QString::fromUtf8("none"));
-        _sentReasoningField = true;
-    }
-
     // The fields of the request: first from the catalog entry of the model (a
     // Qwen3 model switches its reasoning off there: chat_template_kwargs
     // {"enable_thinking": false}), then the profile's own fields, which win.
@@ -497,6 +486,20 @@ void AutocompleteProvider::send(const QString &context, const QString &typed, in
         for (QJsonObject::const_iterator it = object.constBegin();
              it != object.constEnd(); ++it)
             body.insert(it.key(), it.value());
+    }
+
+    // Autocomplete always thinks as little as possible: the level is Off.
+    // A provider that rejects the field gets the same request once more without it.
+    _sentReasoningField = false;
+    if (!withoutReasoning && AppSettings::profileSupportsThinking(profile))
+    {
+        applyThinkingLevelToBody(&body, profile.baseUrl, profile.model,
+                                 ThinkingOff, !localProfile);
+        _sentReasoningField = body.contains(QString::fromUtf8("thinking"))
+            || body.contains(QString::fromUtf8("reasoning_effort"))
+            || body.contains(QString::fromUtf8("thinking_budget"))
+            || body.contains(QString::fromUtf8("enable_thinking"))
+            || body.contains(QString::fromUtf8("chat_template_kwargs"));
     }
 
     QString base = profile.baseUrl.trimmed();
@@ -617,7 +620,7 @@ void AutocompleteProvider::sltFinished()
         if (_activeSerial != _serial)
             return;
         _retriedNoReasoning = true;
-        qWarning("Unique: autocomplete: 400 with reasoning_effort: %s",
+        qWarning("Unique: autocomplete: 400 with a thinking field: %s",
                  errorBody.left(300).constData());
         send(QString(), _typed, _lastMaxTokens, true);
         return;

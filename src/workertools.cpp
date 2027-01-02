@@ -820,6 +820,436 @@ static bool commandAffectsSystemSettings(QString command)
 }
 
 //----------------------------------------------
+// Blitz root run_command classifier: confirmation only for a working directory
+// outside the project or for commands that can change files or OS settings.
+
+static QString blitzProgramKeyFromToken(const QString &token)
+{
+    QString first = token.trimmed();
+    first.replace(QChar('\\'), QChar('/'));
+    const int slash = first.lastIndexOf(QChar('/'));
+    if (slash >= 0)
+        first = first.mid(slash + 1);
+    first = first.toLower();
+    const char *suffixes[] = { ".exe", ".cmd", ".bat", ".com", 0 };
+    for (int s = 0; suffixes[s]; ++s)
+    {
+        const QString suffix = QString::fromUtf8(suffixes[s]);
+        if (first.endsWith(suffix))
+        {
+            first.chop(suffix.size());
+            break;
+        }
+    }
+    return first;
+}
+
+static QStringList blitzEffectiveTokens(const QString &segment)
+{
+    QStringList tokens = splitCommandTokens(segment);
+    if (tokens.isEmpty())
+        return tokens;
+    const QString first = blitzProgramKeyFromToken(tokens.first());
+    if (first == QString::fromUtf8("cmd"))
+    {
+        for (int i = 1; i < tokens.size(); ++i)
+        {
+            const QString a = tokens.at(i).toLower();
+            if (a == QString::fromUtf8("/c") || a == QString::fromUtf8("/k"))
+            {
+                QString rest;
+                for (int j = i + 1; j < tokens.size(); ++j)
+                {
+                    if (!rest.isEmpty())
+                        rest += QChar(' ');
+                    rest += tokens.at(j);
+                }
+                if (!rest.trimmed().isEmpty())
+                    return splitCommandTokens(rest);
+                break;
+            }
+        }
+    }
+    if (first == QString::fromUtf8("powershell") || first == QString::fromUtf8("pwsh"))
+    {
+        for (int i = 1; i < tokens.size(); ++i)
+        {
+            const QString a = tokens.at(i).toLower();
+            if (a == QString::fromUtf8("-command") || a == QString::fromUtf8("-c"))
+            {
+                QString rest;
+                for (int j = i + 1; j < tokens.size(); ++j)
+                {
+                    if (!rest.isEmpty())
+                        rest += QChar(' ');
+                    rest += tokens.at(j);
+                }
+                if (!rest.trimmed().isEmpty())
+                    return splitCommandTokens(rest);
+                break;
+            }
+        }
+    }
+    return tokens;
+}
+
+static bool blitzHasOutputRedirect(const QString &segment)
+{
+    bool inQuotes = false;
+    for (int i = 0; i < segment.size(); ++i)
+    {
+        const QChar c = segment.at(i);
+        if (c == QChar('"'))
+        {
+            inQuotes = !inQuotes;
+            continue;
+        }
+        if (inQuotes)
+            continue;
+        if (c == QChar('>'))
+        {
+            if (i + 1 < segment.size() && segment.at(i + 1) == QChar('&'))
+                continue;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool blitzTokensHaveHelpOrVersion(const QStringList &tokens)
+{
+    for (int i = 1; i < tokens.size(); ++i)
+    {
+        const QString a = tokens.at(i).trimmed().toLower();
+        if (a == QString::fromUtf8("--version") || a == QString::fromUtf8("-version")
+            || a == QString::fromUtf8("--help") || a == QString::fromUtf8("-help")
+            || a == QString::fromUtf8("-h") || a == QString::fromUtf8("-?")
+            || a == QString::fromUtf8("/?"))
+            return true;
+    }
+    return false;
+}
+
+static QString blitzSubcommand(const QStringList &tokens)
+{
+    for (int i = 1; i < tokens.size(); ++i)
+    {
+        const QString a = tokens.at(i).trimmed();
+        if (a.isEmpty())
+            continue;
+        if (a == QString::fromUtf8("-c") || a == QString::fromUtf8("-C")
+            || a == QString::fromUtf8("-f"))
+        {
+            if (i + 1 < tokens.size())
+                ++i;
+            continue;
+        }
+        if (a.startsWith(QChar('-')))
+            continue;
+        return a.toLower();
+    }
+    return QString();
+}
+
+static bool blitzGitIsReadOnly(const QStringList &tokens, QString workDir,
+                               ProjectWorkspace *workspace)
+{
+    for (int i = 1; i < tokens.size(); ++i)
+    {
+        const QString a = tokens.at(i).trimmed();
+        if (a == QString::fromUtf8("-C") && i + 1 < tokens.size())
+        {
+            if (tokenRefersOutside(tokens.at(i + 1), workDir, workspace))
+                return false;
+            ++i;
+        }
+    }
+    if (blitzTokensHaveHelpOrVersion(tokens))
+        return true;
+    const QString sub = blitzSubcommand(tokens);
+    if (sub.isEmpty())
+        return true;
+    static const char *const readSubs[] = {
+        "status", "diff", "log", "show", "blame", "rev-parse", "rev-list",
+        "ls-files", "shortlog", "describe", "grep", "cat-file", "show-ref",
+        "ls-remote", "help", "version"
+    };
+    for (size_t i = 0; i < sizeof(readSubs) / sizeof(readSubs[0]); ++i)
+    {
+        if (sub == QString::fromUtf8(readSubs[i]))
+            return true;
+    }
+    int subIndex = -1;
+    for (int i = 1; i < tokens.size(); ++i)
+    {
+        if (tokens.at(i).trimmed().toLower() == sub)
+        {
+            subIndex = i;
+            break;
+        }
+    }
+    QStringList rest;
+    if (subIndex >= 0)
+    {
+        for (int i = subIndex + 1; i < tokens.size(); ++i)
+            rest.append(tokens.at(i).trimmed().toLower());
+    }
+    if (sub == QString::fromUtf8("branch"))
+    {
+        foreach (const QString &a, rest)
+        {
+            if (!a.startsWith(QChar('-')))
+                return false;
+        }
+        return true;
+    }
+    if (sub == QString::fromUtf8("tag"))
+    {
+        foreach (const QString &a, rest)
+        {
+            if (!a.startsWith(QChar('-')))
+                return false;
+        }
+        return true;
+    }
+    if (sub == QString::fromUtf8("remote"))
+    {
+        foreach (const QString &a, rest)
+        {
+            if (a == QString::fromUtf8("-v") || a == QString::fromUtf8("--verbose")
+                || a == QString::fromUtf8("show") || a == QString::fromUtf8("get-url"))
+                continue;
+            if (a.startsWith(QChar('-')))
+                continue;
+            return false;
+        }
+        return true;
+    }
+    if (sub == QString::fromUtf8("config"))
+    {
+        foreach (const QString &a, rest)
+        {
+            if (a == QString::fromUtf8("--get") || a == QString::fromUtf8("--get-all")
+                || a == QString::fromUtf8("--get-regexp") || a == QString::fromUtf8("--list")
+                || a == QString::fromUtf8("-l") || a == QString::fromUtf8("--show-origin")
+                || a == QString::fromUtf8("--show-scope"))
+                return true;
+        }
+        return false;
+    }
+    if (sub == QString::fromUtf8("stash"))
+        return rest.contains(QString::fromUtf8("list"))
+                || rest.contains(QString::fromUtf8("show"));
+    return false;
+}
+
+static bool blitzProgramIsReadOnly(const QString &key, const QStringList &tokens)
+{
+    if (key.startsWith(QString::fromUtf8("get-")))
+        return true;
+    static const char *const names[] = {
+        "dir", "ls", "ll", "la", "type", "cat", "more", "less", "head", "tail",
+        "findstr", "grep", "egrep", "fgrep", "rg", "ack", "ag", "where", "which",
+        "pwd", "echo", "printf", "wc", "sort", "uniq", "cut", "tr", "diff", "cmp",
+        "stat", "file", "du", "df", "free", "uname", "hostname", "whoami", "date",
+        "tree", "basename", "dirname", "realpath", "readlink", "md5sum", "sha1sum",
+        "sha256sum", "sha512sum", "fc", "comp", "tasklist", "systeminfo", "ver",
+        "set", "export", "unset", "alias", "sleep", "start-sleep", "write-output",
+        "write-host", "select-object", "select-string", "where-object", "sort-object",
+        "group-object", "measure-object", "format-table", "format-list", "format-wide",
+        "out-string", "convertto-json", "convertfrom-json", "convertto-csv",
+        "convertfrom-csv", "resolve-path", "join-path", "split-path", "test-path",
+        "compare-object", "get-item", "get-childitem", "get-content", "get-location"
+    };
+    bool listed = false;
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
+    {
+        if (key == QString::fromUtf8(names[i]))
+        {
+            listed = true;
+            break;
+        }
+    }
+    if (key == QString::fromUtf8("find"))
+    {
+        foreach (const QString &raw, tokens)
+        {
+            const QString a = raw.trimmed().toLower();
+            if (a == QString::fromUtf8("-delete") || a == QString::fromUtf8("-exec")
+                || a == QString::fromUtf8("-execdir") || a == QString::fromUtf8("-ok")
+                || a == QString::fromUtf8("-fprint") || a == QString::fromUtf8("-fprintf")
+                || a == QString::fromUtf8("-fls"))
+                return false;
+        }
+        return true;
+    }
+    if (key == QString::fromUtf8("sed"))
+    {
+        foreach (const QString &raw, tokens)
+        {
+            const QString a = raw.trimmed().toLower();
+            if (a == QString::fromUtf8("-i") || a.startsWith(QString::fromUtf8("-i."))
+                || a == QString::fromUtf8("--in-place"))
+                return false;
+        }
+        return true;
+    }
+    if (listed)
+        return true;
+    const bool help = blitzTokensHaveHelpOrVersion(tokens);
+    static const char *const buildTools[] = {
+        "make", "mingw32-make", "nmake", "cmake", "msbuild", "devenv",
+        "qmake", "g++", "gcc", "clang", "clang++", "windres", "ar", "ld",
+        "objcopy", "strip"
+    };
+    for (size_t i = 0; i < sizeof(buildTools) / sizeof(buildTools[0]); ++i)
+    {
+        if (key == QString::fromUtf8(buildTools[i]))
+        {
+            if (help)
+                return true;
+            if (key == QString::fromUtf8("qmake"))
+            {
+                foreach (const QString &raw, tokens)
+                {
+                    const QString a = raw.trimmed().toLower();
+                    if (a == QString::fromUtf8("-v") || a == QString::fromUtf8("-query"))
+                        return true;
+                }
+            }
+            return false;
+        }
+    }
+    if (key == QString::fromUtf8("dotnet"))
+    {
+        if (help)
+            return true;
+        foreach (const QString &raw, tokens)
+        {
+            const QString a = raw.trimmed().toLower();
+            if (a == QString::fromUtf8("--info") || a == QString::fromUtf8("--version")
+                || a == QString::fromUtf8("--list-sdks") || a == QString::fromUtf8("--list-runtimes"))
+                return true;
+        }
+        return false;
+    }
+    if (key == QString::fromUtf8("cargo") || key == QString::fromUtf8("go"))
+    {
+        if (help)
+            return true;
+        const QString sub = blitzSubcommand(tokens);
+        if (key == QString::fromUtf8("cargo"))
+            return sub == QString::fromUtf8("metadata") || sub == QString::fromUtf8("tree");
+        return sub == QString::fromUtf8("version") || sub == QString::fromUtf8("env")
+                || sub == QString::fromUtf8("list");
+    }
+    if (key == QString::fromUtf8("pip") || key == QString::fromUtf8("pip3"))
+    {
+        if (help)
+            return true;
+        const QString sub = blitzSubcommand(tokens);
+        return sub == QString::fromUtf8("list") || sub == QString::fromUtf8("show")
+                || sub == QString::fromUtf8("freeze") || sub == QString::fromUtf8("check");
+    }
+    if (key == QString::fromUtf8("npm") || key == QString::fromUtf8("yarn")
+        || key == QString::fromUtf8("pnpm"))
+    {
+        if (help)
+            return true;
+        const QString sub = blitzSubcommand(tokens);
+        return sub == QString::fromUtf8("list") || sub == QString::fromUtf8("ls")
+                || sub == QString::fromUtf8("view") || sub == QString::fromUtf8("info")
+                || sub == QString::fromUtf8("outdated") || sub == QString::fromUtf8("root")
+                || sub == QString::fromUtf8("bin") || sub == QString::fromUtf8("prefix")
+                || sub == QString::fromUtf8("help");
+    }
+    if (key == QString::fromUtf8("npx") || key == QString::fromUtf8("python")
+        || key == QString::fromUtf8("python3") || key == QString::fromUtf8("py")
+        || key == QString::fromUtf8("node") || key == QString::fromUtf8("perl")
+        || key == QString::fromUtf8("ruby") || key == QString::fromUtf8("php"))
+        return help;
+    return false;
+}
+
+static bool blitzCommandNeedsPermission(QString command, QString workDir,
+                                        ProjectWorkspace *workspace)
+{
+    if (!workspace || !workspace->contains(workDir))
+        return true;
+    const QStringList segments = commandSegments(command);
+    foreach (const QString &segment, segments)
+    {
+        if (blitzHasOutputRedirect(segment))
+            return true;
+        const QStringList tokens = blitzEffectiveTokens(segment);
+        if (tokens.isEmpty())
+            continue;
+        const QString key = blitzProgramKeyFromToken(tokens.first());
+        if (key.isEmpty())
+            continue;
+        const bool help = blitzTokensHaveHelpOrVersion(tokens);
+        if (key == QString::fromUtf8("cd") || key == QString::fromUtf8("chdir")
+            || key == QString::fromUtf8("set-location") || key == QString::fromUtf8("sl")
+            || key == QString::fromUtf8("pushd") || key == QString::fromUtf8("push-location"))
+        {
+            for (int i = 1; i < tokens.size(); ++i)
+            {
+                const QString a = tokens.at(i).trimmed();
+                if (a.isEmpty() || a.startsWith(QChar('-')) || a.startsWith(QChar('/')))
+                    continue;
+                if (tokenRefersOutside(a, workDir, workspace))
+                    return true;
+            }
+            continue;
+        }
+        if (key == QString::fromUtf8("popd") || key == QString::fromUtf8("pop-location")
+            || key == QString::fromUtf8("pwd") || key == QString::fromUtf8("get-location")
+            || key == QString::fromUtf8("gl") || key == QString::fromUtf8("echo")
+            || key == QString::fromUtf8("printf"))
+            continue;
+        if (help)
+            continue;
+        if (key == QString::fromUtf8("git"))
+        {
+            if (!blitzGitIsReadOnly(tokens, workDir, workspace))
+                return true;
+            continue;
+        }
+        if (key == QString::fromUtf8("reg"))
+        {
+            if (blitzSubcommand(tokens) == QString::fromUtf8("query"))
+                continue;
+            return true;
+        }
+        if (key == QString::fromUtf8("sc"))
+        {
+            if (blitzSubcommand(tokens) == QString::fromUtf8("query"))
+                continue;
+            return true;
+        }
+        if (isSystemWideProgram(key))
+            return true;
+        if (blitzProgramIsReadOnly(key, tokens))
+            continue;
+        return true;
+    }
+    return false;
+}
+
+static bool blitzRunCommandNeedsPermission(const QJsonObject &args, const QString &command,
+                                           ProjectWorkspace *workspace)
+{
+    if (!workspace)
+        return true;
+    QString workDir;
+    QString error;
+    const QString requestedDir = args.value(QString::fromUtf8("working_directory")).toString();
+    if (!workspace->resolveDirectory(requestedDir, &workDir, &error, true))
+        return true;
+    return blitzCommandNeedsPermission(command, workDir, workspace);
+}
+
+//----------------------------------------------
 
 //----------------------------------------------
 
@@ -1162,8 +1592,15 @@ QString RememberNoteTool::invoke(QString argumentsJson, bool *ok)
     const QString text = args.value(QString::fromUtf8("text")).toString();
     const QString description = args.value(QString::fromUtf8("description")).toString();
     const QString tags = args.value(QString::fromUtf8("tags")).toString();
+    WorkerManager *manager = qobject_cast<WorkerManager *>(_owner ? _owner->parent() : 0);
+    if (manager && manager->isBlitzProject())
+    {
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8("Project map and knowledge are unavailable in a blitz project.");
+    }
     KnowledgeStore *knowledge = KnowledgeStore::instance();
-    if (WorkerManager *manager = qobject_cast<WorkerManager *>(_owner ? _owner->parent() : 0))
+    if (manager)
         knowledge = manager->knowledgeStore();
     const QString id = knowledge->rememberNote(text, description, tags);
     if (id.isEmpty())
@@ -1243,8 +1680,15 @@ QString ForgetNoteTool::invoke(QString argumentsJson, bool *ok)
             *ok = false;
         return QString::fromUtf8("id is empty: pass the note id or a phrase from the note.");
     }
+    WorkerManager *manager = qobject_cast<WorkerManager *>(_owner ? _owner->parent() : 0);
+    if (manager && manager->isBlitzProject())
+    {
+        if (ok)
+            *ok = false;
+        return QString::fromUtf8("Project map and knowledge are unavailable in a blitz project.");
+    }
     KnowledgeStore *knowledge = KnowledgeStore::instance();
-    if (WorkerManager *manager = qobject_cast<WorkerManager *>(_owner ? _owner->parent() : 0))
+    if (manager)
         knowledge = manager->knowledgeStore();
     const int removed = knowledge->forgetNote(target);
     if (ok)
@@ -1964,7 +2408,7 @@ QString CompleteTaskTool::invoke(QString argumentsJson, bool *ok)
     }
 
     WorkerManager *manager = qobject_cast<WorkerManager *>(_owner->parent());
-    if (!lessons.isEmpty())
+    if (!lessons.isEmpty() && !(manager && manager->isBlitzProject()))
     {
         KnowledgeStore *knowledge = manager ? manager->knowledgeStore()
                                            : KnowledgeStore::instance();
@@ -2824,6 +3268,7 @@ RunCommandAgentTool::RunCommandAgentTool(ProjectWorkspace *workspace, Worker *ow
     , _runningShell(0)
     , _runningLoop(0)
     , _interrupted(false)
+    , _blitzCallApproved(false)
 {
 }
 
@@ -3513,6 +3958,50 @@ QString RunCommandAgentTool::invoke(QString argumentsJson, bool *ok)
             *ok = false;
         return QString::fromUtf8("Too many commands (%1); max %2 per run_command call.")
             .arg(commandList.size()).arg(TOOL_LIMIT("run_command", "commandsMax"));
+    }
+
+    _blitzCallApproved = false;
+    if (_owner && _owner->isBlitzRootWorker())
+    {
+        bool needsPermission = false;
+        foreach (const QString &c, commandList)
+        {
+            QJsonObject one = args;
+            one.insert(QString::fromUtf8("command"), c);
+            one.remove(QString::fromUtf8("commands"));
+            if (blitzRunCommandNeedsPermission(one, c, _workspace))
+            {
+                needsPermission = true;
+                break;
+            }
+        }
+        if (needsPermission)
+        {
+            QString workDir;
+            QString dirError;
+            const QString requestedDir =
+                    args.value(QString::fromUtf8("working_directory")).toString();
+            QString shownDir = requestedDir;
+            if (_workspace
+                && _workspace->resolveDirectory(requestedDir, &workDir, &dirError, true))
+                shownDir = QDir(_workspace->root()).relativeFilePath(workDir);
+            if (shownDir.isEmpty() || shownDir == QString::fromUtf8("."))
+                shownDir = _workspace ? _workspace->root() : QString();
+            const QString action = commandList.size() == 1
+                    ? QString::fromUtf8("Run command in directory %1:\n%2")
+                          .arg(shownDir, commandList.first())
+                    : QString::fromUtf8("Run commands in directory %1:\n%2")
+                          .arg(shownDir, commandList.join(QString::fromUtf8("\n")));
+            const QString decision = _owner->askPermission(action, false, QString());
+            if (!decision.startsWith(QString::fromUtf8("approved")))
+            {
+                if (ok)
+                    *ok = true;
+                return QString::fromUtf8("Command was not executed. User answer: %1")
+                        .arg(decision);
+            }
+            _blitzCallApproved = true;
+        }
     }
 
     if (commandList.size() == 1)
@@ -4255,26 +4744,34 @@ QString RunCommandAgentTool::runOne(QJsonObject args, bool *ok)
         ? QString::fromUtf8("Internet search in directory %1:\n%2").arg(relDir, command)
         : QString::fromUtf8("Run command in directory %1:\n%2").arg(relDir, command);
 
-    AppSettings *appSettings = AppSettings::instance();
-    const bool rememberable = !programKey.isEmpty();
     QString decision;
-    if (rememberable && appSettings->isCommandAlwaysAllowed(programKey))
-        decision = QString::fromUtf8("approved: always");
-    else if (webSearch)
-        decision = _owner->askPermission(action, rememberable, programKey);
-    else if (system && appSettings->systemSettingsControlEnabled())
-        decision = _owner->askPermission(action, rememberable, programKey);
-    else if (outside && appSettings->outsideFilesControlEnabled()
-             && appSettings->shellControlEnabled())
+    if (_owner && _owner->isBlitzRootWorker())
     {
-        // "Outside the project" for the shell matters only when general
-        // command-line control is on. Otherwise it fired on pipelines and environment variables.
-        decision = _owner->askPermission(action, rememberable, programKey);
-    }
-    else if (appSettings->shellControlEnabled())
-        decision = _owner->askPermission(action, rememberable, programKey);
-    else
+        // The classifier in invoke() has already asked once for the whole call.
         decision = QString::fromUtf8("approved");
+    }
+    else
+    {
+        AppSettings *appSettings = AppSettings::instance();
+        const bool rememberable = !programKey.isEmpty();
+        if (rememberable && appSettings->isCommandAlwaysAllowed(programKey))
+            decision = QString::fromUtf8("approved: always");
+        else if (webSearch)
+            decision = _owner->askPermission(action, rememberable, programKey);
+        else if (system && appSettings->systemSettingsControlEnabled())
+            decision = _owner->askPermission(action, rememberable, programKey);
+        else if (outside && appSettings->outsideFilesControlEnabled()
+                 && appSettings->shellControlEnabled())
+        {
+            // "Outside the project" for the shell matters only when general
+            // command-line control is on. Otherwise it fired on pipelines and environment variables.
+            decision = _owner->askPermission(action, rememberable, programKey);
+        }
+        else if (appSettings->shellControlEnabled())
+            decision = _owner->askPermission(action, rememberable, programKey);
+        else
+            decision = QString::fromUtf8("approved");
+    }
     if (!decision.startsWith(QString::fromUtf8("approved")))
     {
         if (ok)

@@ -296,6 +296,7 @@ bool ModelStore::download(const QString &id, QString *error)
     _percent.insert(id, 0);
     _received.insert(id, 0);
     startDownload(entry);
+    emit downloadStarted(id);
     return true;
 }
 

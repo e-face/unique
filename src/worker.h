@@ -148,6 +148,8 @@ public:
 
     int depth() const;
     bool isRoot() const;
+    /** True only for the main worker of a blitz project. */
+    bool isBlitzRootWorker() const;
     bool isTool() const;
     bool hasAnswered() const;
     bool isUserStopped() const;

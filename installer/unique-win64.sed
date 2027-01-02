@@ -21,11 +21,11 @@ AdminQuietInstCmd=%AdminQuietInstCmd%
 UserQuietInstCmd=%UserQuietInstCmd%
 SourceFiles=SourceFiles
 [Strings]
-InstallPrompt=Install Unique 0.5.6 (64-bit)?
+InstallPrompt=Install Unique 0.5.7 (64-bit)?
 DisplayLicense=
-FinishMessage=Unique 0.5.6 (64-bit) setup finished.
-TargetName=D:\PROJECTS\github\unique\dist\Unique-0.5.6-win64-setup.exe
-FriendlyName=Unique 0.5.6 (64-bit)
+FinishMessage=Unique 0.5.7 (64-bit) setup finished.
+TargetName=D:\PROJECTS\github\unique\dist\Unique-0.5.7-win64-setup.exe
+FriendlyName=Unique 0.5.7 (64-bit)
 AppLaunched=setup.cmd
 PostInstallCmd=<None>
 AdminQuietInstCmd=

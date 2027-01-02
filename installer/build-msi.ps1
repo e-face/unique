@@ -1,4 +1,4 @@
-﻿# Builds Unique-0.5.6-win32.msi and Unique-0.5.6-win64.msi from dist/stage-win32 and dist/stage-win64.
+﻿# Builds Unique-<version>-win32.msi and Unique-<version>-win64.msi from dist/stage-win32 and dist/stage-win64 (version from src\appversion.h).
 # -Only x86 or -Only x64 packages one architecture; without it both are built.
 param([string] $Only = '')
 $ErrorActionPreference = 'Stop'
@@ -20,6 +20,23 @@ if (-not (Test-Path -LiteralPath $wix))
 {
     throw "WiX не найден: $wix"
 }
+
+function Get-AppVersion
+{
+    $header = Join-Path $repo 'src\appversion.h'
+    if (-not (Test-Path -LiteralPath $header))
+    {
+        throw "Version header not found: $header"
+    }
+    $text = [System.IO.File]::ReadAllText($header)
+    $m = [System.Text.RegularExpressions.Regex]::Match($text, 'UNIQUE_APP_VERSION\s+"([^"]+)"')
+    if (-not $m.Success)
+    {
+        throw "Cannot read UNIQUE_APP_VERSION from $header"
+    }
+    return $m.Groups[1].Value
+}
+$version = Get-AppVersion
 
 function ConvertTo-MsiId([string] $relativePath)
 {
@@ -472,7 +489,7 @@ $builds = @(
         Stage = Join-Path $repo 'dist\stage-win32'
         UpgradeCode = '7C4E9A2B-1F6D-4C8A-9E3B-5A1D8F0C2E64'
         ShortcutGuid = '3B8E1D54-6A27-4F9C-8D10-C5E7A9B24F31'
-        Out = Join-Path $repo 'dist\Unique-0.5.6-win32.msi'
+        Out = Join-Path $repo ('dist\Unique-' + $version + '-win32.msi')
     },
     @{
         Arch = 'x64'
@@ -482,7 +499,7 @@ $builds = @(
         Stage = Join-Path $repo 'dist\stage-win64'
         UpgradeCode = '9E2A6C48-5B71-4D0F-A3E8-1C7F5D9B60A2'
         ShortcutGuid = '6F1C4A90-8D32-4E5B-B7A1-2D8E0C5F93B6'
-        Out = Join-Path $repo 'dist\Unique-0.5.6-win64.msi'
+        Out = Join-Path $repo ('dist\Unique-' + $version + '-win64.msi')
     }
 )
 
@@ -508,6 +525,7 @@ foreach ($build in $builds)
         -d ("UpgradeCode=" + $build.UpgradeCode) `
         -d ("ShortcutGuid=" + $build.ShortcutGuid) `
         -d ("ProgramFilesId=" + $build.ProgramFilesId) `
+        -d ("Version=" + $version + ".0") `
         -d ("Repo=" + ($repo -replace '\\', '/')) `
         -d ("FilesWxi=" + ($wxi -replace '\\', '/')) `
         -o $build.Out `

@@ -330,6 +330,34 @@ Reason: %1</source>
   <context>
     <name>ComposerInput</name>
     <message>
+      <source>Off</source>
+      <translation>关闭</translation>
+    </message>
+    <message>
+      <source>Low</source>
+      <translation>低</translation>
+    </message>
+    <message>
+      <source>Medium</source>
+      <translation>中</translation>
+    </message>
+    <message>
+      <source>High</source>
+      <translation>高</translation>
+    </message>
+    <message>
+      <source>Max</source>
+      <translation>最高</translation>
+    </message>
+    <message>
+      <source>Thinking level: %1</source>
+      <translation>思考级别：%1</translation>
+    </message>
+    <message>
+      <source>This model does not support thinking level control</source>
+      <translation>此模型不支持思考级别控制</translation>
+    </message>
+    <message>
       <location filename="../src/composerinput.cpp" line="472" />
       <source>Attach file</source>
       <translation>附加文件</translation>
@@ -2297,6 +2325,26 @@ Its folder and all files will be removed.</source>
       <source>The agent is working: this message will reach it at the next step</source>
       <translation>代理正在工作：此消息将在下一步送达</translation>
     </message>
+    <message>
+      <source>Downloading model %1: %2%</source>
+      <translation>正在下载模型 %1：%2%</translation>
+    </message>
+    <message>
+      <source>Downloading models: %1</source>
+      <translation>正在下载模型：%1</translation>
+    </message>
+    <message>
+      <source>Model loaded: %1</source>
+      <translation>模型已加载：%1</translation>
+    </message>
+    <message>
+      <source>Model download failed: %1</source>
+      <translation>模型下载失败：%1</translation>
+    </message>
+    <message>
+      <source>Model download failed: %1: %2</source>
+      <translation>模型下载失败：%1：%2</translation>
+    </message>
   </context>
   <context>
     <name>BlitzProjects</name>
@@ -2643,6 +2691,14 @@ Its folder and all files will be removed.</source>
   </context>
   <context>
     <name>QObject</name>
+    <message>
+      <source>supports thinking level</source>
+      <translation>支持思考级别</translation>
+    </message>
+    <message>
+      <source>supports thinking level=%1</source>
+      <translation>支持思考级别=%1</translation>
+    </message>
     <message>
       <location filename="../src/conversationwidget.cpp" line="2396" />
       <source>delegate</source>
@@ -3165,6 +3221,14 @@ Why: %1</source>
   </context>
   <context>
     <name>SettingsPage</name>
+    <message>
+      <source>Supports thinking level</source>
+      <translation>支持思考级别</translation>
+    </message>
+    <message>
+      <source>The profile's API accepts a thinking depth (reasoning_effort / enable_thinking / thinking). Known providers are detected automatically; tick this for a custom gateway.</source>
+      <translation>该配置的 API 接受思考深度（reasoning_effort / enable_thinking / thinking）。已知提供商会自动识别；自定义网关请勾选此项。</translation>
+    </message>
     <message>
       <source>Request autocomplete</source>
       <translation>请求自动补全</translation>
@@ -4546,6 +4610,22 @@ Accept the license and download the model?</source>
 %4
 
 接受许可证并下载模型？</translation>
+    </message>
+    <message>
+      <source>Blitz project root preset:</source>
+      <translation>Blitz 项目主工作器预设：</translation>
+    </message>
+    <message>
+      <source>Executor preset for the main worker of a blitz project. Only an executor preset can be selected; "Same as root preset" keeps the ordinary root executor preset.</source>
+      <translation>Blitz 项目主工作器的执行者预设。只能选择执行者预设；“与根预设相同”保留普通根执行者预设。</translation>
+    </message>
+    <message>
+      <source>Same as root preset</source>
+      <translation>与根预设相同</translation>
+    </message>
+    <message>
+      <source>preset not found: %1</source>
+      <translation>未找到预设：%1</translation>
     </message>
   </context>
   <context>

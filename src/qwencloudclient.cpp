@@ -97,5 +97,5 @@ void QwenCloudClient::decorateRequestBody(QJsonObject *root, const LlmRequest &r
 {
     if (!root)
         return;
-    root->insert(QString::fromUtf8("enable_thinking"), request.reasoning);
+    OpenAiCompatibleClient::decorateRequestBody(root, request);
 }

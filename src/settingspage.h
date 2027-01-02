@@ -111,9 +111,11 @@ private slots:
     void sltEditPreset();
     void sltEditPresetItem(QListWidgetItem *item);
     void sltRootPresetChanged();
+    void sltBlitzPresetChanged();
     void loadPresets();
     void scheduleLoadPresets();
     void fillRootPresetCombo();
+    void fillBlitzPresetCombo();
     void sltLanguageComboChanged(int index);
     void sltModelLanguageComboChanged(int index);
     void sltMcpAdd();
@@ -228,6 +230,7 @@ private:
     QComboBox   *_presetTypeCombo;
     QComboBox   *_presetProfileCombo;
     QComboBox   *_rootPresetCombo;
+    QComboBox   *_blitzPresetCombo;
     QPushButton *_addPresetButton;
     QPushButton *_copyPresetButton;
     QPushButton *_editPresetButton;

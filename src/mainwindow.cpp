@@ -302,6 +302,10 @@ struct ChatSaveJob
     QList<ChatSnapshot> dirty;
     QList<ChatSnapshot> index;
     QString activeId;
+    // Store folder of the project the job was built for. The job runs on a
+    // worker thread while the user may already have switched to another
+    // project; writing to the then active store deleted that project's chats.
+    QString storeDir;
 };
 
 //----------------------------------------------
@@ -309,8 +313,16 @@ struct ChatSaveJob
 static void writeChatSaveJob(const ChatSaveJob &job)
 {
     for (int i = 0; i < job.dirty.size(); ++i)
-        ChatStore::saveChat(job.dirty.at(i));
-    ChatStore::save(job.index, job.activeId);
+    {
+        if (job.storeDir.isEmpty())
+            ChatStore::saveChat(job.dirty.at(i));
+        else
+            ChatStore::saveChatInDir(job.storeDir, job.dirty.at(i));
+    }
+    if (job.storeDir.isEmpty())
+        ChatStore::save(job.index, job.activeId);
+    else
+        ChatStore::saveInDir(job.storeDir, job.index, job.activeId);
 }
 
 //----------------------------------------------
@@ -916,6 +928,11 @@ MainWindow::MainWindow(QWidget *parent)
     , _composerLiveAlpha(255)
     , _liveStatusLabel(0)
     , _progressBar(0)
+    , _modelDownloadLabel(0)
+    , _modelDownloadBar(0)
+    , _modelDownloadHideTimer(0)
+    , _modelDownloadNoticeActive(false)
+    , _modelDownloadNoticeOk(false)
     , _workTimeLabel(0)
     , _changedFilesLabel(0)
     , _addedLinesLabel(0)
@@ -1901,6 +1918,7 @@ void MainWindow::activateOpenProject(OpenProject *bundle)
     AppSettings::instance()->flushPersist();
     bundle->context->activate();
     applyBundleToWindow(bundle);
+    rememberOrdinaryProjectDir(bundle->root);
     AppSettings::instance()->notifyProjectActivated();
     syncBlitzNameForBundle(bundle);
     updateBundleUiAfterActivation();
@@ -1940,6 +1958,7 @@ void MainWindow::saveBundleChats(OpenProject *bundle, bool wait)
     if (!bundle || !bundle->context || !bundle->storeEnabled)
         return;
     ChatSaveJob job;
+    job.storeDir = bundle->context->storeDir();
     QWidget *current = bundle->tabs ? bundle->tabs->currentWidget() : 0;
     if (current)
     {
@@ -2260,7 +2279,7 @@ bool MainWindow::activateSessionTab(ChatSession *session, bool makeCurrent)
     int index = _tabs->indexOf(session->widget());
     if (index < 0)
     {
-        const QString title = (session->worker() && !session->worker()->isRoot())
+        const QString title = session->worker()
                 ? workerWindowTitle(session->worker()) : session->title();
         index = _tabs->addTab(session->widget(), iconForSession(session), title);
     }
@@ -3036,6 +3055,19 @@ void MainWindow::refreshBlitzList()
             rebuildOpenProjectsMenu();
             if (_projectDock)
                 _projectDock->refreshTitle();
+            foreach (OpenProject *bundle, _openProjects)
+            {
+                if (!bundle)
+                    continue;
+                if (QDir::cleanPath(bundle->root).compare(QDir::cleanPath(root),
+                                                         Qt::CaseInsensitive) != 0)
+                    continue;
+                foreach (ChatSession *session, bundle->sessions)
+                {
+                    if (session && session->worker() && session->worker()->isRoot())
+                        updateSessionTabTitle(session);
+                }
+            }
             if (_blitzList)
                 _blitzList->setFocus(Qt::OtherFocusReason);
         };
@@ -3200,6 +3232,11 @@ void MainWindow::syncBlitzNameForBundle(OpenProject *bundle)
     rebuildOpenProjectsMenu();
     if (_projectDock)
         _projectDock->refreshTitle();
+    foreach (ChatSession *session, bundle->sessions)
+    {
+        if (session && session->worker() && session->worker()->isRoot())
+            updateSessionTabTitle(session);
+    }
 }
 
 //----------------------------------------------
@@ -3785,7 +3822,10 @@ void MainWindow::sendRootComposerMessage(QString text, QJsonArray contentParts)
             session->agent()->injectContext(stopped);
     }
     // A real user request starts here: it is the clock of the knowledge base.
-    KnowledgeStore::instance()->bumpRequests();
+    // A blitz project never maintains the map or knowledge base.
+    const QString activeRoot = projectWorkspace() ? projectWorkspace()->root() : QString();
+    if (activeRoot.isEmpty() || !BlitzProjects::isBlitzRoot(activeRoot))
+        KnowledgeStore::instance()->bumpRequests();
     if (!contentParts.isEmpty())
     {
         session->agent()->setTurnAuthor(tr("User"));
@@ -4078,13 +4118,27 @@ void MainWindow::sltSaveSettings()
     // write also stores the window geometry, dock state and split sizes.
     saveAppWindowLayout();
     QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
+    QString projectDir;
     if (hasOpenProject()
             && !BlitzProjects::isBlitzRoot(projectWorkspace()->root()))
+        projectDir = QDir::cleanPath(projectWorkspace()->root());
+    else
+        projectDir = lastOrdinaryProjectDir();
+    if (projectDir.isEmpty())
+    {
+        for (int i = 0; i < _recentProjects.size(); ++i)
+        {
+            const QString recent = QDir::cleanPath(_recentProjects.at(i));
+            if (!recent.isEmpty() && !BlitzProjects::isBlitzRoot(recent))
+            {
+                projectDir = recent;
+                break;
+            }
+        }
+    }
+    if (!projectDir.isEmpty() && !BlitzProjects::isBlitzRoot(projectDir))
         settings.setValue(QString::fromUtf8("projectDir"),
-                          QDir::toNativeSeparators(projectWorkspace()->root()));
-    else if (!_recentProjects.isEmpty())
-        settings.setValue(QString::fromUtf8("projectDir"),
-                          QDir::toNativeSeparators(_recentProjects.first()));
+                          QDir::toNativeSeparators(projectDir));
     settings.setValue(QString::fromUtf8("recentProjects"), _recentProjects);
     settings.setValue(QString::fromUtf8("inspectRequests"),
                       _inspectRequestsCheck && _inspectRequestsCheck->isChecked());
@@ -4351,8 +4405,16 @@ QString MainWindow::workerWindowTitle(Worker *worker) const
             return tr("Tool: %1").arg(worker->toolName());
         role = tr("Tool");
     }
-    else if (worker->isRoot() && worker->personName().isEmpty())
-        return worker->session() ? worker->session()->title() : tr("Main chat");
+    else if (worker->isRoot())
+    {
+        const QString root = (worker->session() && worker->session()->agent())
+                ? worker->session()->agent()->projectDirectory() : QString();
+        if (!root.isEmpty() && BlitzProjects::isBlitzRoot(root))
+            return BlitzProjects::nameForRoot(root);
+        if (worker->personName().isEmpty())
+            return worker->session() ? worker->session()->title() : tr("Main chat");
+        role = tr("Executor");
+    }
     else
         role = tr("Executor");
     if (worker->isGroupInterlocutor())
@@ -5134,7 +5196,7 @@ void MainWindow::sltShowProjectSettings()
 
 QString MainWindow::teamSchemaPath() const
 {
-    if (!hasOpenProject() || !projectWorkspace())
+    if (!hasOpenProject() || !projectWorkspace() || activeProjectIsBlitz())
         return QString();
     const QString dir = AppSettings::projectStoreDir(projectWorkspace()->root());
     if (dir.isEmpty())
@@ -5236,7 +5298,8 @@ void MainWindow::storeTeamSchema(TeamSchemaDialog &dialog, bool insertIntoQuery)
 
 void MainWindow::sltCreateTeamSchema()
 {
-    if (!hasOpenProject() || !_composer || !projectAwaitingFirstQuery())
+    if (!hasOpenProject() || activeProjectIsBlitz() || !_composer
+        || !projectAwaitingFirstQuery())
         return;
     TeamSchemaDialog dialog(this);
     if (dialog.exec() != QDialog::Accepted)
@@ -5248,7 +5311,7 @@ void MainWindow::sltCreateTeamSchema()
 
 void MainWindow::sltShowMySchema()
 {
-    if (!hasOpenProject() || !hasSavedTeamSchema())
+    if (!hasOpenProject() || activeProjectIsBlitz() || !hasSavedTeamSchema())
         return;
     TeamSchemaDialog dialog(this);
     dialog.setReviewMode(true);
@@ -7262,6 +7325,33 @@ void MainWindow::setupUi()
     _progressBar->hide();
     statusBar()->addPermanentWidget(_progressBar);
 
+    _modelDownloadLabel = new QLabel(statusBar());
+    _modelDownloadLabel->setObjectName(QString::fromUtf8("statusModelDownload"));
+    _modelDownloadLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    _modelDownloadLabel->hide();
+    statusBar()->addPermanentWidget(_modelDownloadLabel);
+
+    _modelDownloadBar = new QProgressBar(statusBar());
+    _modelDownloadBar->setObjectName(QString::fromUtf8("statusModelDownloadBar"));
+    _modelDownloadBar->setRange(0, 100);
+    _modelDownloadBar->setValue(0);
+    _modelDownloadBar->setTextVisible(false);
+    _modelDownloadBar->setFixedWidth(140);
+    _modelDownloadBar->setMaximumHeight(14);
+    _modelDownloadBar->hide();
+    statusBar()->addPermanentWidget(_modelDownloadBar);
+
+    _modelDownloadHideTimer = new QTimer(this);
+    _modelDownloadHideTimer->setSingleShot(true);
+    connect(_modelDownloadHideTimer, SIGNAL(timeout()),
+            this, SLOT(sltHideModelDownloadStatus()));
+    connect(ModelStore::instance(), SIGNAL(downloadStarted(QString)),
+            this, SLOT(sltModelDownloadStarted(QString)));
+    connect(ModelStore::instance(), SIGNAL(progressChanged(QString,int)),
+            this, SLOT(sltModelDownloadProgress(QString,int)));
+    connect(ModelStore::instance(), SIGNAL(downloadFinished(QString,bool,QString)),
+            this, SLOT(sltModelDownloadFinished(QString,bool,QString)));
+
     _liveStatusLabel = new QLabel(statusBar());
     _liveStatusLabel->setObjectName(QString::fromUtf8("statusLiveAction"));
     _liveStatusLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
@@ -8317,6 +8407,7 @@ void MainWindow::retranslateUi()
     }
     if (_composerBar)
         _composerBar->retranslateUi();
+    renderModelDownloadStatus();
     QToolBar *toolbar = findChild<QToolBar *>(QString::fromUtf8("mainToolBar"));
     if (toolbar)
         toolbar->setWindowTitle(tr("Panel"));
@@ -8581,6 +8672,14 @@ ChatSession *MainWindow::createSession(QString id, QString title)
         session->setStoreDir(context->storeDir());
         session->agent()->setProjectContext(context);
     }
+    // Tokens are counted for every project session from the moment it exists: a
+    // session whose chat tab is not open yet (a freshly created project, chats
+    // restored from disk) still feeds the project statistics.
+    if (session->agent())
+    {
+        connect(session->agent(), SIGNAL(usageUpdated(int,int,int,int)),
+                this, SLOT(sltUsageUpdated(int,int,int,int)), Qt::UniqueConnection);
+    }
     if (!_loadingProject)
         attachSessionUi(session);
     applyClientToSession(session);
@@ -8606,6 +8705,10 @@ void MainWindow::attachSessionUi(ChatSession *session)
     ConversationWidget *chat = new ConversationWidget();
     chat->applyTheme();
     chat->setAgent(session->agent());
+    // The captions are known before the feed is replayed: a widget built while
+    // a project is loaded from disk has no applyWorkerUi() call behind it.
+    if (session->worker())
+        chat->setAuthorLabels(tr("You"), workerWindowTitle(session->worker()));
     connect(chat, SIGNAL(sendRequested(QString)),
             this, SLOT(sltSendRequested(QString)));
     connect(chat, SIGNAL(stopRequested()),
@@ -8685,6 +8788,7 @@ void MainWindow::applyClientToSession(ChatSession *session)
                 extraBody = fromCatalog;
         }
         localClient->setExtraBody(extraBody);
+        localClient->setSupportsReasoning(profile.supportsReasoning);
     }
     session->agent()->applyProfileLimits(profile);
 
@@ -8871,16 +8975,27 @@ void MainWindow::loadOpenChats()
     _pendingActiveId = activeId;
     const int total = shots.size();
     beginStatusProgress(tr("Loading chats"), total);
+    const WorkerPreset blitzPreset =
+        (_workers && _workers->isBlitzProject())
+            ? AppSettings::instance()->blitzWorkerPreset() : WorkerPreset();
     int i = 0;
     foreach (const ChatSnapshot &shot, shots)
     {
         ++i;
         ChatSession *session = createSession(shot.id, shot.title);
         const WorkerType type = workerTypeFromString(shot.workerType);
+        QString llmProfileId = shot.llmProfileId;
+        QString presetId = shot.presetId;
+        if (!blitzPreset.id.isEmpty() && type != WorkerTypeTool
+            && shot.parentId.trimmed().isEmpty())
+        {
+            llmProfileId = blitzPreset.profileId.trimmed();
+            presetId = blitzPreset.id;
+        }
         Worker *worker = _workers->createWorker(type, shot.id, session, 0, shot.task,
-                                                shot.llmProfileId);
-        if (!shot.presetId.isEmpty())
-            worker->setPresetId(shot.presetId);
+                                                llmProfileId);
+        if (!presetId.isEmpty())
+            worker->setPresetId(presetId);
         worker->setTitle(shot.workerTitle);
         if (!shot.personName.isEmpty())
             worker->setPersonName(shot.personName);
@@ -8948,6 +9063,10 @@ void MainWindow::saveOpenChats(bool wait)
 {
     if (!_projectStoreEnabled)
         return;
+    // A pending save timer must not run while a project is loading: its sessions
+    // do not exist yet and an empty list would delete that project's chat files.
+    if (_loadingProject || _resetting)
+        return;
     saveProjectUiState();
     if (_journal)
         _journal->flushPersist();
@@ -8960,6 +9079,7 @@ void MainWindow::saveOpenChats(bool wait)
     }
 
     ChatSaveJob job;
+    job.storeDir = ChatStore::storeDir();
     ChatSession *active = currentSession();
     if (active)
         job.activeId = active->id();
@@ -9176,6 +9296,131 @@ void MainWindow::sltUiBeat()
 //----------------------------------------------
 
 
+
+//----------------------------------------------
+
+QString MainWindow::modelDisplayName(const QString &id) const
+{
+    const LocalModel entry = ModelStore::instance()->model(id);
+    const QString name = entry.name.trimmed();
+    return name.isEmpty() ? id.trimmed() : name;
+}
+
+//----------------------------------------------
+
+void MainWindow::renderModelDownloadStatus()
+{
+    if (!_modelDownloadLabel || !_modelDownloadBar)
+        return;
+    if (!_modelDownloads.isEmpty())
+    {
+        int sum = 0;
+        QStringList parts;
+        for (QMap<QString, int>::const_iterator it = _modelDownloads.constBegin();
+             it != _modelDownloads.constEnd(); ++it)
+        {
+            const int pct = qBound(0, it.value(), 100);
+            sum += pct;
+            const QString name = modelDisplayName(it.key());
+            if (_modelDownloads.size() == 1)
+                parts << tr("Downloading model %1: %2%").arg(name).arg(pct);
+            else
+                parts << QString::fromUtf8("%1 %2%").arg(name).arg(pct);
+        }
+        const QString text = (_modelDownloads.size() == 1)
+                ? parts.first()
+                : tr("Downloading models: %1")
+                      .arg(parts.join(QString::fromUtf8(", ")));
+        _modelDownloadLabel->setText(text);
+        _modelDownloadLabel->show();
+        _modelDownloadBar->setValue(sum / _modelDownloads.size());
+        _modelDownloadBar->show();
+        return;
+    }
+    if (_modelDownloadNoticeActive)
+    {
+        const QString name = modelDisplayName(_modelDownloadNoticeId);
+        QString text;
+        if (_modelDownloadNoticeOk)
+            text = tr("Model loaded: %1").arg(name);
+        else if (_modelDownloadNoticeError.trimmed().isEmpty())
+            text = tr("Model download failed: %1").arg(name);
+        else
+            text = tr("Model download failed: %1: %2")
+                       .arg(name, _modelDownloadNoticeError.trimmed());
+        _modelDownloadLabel->setText(text);
+        _modelDownloadLabel->show();
+        _modelDownloadBar->hide();
+        return;
+    }
+    _modelDownloadLabel->hide();
+    _modelDownloadBar->hide();
+}
+
+//----------------------------------------------
+
+void MainWindow::sltModelDownloadStarted(const QString &id)
+{
+    if (id.trimmed().isEmpty())
+        return;
+    _modelDownloads.insert(id, 0);
+    _modelDownloadNoticeActive = false;
+    if (_modelDownloadHideTimer)
+        _modelDownloadHideTimer->stop();
+    renderModelDownloadStatus();
+}
+
+//----------------------------------------------
+
+void MainWindow::sltModelDownloadProgress(const QString &id, int percent)
+{
+    if (id.trimmed().isEmpty())
+        return;
+    if (percent < 0)
+        _modelDownloads.remove(id);
+    else
+    {
+        _modelDownloads.insert(id, qBound(0, percent, 100));
+        _modelDownloadNoticeActive = false;
+    }
+    if (_modelDownloadHideTimer)
+        _modelDownloadHideTimer->stop();
+    renderModelDownloadStatus();
+}
+
+//----------------------------------------------
+
+void MainWindow::sltModelDownloadFinished(const QString &id, bool ok, const QString &error)
+{
+    _modelDownloads.remove(id);
+    if (!_modelDownloads.isEmpty())
+    {
+        renderModelDownloadStatus();
+        return;
+    }
+    _modelDownloadNoticeActive = true;
+    _modelDownloadNoticeOk = ok;
+    _modelDownloadNoticeId = id;
+    _modelDownloadNoticeError = error;
+    renderModelDownloadStatus();
+    if (_modelDownloadHideTimer)
+        _modelDownloadHideTimer->start(ok ? 5000 : 8000);
+}
+
+//----------------------------------------------
+
+void MainWindow::sltHideModelDownloadStatus()
+{
+    if (!_modelDownloads.isEmpty())
+    {
+        renderModelDownloadStatus();
+        return;
+    }
+    _modelDownloadNoticeActive = false;
+    _modelDownloadNoticeId.clear();
+    _modelDownloadNoticeError.clear();
+    renderModelDownloadStatus();
+}
 
 //----------------------------------------------
 
@@ -9418,7 +9663,7 @@ void MainWindow::openTabByKey(const QString &key, bool makeCurrent)
             if (!session->widget())
                 continue;
             session->ensureContentLoaded();
-            const QString title = (session->worker() && !session->worker()->isRoot())
+            const QString title = session->worker()
                                   ? workerWindowTitle(session->worker())
                                   : session->title();
             int index = _tabs->indexOf(session->widget());
@@ -9866,12 +10111,50 @@ bool MainWindow::hasOpenProject() const
 
 //----------------------------------------------
 
+QString MainWindow::lastOrdinaryProjectDir() const
+{
+    QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
+    const QString stored =
+            QDir::cleanPath(settings.value(QString::fromUtf8("projectDir")).toString().trimmed());
+    // A value that points into the blitz folder is never used for ordinary projects.
+    if (!stored.isEmpty() && !BlitzProjects::isBlitzRoot(stored) && QDir(stored).exists())
+        return stored;
+    return QString();
+}
+
+//----------------------------------------------
+
+void MainWindow::rememberOrdinaryProjectDir(const QString &root)
+{
+    const QString path = QDir::cleanPath(root.trimmed());
+    if (path.isEmpty() || !QDir(path).exists() || BlitzProjects::isBlitzRoot(path))
+        return;
+    QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
+    settings.setValue(QString::fromUtf8("projectDir"), QDir::toNativeSeparators(path));
+    settings.sync();
+}
+
+//----------------------------------------------
+
 QString MainWindow::projectDialogStartPath() const
 {
+    // An open ordinary project is the reference; a blitz project lives in the
+    // profile folder and must not pull ordinary project dialogs into it.
     if (hasOpenProject())
-        return projectWorkspace()->root();
-    if (!_recentProjects.isEmpty())
-        return _recentProjects.first();
+    {
+        const QString root = QDir::cleanPath(projectWorkspace()->root());
+        if (!BlitzProjects::isBlitzRoot(root))
+            return root;
+    }
+    const QString last = lastOrdinaryProjectDir();
+    if (!last.isEmpty())
+        return last;
+    for (int i = 0; i < _recentProjects.size(); ++i)
+    {
+        const QString recent = QDir::cleanPath(_recentProjects.at(i));
+        if (!recent.isEmpty() && !BlitzProjects::isBlitzRoot(recent))
+            return recent;
+    }
     return QDir::homePath();
 }
 
@@ -9892,6 +10175,7 @@ void MainWindow::rememberRecentProject(QString root)
     // A project that is already in the list moves to the newest place: the old
     // entry is removed, so the list has no repeats (see recentprojects.h).
     RecentProjects::remember(&_recentProjects, path);
+    rememberOrdinaryProjectDir(path);
     rebuildRecentProjectsMenu();
     updateProjectActions();
 }
@@ -9980,9 +10264,25 @@ void MainWindow::updateProjectActions()
         }
     }
     if (_projectSchemaAction)
-        _projectSchemaAction->setEnabled(hasProject && projectAwaitingFirstQuery());
+    {
+        _projectSchemaAction->setVisible(!activeProjectIsBlitz());
+        _projectSchemaAction->setEnabled(hasProject && !activeProjectIsBlitz()
+                                         && projectAwaitingFirstQuery());
+    }
     if (_projectMySchemaAction)
-        _projectMySchemaAction->setEnabled(hasProject && hasSavedTeamSchema());
+    {
+        _projectMySchemaAction->setVisible(!activeProjectIsBlitz());
+        _projectMySchemaAction->setEnabled(hasProject && !activeProjectIsBlitz()
+                                           && hasSavedTeamSchema());
+    }
+}
+
+//----------------------------------------------
+
+bool MainWindow::activeProjectIsBlitz() const
+{
+    return hasOpenProject() && projectWorkspace()
+           && BlitzProjects::isBlitzRoot(projectWorkspace()->root());
 }
 
 //----------------------------------------------
@@ -10415,7 +10715,10 @@ void MainWindow::restoreSessionContent(ChatSession *session)
     session->ensureContentLoaded();
     ConversationWidget *widget = session->widget();
     if (widget->displayLog().isEmpty() && session->agent())
+    {
         widget->restoreFromHistory(session->agent()->history());
+        session->mergeJournalMessages();
+    }
 
     Worker *worker = session->worker();
     if (!worker)
@@ -10471,7 +10774,8 @@ void MainWindow::updateComposerState()
     const bool composerOn = hasOpenProject() && !_resetting;
     _composerBar->setComposerEnabled(composerOn);
     _composerBar->setReadOnly(false);
-    _composerBar->setSchemaAvailable(projectAwaitingFirstQuery());
+    _composerBar->setSchemaAvailable(projectAwaitingFirstQuery()
+                                     && !activeProjectIsBlitz());
     _composerBar->setSendEnabled(canSend);
     if (canClarify)
         _composerBar->setPlaceholder(
@@ -10482,6 +10786,7 @@ void MainWindow::updateComposerState()
     refreshContextMeter();
 
     const LlmProfile profile = profileForComposerTarget();
+    _composerBar->setThinkingAvailable(AppSettings::profileSupportsThinking(profile));
     ModelCapabilities caps =
         ModelCapabilityService::instance()->cachedOrHeuristic(profile);
     // If it is still only a heuristic, ask the API catalog once, for any modality.

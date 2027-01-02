@@ -114,7 +114,7 @@ public:
      * @brief When false, this agent does not ask the model to reason.
      *        Tools stay off: a long chain of thought is what makes a tool look stuck.
      */
-    void setUseReasoning(bool enabled);
+    void setThinkingEnabled(bool enabled);
 
     bool isBusy() const;
     /**
@@ -135,6 +135,15 @@ public:
      *        finish_task/complete_task; enabled for the visible chat session.
      */
     void setAskUserOnUnplannedStop(bool on);
+    /**
+     * @brief A plain-text reply ends the blitz turn as the answer to the user.
+     *
+     * The short blitz prompt asks for finish_task, but a model that answered in
+     * plain text has already delivered the answer. Sending the same history again
+     * only makes it repeat itself (four blind resends were observed), so in a
+     * blitz project a non-empty text reply is accepted: no repeat and no question.
+     */
+    void setPlainTextAnswerIsFinal(bool on);
     /** How many unplanned stops happened in a row; zero after a normal finish. */
     void resetUnplannedStopAttempts();
     /** Raises the in-chat question about ending the cycle. */
@@ -169,6 +178,7 @@ public:
     void deliverTaskReport(const QString &report);
     bool                _replyTextSuppressed;
     bool                _askUserOnUnplannedStop;
+    bool                _plainTextAnswerIsFinal;
     int                 _unplannedStopAttempts;
     void holdForExternal();
     /** Pairs with holdForExternal: the wait is over, the loop may go on. */
@@ -322,6 +332,7 @@ private:
     void ensureToolCallIds(LlmMessage *message) const;
     bool isBrokenToolHistoryError(QString error) const;
     QString effectiveSystemPrompt() const;
+    ThinkingLevel currentThinkingLevel() const;
     bool historyIsOnlySystem() const;
     QList<LlmTool> toolsForRequest() const;
     void gateInspect(QString title, QString text, bool isResponse);
@@ -369,13 +380,15 @@ private:
     QString            _modelRequestProfile;
     QString            _modelRequestProfileName;
     QString            _modelRequestModel;
+    /** Thinking level sent with the pending request (off/low/medium/high/max). */
+    QString            _modelRequestThinking;
     int                _modelRequestUserNumber;
     bool               _busy;
     bool               _compactThenChat;
     bool               _overflowRetried;
     bool               _inspectRequests;
     bool               _inspectResponses;
-    bool               _useReasoning;
+    bool               _thinkingEnabled;
     bool               _stopAfterTools;
     bool               _heldForExternal;
     bool               _waitingToolBudget;

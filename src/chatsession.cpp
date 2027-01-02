@@ -259,6 +259,18 @@ ConversationWidget *ChatSession::widget() const
 void ChatSession::setWidget(ConversationWidget *widget)
 {
     _widget = widget;
+    // Content may already be loaded from disk while the chat tab was not built
+    // yet (the root chat is read eagerly, before its widget exists). The feed
+    // read from the file belongs to that content: hand it to the widget as
+    // soon as it appears, otherwise the chat rebuilds the feed from the folded
+    // history and every older message looks lost.
+    if (!_widget || !_contentLoaded)
+        return;
+    if (_widget->displayLog().isEmpty() && !_storedDisplay.isEmpty())
+    {
+        _widget->restoreDisplayLog(_storedDisplay);
+        mergeJournalMessages();
+    }
 }
 
 //----------------------------------------------
@@ -336,8 +348,132 @@ void ChatSession::ensureContentLoaded()
 
 //----------------------------------------------
 
+static QString normalizedFeedText(const QString &text)
+{
+    QString out;
+    out.reserve(text.size());
+    bool space = false;
+    for (int i = 0; i < text.size(); ++i)
+    {
+        const QChar c = text.at(i);
+        if (c.isSpace())
+        {
+            space = true;
+            continue;
+        }
+        if (space && !out.isEmpty())
+            out.append(QChar(' '));
+        space = false;
+        out.append(c);
+    }
+    return out;
+}
+
+// A journal record and a feed bubble describe the same message when the record
+// text sits inside the bubble text (both are the full message text).
+static bool feedTextMatches(const QString &feedNormalized, const QString &entryNormalized)
+{
+    if (entryNormalized.isEmpty() || feedNormalized.isEmpty())
+        return false;
+    const QString head = entryNormalized.left(qMin(entryNormalized.size(), 160));
+    return feedNormalized.contains(head);
+}
+
+//----------------------------------------------
+
+void ChatSession::mergeJournalMessages()
+{
+    if (!_widget || _id.isEmpty())
+        return;
+    const QString dir = _storeDir.trimmed().isEmpty() ? ChatStore::storeDir() : _storeDir;
+    if (dir.trimmed().isEmpty())
+        return;
+    QFile file(dir + QString::fromUtf8("/journal.json"));
+    if (!file.exists() || !file.open(QIODevice::ReadOnly))
+        return;
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !document.isObject())
+        return;
+    const QJsonArray entries =
+            document.object().value(QString::fromUtf8("entries")).toArray();
+    QList<ChatDisplayItem> journal;
+    QStringList journalKeys;
+    QSet<QString> seenKeys;
+    for (int i = 0; i < entries.size(); ++i)
+    {
+        const QJsonObject object = entries.at(i).toObject();
+        if (object.value(QString::fromUtf8("workerId")).toString().trimmed() != _id)
+            continue;
+        const QString text = object.value(QString::fromUtf8("text")).toString();
+        const QString key = normalizedFeedText(text);
+        if (key.isEmpty() || seenKeys.contains(key))
+            continue;
+        seenKeys.insert(key);
+        const bool fromUser = object.value(QString::fromUtf8("fromUser")).toBool();
+        ChatDisplayItem item;
+        item.kind = fromUser ? QString::fromUtf8("user") : QString::fromUtf8("assistant");
+        item.title = item.kind;      // the widget localizes captions by kind
+        item.authorKey = item.kind;
+        item.text = text;
+        journal.append(item);
+        journalKeys.append(key);
+    }
+    if (journal.isEmpty())
+        return;
+    const QList<ChatDisplayItem> feed = _widget->displayLog();
+    QStringList feedKeys;
+    for (int i = 0; i < feed.size(); ++i)
+        feedKeys.append(normalizedFeedText(feed.at(i).text));
+
+    QList<ChatDisplayItem> merged;
+    int f = 0;
+    bool added = false;
+    for (int k = 0; k < journal.size(); ++k)
+    {
+        const QString &key = journalKeys.at(k);
+        int match = -1;
+        for (int i = f; i < feed.size(); ++i)
+        {
+            if (feedTextMatches(feedKeys.at(i), key))
+            {
+                match = i;
+                break;
+            }
+        }
+        if (match < 0)
+        {
+            bool seen = false;
+            for (int i = 0; i < f; ++i)
+            {
+                if (feedTextMatches(feedKeys.at(i), key))
+                {
+                    seen = true;
+                    break;
+                }
+            }
+            if (seen)
+                continue;
+            merged.append(journal.at(k));
+            added = true;
+            continue;
+        }
+        while (f <= match)
+            merged.append(feed.at(f++));
+    }
+    while (f < feed.size())
+        merged.append(feed.at(f++));
+    if (!added || merged.size() <= feed.size())
+        return;
+    _widget->restoreDisplayLog(merged);
+    markContentDirty();
+}
+
+//----------------------------------------------
+
 void ChatSession::applyContent(const ChatSnapshot &shot)
 {
+    _storedDisplay = shot.display;
     if (_agent)
         _agent->setHistory(shot.history);
     if (_widget)
@@ -351,6 +487,9 @@ void ChatSession::applyContent(const ChatSnapshot &shot)
     _contentDirty = false;
     if (_agent)
         _agent->refreshContextUsage();
+    // A chat file may lack messages (an old file without a feed, or a feed
+    // rebuilt from the folded history): the project journal still has them.
+    mergeJournalMessages();
 }
 
 //----------------------------------------------
@@ -370,6 +509,18 @@ ChatSnapshot ChatSession::snapshot(bool sealing) const
     }
     if (_contentLoaded && _widget)
         shot.display = _widget->displayLog();
+    else if (_contentLoaded && !_id.isEmpty())
+    {
+        // Content is loaded but the chat widget is not attached: the stored
+        // feed must survive, otherwise the write would erase the conversation
+        // that is still on disk (it shows up lost on the next project load).
+        ChatSnapshot stored;
+        const bool read = _storeDir.isEmpty()
+                ? ChatStore::loadChat(_id, &stored)
+                : ChatStore::loadChatInDir(_storeDir, _id, &stored);
+        if (read)
+            shot.display = stored.display;
+    }
     if (_worker)
     {
         shot.workerType = workerTypeToString(_worker->type());
@@ -1095,7 +1246,17 @@ bool ChatStore::readJsonFile(QString path, QJsonObject *root)
 
 bool ChatStore::saveChat(const ChatSnapshot &shot)
 {
-    if (chatProjectRoot().isEmpty() || shot.id.isEmpty())
+    if (chatProjectRoot().isEmpty())
+        return false;
+    return saveChatInDir(storeDir(), shot);
+}
+
+//----------------------------------------------
+
+bool ChatStore::saveChatInDir(const QString &storeDir, const ChatSnapshot &shot)
+{
+    const QString store = QDir::cleanPath(storeDir.trimmed());
+    if (store.isEmpty() || shot.id.isEmpty())
         return false;
     QJsonObject object = snapshotMetaToJson(shot);
     QJsonArray history;
@@ -1106,7 +1267,9 @@ bool ChatStore::saveChat(const ChatSnapshot &shot)
     foreach (const ChatDisplayItem &item, shot.display)
         display.append(displayToJson(item));
     object.insert(QString::fromUtf8("display"), display);
-    return writeJsonFile(chatFilePath(shot.id), object);
+    const QString path = store + QString::fromUtf8("/chats") + QChar('/')
+            + safeId(shot.id) + QString::fromUtf8(".json");
+    return writeJsonFile(path, object);
 }
 
 //----------------------------------------------
@@ -1183,6 +1346,17 @@ bool ChatStore::save(const QList<ChatSnapshot> &chats, QString activeId)
 {
     if (chatProjectRoot().isEmpty())
         return false;
+    return saveInDir(storeDir(), chats, activeId);
+}
+
+//----------------------------------------------
+
+bool ChatStore::saveInDir(const QString &storeDir, const QList<ChatSnapshot> &chats,
+                          QString activeId)
+{
+    const QString store = QDir::cleanPath(storeDir.trimmed());
+    if (store.isEmpty())
+        return false;
     QSet<QString> keep;
     QJsonArray list;
     foreach (const ChatSnapshot &shot, chats)
@@ -1193,7 +1367,7 @@ bool ChatStore::save(const QList<ChatSnapshot> &chats, QString activeId)
         list.append(snapshotMetaToJson(shot));
     }
 
-    QDir dir(chatsDir());
+    QDir dir(store + QString::fromUtf8("/chats"));
     const QStringList files = dir.entryList(QStringList() << QString::fromUtf8("*.json"),
                                             QDir::Files);
     foreach (const QString &name, files)
@@ -1211,7 +1385,7 @@ bool ChatStore::save(const QList<ChatSnapshot> &chats, QString activeId)
     // Write the index only when it actually changed.
     static QString    s_lastIndexPath;
     static QByteArray s_lastIndexBytes;
-    const QString path = indexPath();
+    const QString path = store + QString::fromUtf8("/chats.json");
     const QByteArray bytes = QJsonDocument(root).toJson(QJsonDocument::Compact);
     if (path == s_lastIndexPath && bytes == s_lastIndexBytes && QFileInfo(path).exists())
         return true;

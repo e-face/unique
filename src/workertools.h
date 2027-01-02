@@ -264,6 +264,7 @@ private:
     ShellWindow      *_runningShell;
     QEventLoop       *_runningLoop;
     bool              _interrupted;
+    bool              _blitzCallApproved;
 };
 
 //----------------------------------------------

@@ -185,6 +185,7 @@ SettingsPage::SettingsPage(SettingsKind kind, QWidget *parent)
     , _presetTypeCombo(0)
     , _presetProfileCombo(0)
     , _rootPresetCombo(0)
+    , _blitzPresetCombo(0)
     , _addPresetButton(0)
     , _copyPresetButton(0)
     , _editPresetButton(0)
@@ -634,6 +635,16 @@ void SettingsPage::retranslateUi()
     }
     if (_rootForm && _rootPresetCombo)
         setFormLabelText(_rootForm, _rootPresetCombo, tr("Root executor preset:"));
+    if (_blitzPresetCombo)
+    {
+        _blitzPresetCombo->setToolTip(
+            tr("Executor preset for the main worker of a blitz project. "
+               "Only an executor preset can be selected; \"Same as root preset\" "
+               "keeps the ordinary root executor preset."));
+    }
+    if (_rootForm && _blitzPresetCombo)
+        setFormLabelText(_rootForm, _blitzPresetCombo, tr("Blitz project root preset:"));
+    fillBlitzPresetCombo();
 
     if (_maxDepthSpin)
         _maxDepthSpin->setToolTip(tr("The main chat is level 0. "
@@ -1151,6 +1162,15 @@ QWidget *SettingsPage::buildWorkersBox()
                 this, SLOT(sltRootPresetChanged()));
         _rootForm = new QFormLayout();
         _rootForm->addRow(tr("Root executor preset:"), _rootPresetCombo);
+        _blitzPresetCombo = new QComboBox(box);
+        _blitzPresetCombo->setMinimumWidth(280);
+        _blitzPresetCombo->setToolTip(
+            tr("Executor preset for the main worker of a blitz project. "
+               "Only an executor preset can be selected; \"Same as root preset\" "
+               "keeps the ordinary root executor preset."));
+        connect(_blitzPresetCombo, SIGNAL(currentIndexChanged(int)),
+                this, SLOT(sltBlitzPresetChanged()));
+        _rootForm->addRow(tr("Blitz project root preset:"), _blitzPresetCombo);
         layout->addLayout(_rootForm);
     }
 
@@ -1323,6 +1343,7 @@ void SettingsPage::loadPresets()
     refreshPresetPreview();
     updatePresetActionButtons();
     fillRootPresetCombo();
+    fillBlitzPresetCombo();
     _updatingPresets = false;
 }
 
@@ -1358,6 +1379,45 @@ void SettingsPage::sltRootPresetChanged()
     const QString id = _rootPresetCombo->currentData().toString();
     if (!id.isEmpty())
         AppSettings::instance()->setRootWorkerPresetId(_kind, id);
+}
+
+//----------------------------------------------
+
+void SettingsPage::fillBlitzPresetCombo()
+{
+    if (!_blitzPresetCombo)
+        return;
+    AppSettings *s = AppSettings::instance();
+    const QString current = s->blitzWorkerPresetId();
+    const QSignalBlocker blocker(_blitzPresetCombo);
+    _blitzPresetCombo->clear();
+    _blitzPresetCombo->addItem(tr("Same as root preset"), QString());
+    foreach (const WorkerPreset &preset, s->workerPresets(_kind))
+    {
+        if (preset.type != WorkerTypeExecutor)
+            continue;
+        _blitzPresetCombo->addItem(presetListLabel(preset), preset.id);
+    }
+    int index = _blitzPresetCombo->findData(current);
+    if (index < 0 && !current.isEmpty())
+    {
+        _blitzPresetCombo->addItem(tr("preset not found: %1").arg(current), current);
+        index = _blitzPresetCombo->count() - 1;
+    }
+    if (index < 0)
+        index = 0;
+    if (_blitzPresetCombo->count() > 0)
+        _blitzPresetCombo->setCurrentIndex(index);
+}
+
+//----------------------------------------------
+
+void SettingsPage::sltBlitzPresetChanged()
+{
+    if (_updatingPresets || !_blitzPresetCombo)
+        return;
+    AppSettings::instance()->setBlitzWorkerPresetId(
+        _blitzPresetCombo->currentData().toString());
 }
 
 //----------------------------------------------
@@ -2201,6 +2261,8 @@ bool SettingsPage::runProfileDialog(LlmProfile *profile, bool isNew)
 
     QPushButton *capButton = new QPushButton(tr("model window"), &dialog);
     capButton->setToolTip(tr("Use the window size obtained from API /models."));
+    QCheckBox *reasoningCheck = new QCheckBox(tr("Supports thinking level"), &dialog);
+    reasoningCheck->setToolTip(tr("The profile's API accepts a thinking depth (reasoning_effort / enable_thinking / thinking). Known providers are detected automatically; tick this for a custom gateway."));
 
     auto updateCapMode = [&]() {
         const QString baseUrl = urlEdit->text().trimmed();
@@ -2256,6 +2318,8 @@ bool SettingsPage::runProfileDialog(LlmProfile *profile, bool isNew)
         taskPathEdit->setText(source.taskPath);
         catalogUrlEdit->setText(source.catalogUrl);
         extraBodyEdit->setText(source.extraBody);
+        reasoningCheck->setChecked(source.supportsReasoning
+                                    || AppSettings::profileSupportsThinking(source));
         toolSpin->setValue(qMax(2, source.maxToolIterations));
         capSpin->setValue(source.contextCap);
         requestCatalog();
@@ -2334,6 +2398,7 @@ bool SettingsPage::runProfileDialog(LlmProfile *profile, bool isNew)
     form->addRow(tr("Task status path:"), taskPathEdit);
     form->addRow(tr("Model catalog:"), catalogUrlEdit);
     form->addRow(tr("Extra request fields:"), extraBodyEdit);
+    form->addRow(QString(), reasoningCheck);
     form->addRow(tr("Function call limit:"), toolSpin);
 
     QHBoxLayout *capRow = new QHBoxLayout();
@@ -2378,6 +2443,7 @@ bool SettingsPage::runProfileDialog(LlmProfile *profile, bool isNew)
         profile->taskPath = taskPathEdit->text().trimmed();
         profile->catalogUrl = catalogUrlEdit->text().trimmed();
         profile->extraBody = extra;
+        profile->supportsReasoning = reasoningCheck->isChecked();
         profile->maxToolIterations = toolSpin->value();
         profile->contextCap = AppSettings::normalizeProfileContextCap(capSpin->value());
         dialog.accept();
@@ -4042,6 +4108,7 @@ void SettingsPage::ensureLocalProfile(const QString &id)
     profile.purpose = tr("Local model on this computer");
     profile.extraBody = entry.extraBody;
     profile.localModelId = entry.id;
+    profile.supportsReasoning = AppSettings::profileSupportsThinking(profile);
     // The profile keeps the context window of its model: the llama.cpp server of
     // the model starts with --ctx-size entry.ctx, and the agent cuts the prompt
     // by the same number.

@@ -153,6 +153,8 @@ private:
     QString                    _publishedLiveStatus;
     int                        _publishedFadeAlpha;
     QString                    _transientBody;
+    /** Signature of the entries whose bubbles are on screen right now. */
+    QString                    _renderedSignature;
 };
 
 #endif // JOURNALWIDGET_H

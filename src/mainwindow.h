@@ -7,6 +7,7 @@
 #include <QIcon>
 #include <QJsonArray>
 #include <QList>
+#include <QMap>
 #include <QMainWindow>
 #include <QString>
 #include <QStringList>
@@ -138,6 +139,10 @@ private slots:
     void sltToolBudgetExhausted(int chunk);
     void sltContinuationRequested(const QString &error);
     void sltLocalServerNotice(const QString &text);
+    void sltModelDownloadStarted(const QString &id);
+    void sltModelDownloadProgress(const QString &id, int percent);
+    void sltModelDownloadFinished(const QString &id, bool ok, const QString &error);
+    void sltHideModelDownloadStatus();
     void sltContinuationAnswered(bool retry);
     void sltInterruptionAnswered(bool continueWork);
     void sltInterruptionRaised(const QString &reason);
@@ -373,6 +378,7 @@ private:
     void pruneRecentProjects();
     void rebuildRecentProjectsMenu();
     void updateProjectActions();
+    bool activeProjectIsBlitz() const;
     bool projectAwaitingFirstQuery() const;
     QString teamSchemaPath() const;
     QString teamSchemaRelativePath() const;
@@ -380,8 +386,13 @@ private:
     void storeTeamSchema(TeamSchemaDialog &dialog, bool insertIntoQuery);
     void writeTeamSchemaText(const QString &text);
     void attachSavedTeamSchema();
+    QString modelDisplayName(const QString &id) const;
+    void renderModelDownloadStatus();
     bool hasOpenProject() const;
     QString projectDialogStartPath() const;
+    /** Remembered start folder of ordinary (non-blitz) project dialogs. */
+    QString lastOrdinaryProjectDir() const;
+    void rememberOrdinaryProjectDir(const QString &root);
     QString workspaceRootFromSelection(QString selected) const;
     int askStyledQuestion(QString title, QString text, QString yesText, QString noText);
     void ensureTabVisible(QWidget *widget, QString title, QIcon icon = QIcon());
@@ -532,6 +543,14 @@ private:
     /** Worker thread that reads the chat store while the window is being built. */
     QThread             *_chatLoadThread = 0;
     QProgressBar        *_progressBar;
+    QLabel              *_modelDownloadLabel;
+    QProgressBar        *_modelDownloadBar;
+    QTimer              *_modelDownloadHideTimer;
+    QMap<QString, int>   _modelDownloads;
+    bool                 _modelDownloadNoticeActive;
+    bool                 _modelDownloadNoticeOk;
+    QString              _modelDownloadNoticeId;
+    QString              _modelDownloadNoticeError;
     QLabel              *_workTimeLabel;
     QLabel              *_changedFilesLabel;
     QLabel              *_addedLinesLabel;

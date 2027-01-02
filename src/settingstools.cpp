@@ -125,6 +125,8 @@ static QJsonObject profileToJson(const LlmProfile &p)
     o.insert(QString::fromUtf8("catalog_url"), p.catalogUrl);
     o.insert(QString::fromUtf8("extra_body"), p.extraBody);
     o.insert(QString::fromUtf8("local_model_id"), p.localModelId);
+    o.insert(QString::fromUtf8("supports_reasoning"), p.supportsReasoning);
+    o.insert(QString::fromUtf8("thinking_supported"), AppSettings::profileSupportsThinking(p));
     o.insert(QString::fromUtf8("max_tool_iterations"), p.maxToolIterations);
     o.insert(QString::fromUtf8("context_cap"), p.contextCap);
     return o;
@@ -484,6 +486,9 @@ static QString describeProfileFields(const LlmProfile &p, const QStringList &fie
             parts << QObject::tr("extra request fields=%1").arg(p.extraBody);
         else if (f == QString::fromUtf8("local_model_id"))
             parts << QObject::tr("local model=%1").arg(p.localModelId);
+        else if (f == QString::fromUtf8("supports_reasoning"))
+            parts << QObject::tr("supports thinking level=%1")
+                         .arg(p.supportsReasoning ? QObject::tr("yes") : QObject::tr("no"));
         else if (f == QString::fromUtf8("max_tool_iterations"))
             parts << QObject::tr("function call limit=%1").arg(p.maxToolIterations);
         else if (f == QString::fromUtf8("context_cap"))
@@ -518,6 +523,8 @@ static QString profileFieldLabel(const QString &field)
         return QObject::tr("model catalog");
     if (field == QString::fromUtf8("extra_body"))
         return QObject::tr("extra request fields");
+    if (field == QString::fromUtf8("supports_reasoning"))
+        return QObject::tr("supports thinking level");
     if (field == QString::fromUtf8("max_tool_iterations"))
         return QObject::tr("function call limit");
     if (field == QString::fromUtf8("context_cap"))
@@ -551,6 +558,8 @@ static QString profileFieldText(const LlmProfile &p, const QString &field)
         return p.catalogUrl;
     if (field == QString::fromUtf8("extra_body"))
         return p.extraBody;
+    if (field == QString::fromUtf8("supports_reasoning"))
+        return p.supportsReasoning ? QString::fromUtf8("true") : QString::fromUtf8("false");
     if (field == QString::fromUtf8("max_tool_iterations"))
         return QString::number(p.maxToolIterations);
     if (field == QString::fromUtf8("context_cap"))
@@ -714,6 +723,12 @@ static bool applyProfileFields(const QJsonObject &obj, LlmProfile *p, QStringLis
     {
         p->localModelId = v.toString().trimmed();
         *touched << QString::fromUtf8("local_model_id");
+    }
+    v = fieldValue(obj, "supports_reasoning", "supportsReasoning");
+    if (!v.isUndefined())
+    {
+        p->supportsReasoning = v.toBool(p->supportsReasoning);
+        *touched << QString::fromUtf8("supports_reasoning");
     }
     v = fieldValue(obj, "max_tool_iterations", "maxToolIterations");
     if (!v.isUndefined())

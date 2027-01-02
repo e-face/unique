@@ -104,6 +104,10 @@ public:
     QString storeDir() const;
     bool contentLoaded() const;
     void ensureContentLoaded();
+    /** Put journal records of this chat back into the feed when the chat file
+     *  lost them (old file without a feed, or a feed rebuilt from the folded
+     *  history). Messages the journal still holds are restored into the chat. */
+    void mergeJournalMessages();
 
     /**
      * @brief Content (history or feed) has changed since the last write to disk.
@@ -142,6 +146,7 @@ private:
     QString             _id;
     QString             _title;
     QString             _storeDir;
+    QList<ChatDisplayItem> _storedDisplay;
     LlmClient          *_client;
     Agent              *_agent;
     ConversationWidget *_widget;
@@ -193,6 +198,11 @@ public:
     static bool appendToolCall(const QString &id, const QString &caller,
                                const QString &toolName, const QString &argumentsJson);
     static bool saveChat(const ChatSnapshot &shot);
+    /// Same as saveChat/save, but write into the given project store instead of
+    /// the active project: a background save job belongs to its own project.
+    static bool saveChatInDir(const QString &storeDir, const ChatSnapshot &shot);
+    static bool saveInDir(const QString &storeDir, const QList<ChatSnapshot> &chats,
+                          QString activeId);
     static void removeChat(QString id);
     static bool saveUiState(const ProjectUiState &ui);
     static bool loadUiState(ProjectUiState *ui);

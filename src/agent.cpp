@@ -294,6 +294,7 @@ Agent::Agent(QObject *parent)
     , _summaryChunkTotal(0)
     , _phase(PhaseIdle)
     , _askUserOnUnplannedStop(false)
+    , _plainTextAnswerIsFinal(false)
     , _unplannedStopAttempts(0)
     , _maxToolIterations(kDefaultMaxToolIterations)
     , _toolBudgetChunk(kDefaultMaxToolIterations)
@@ -318,7 +319,7 @@ Agent::Agent(QObject *parent)
     , _overflowRetried(false)
     , _inspectRequests(false)
     , _inspectResponses(false)
-    , _useReasoning(true)
+    , _thinkingEnabled(true)
     , _stopAfterTools(false)
     , _heldForExternal(false)
     , _waitingToolBudget(false)
@@ -581,6 +582,7 @@ void Agent::beginModelRequest(const LlmRequest &request)
     _modelRequestProfile = profileId;
     _modelRequestProfileName = profileName;
     _modelRequestModel = model;
+    _modelRequestThinking = thinkingLevelToString(request.thinking);
     _modelRequestUserNumber = _currentUserRequestNumber;
     _modelRequestTimer.start();
 }
@@ -602,6 +604,14 @@ void Agent::finishModelRequest(const LlmResponse &response)
     entry.insert(QString::fromUtf8("responseChars"), modelResponseChars(response));
     entry.insert(QString::fromUtf8("durationMs"), durationMs);
     entry.insert(QString::fromUtf8("requestNumber"), _modelRequestUserNumber);
+    // Why this request was sent and what came back: the chosen reasoning level,
+    // the length of the reasoning text and how the answer ended.
+    entry.insert(QString::fromUtf8("thinking"), _modelRequestThinking);
+    entry.insert(QString::fromUtf8("reasoningChars"),
+                 response.message.reasoningContent.size());
+    entry.insert(QString::fromUtf8("toolCalls"), response.message.toolCalls.size());
+    if (!response.finishReason.isEmpty())
+        entry.insert(QString::fromUtf8("finishReason"), response.finishReason);
 
     appendToolCallLog(QString::fromUtf8("model_request"),
                       QString::fromUtf8(QJsonDocument(entry).toJson(QJsonDocument::Compact)));
@@ -629,6 +639,7 @@ void Agent::failModelRequest(const QString &error)
     entry.insert(QString::fromUtf8("responseChars"), 0);
     entry.insert(QString::fromUtf8("durationMs"), durationMs);
     entry.insert(QString::fromUtf8("requestNumber"), _modelRequestUserNumber);
+    entry.insert(QString::fromUtf8("thinking"), _modelRequestThinking);
     entry.insert(QString::fromUtf8("error"), shortError);
 
     appendToolCallLog(QString::fromUtf8("model_request"),
@@ -820,6 +831,8 @@ void Agent::injectContext(QString text)
 
 void Agent::injectContextDocs(const QString &text)
 {
+    if (!_runtimeContextEnabled)
+        return;
     const QString trimmed = text.trimmed();
     if (trimmed.isEmpty())
         return;
@@ -835,6 +848,8 @@ void Agent::injectContextDocs(const QString &text)
 
 void Agent::queueContextDocsUpdate(const QString &text)
 {
+    if (!_runtimeContextEnabled)
+        return;
     const QString trimmed = text.trimmed();
     if (trimmed.isEmpty())
         return;
@@ -861,6 +876,11 @@ bool Agent::hasPendingContextDocs() const
 
 void Agent::flushPendingContextDocs()
 {
+    if (!_runtimeContextEnabled)
+    {
+        _pendingContextDocs.clear();
+        return;
+    }
     if (_pendingContextDocs.isEmpty())
         return;
     const QStringList pending = _pendingContextDocs;
@@ -1147,10 +1167,10 @@ QString Agent::chatId() const
 
 QString Agent::effectiveSystemPrompt() const
 {
-    if (!_runtimeContextEnabled)
-        return _systemPrompt;
     const AppLocale *locale = AppLocale::instance();
     QString text = _systemPrompt;
+    if (_runtimeContextEnabled)
+    {
     if (projectDirectory().isEmpty())
     {
         text += QString::fromUtf8("\n\n")
@@ -1218,6 +1238,10 @@ QString Agent::effectiveSystemPrompt() const
             text += QString::fromUtf8("\n\n") + block;
         }
     }
+    }
+    const QString thinking = thinkingPromptBlock(currentThinkingLevel());
+    if (!thinking.isEmpty())
+        text += QString::fromUtf8("\n\n") + thinking;
     return text;
 }
 
@@ -1422,9 +1446,18 @@ bool Agent::inspectIo() const
 
 //----------------------------------------------
 
-void Agent::setUseReasoning(bool enabled)
+ThinkingLevel Agent::currentThinkingLevel() const
 {
-    _useReasoning = enabled;
+    if (!_thinkingEnabled)
+        return ThinkingOff;
+    return AppSettings::instance()->thinkingLevelFor(_projectContext);
+}
+
+//----------------------------------------------
+
+void Agent::setThinkingEnabled(bool enabled)
+{
+    _thinkingEnabled = enabled;
 }
 
 //----------------------------------------------
@@ -2008,6 +2041,24 @@ void Agent::sltResponseReceived(const LlmResponse &response)
         return;
     }
 
+    // A blitz root answers the user in chat: its non-empty text reply is the
+    // answer that was asked for. The blitz prompt wants finish_task, but resending
+    // the same history gives the model no new information and it only answers
+    // again (the blitz project of 01.01.2027 got five such replies in a row).
+    // An empty reply is still an unplanned stop and keeps the retry rules.
+    if (_plainTextAnswerIsFinal && !stored.content.trimmed().isEmpty())
+    {
+        _unplannedStopAttempts = 0;
+        setPhase(PhaseIdle);
+        setBusy(false);
+        if (!_queuedInjections.isEmpty())
+        {
+            const QPair<QString, int> next = _queuedInjections.takeFirst();
+            sendUserMessage(next.first, next.second);
+        }
+        return;
+    }
+
     // The model ended its turn with plain text. That is not a finished task: the
     // question appears in the chat, and the user decides whether the cycle stops
     // or the model gets another go.
@@ -2032,6 +2083,13 @@ void Agent::sltResponseReceived(const LlmResponse &response)
 void Agent::setAskUserOnUnplannedStop(bool on)
 {
     _askUserOnUnplannedStop = on;
+}
+
+//----------------------------------------------
+
+void Agent::setPlainTextAnswerIsFinal(bool on)
+{
+    _plainTextAnswerIsFinal = on;
 }
 
 //----------------------------------------------
@@ -2663,7 +2721,7 @@ void Agent::requestCompletion()
     }
 
     LlmRequest request;
-    request.reasoning = _useReasoning && AppSettings::instance()->reasoningEnabled();
+    request.thinking = currentThinkingLevel();
     _optimizer.repairToolTurns(&_history);
     // Between two requests: sync the files, queue deltas, then put them at the
     // end of the context before this request is built.

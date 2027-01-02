@@ -138,6 +138,10 @@ public:
     explicit WorkerManager(ProjectWorkspace *workspace, QObject *parent = 0);
     ProjectContext *context() const;
     KnowledgeStore *knowledgeStore() const;
+    /** True for a project with blitz=1 or rooted in the blitz directory. */
+    bool isBlitzProject() const;
+    /** True only for the main worker of a blitz project. */
+    bool isBlitzRootWorker(Worker *worker) const;
 
     Worker *createRoot(ChatSession *session);
     Worker *createWorker(WorkerType type, QString id, ChatSession *session,

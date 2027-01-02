@@ -93,6 +93,7 @@ WorkspaceSettings::WorkspaceSettings()
     : shellControl(true)
     , outsideFilesControl(true)
     , systemSettingsControl(true)
+    , thinkingLevel(ThinkingMedium)
     , maxWorkerDepth(kDefaultMaxWorkerDepth)
     , maxConcurrentWorkers(kDefaultMaxConcurrentWorkers)
     , llmTimeoutSec(kDefaultLlmTimeoutSec)
@@ -128,7 +129,6 @@ AppSettings::AppSettings(QObject *parent)
     , _inspectAutoRequests(false)
     , _inspectAutoResponses(false)
     , _autoApprovePermissions(false)
-    , _reasoningEnabled(false)
     , _dropLargeContextFiles(true)
     , _largeContextFileKb(4)
     , _uiLanguage(QString::fromUtf8("en"))
@@ -139,6 +139,7 @@ AppSettings::AppSettings(QObject *parent)
     , _leftDockWidth(0)
     , _projectDockHeight(0)
     , _graphThumbDockHeight(0)
+    , _blitzWorkerPresetId()
 {
 }
 
@@ -680,6 +681,14 @@ void AppSettings::loadWorkspaceIni(QSettings *settings, WorkspaceSettings *bundl
                settings->value(QString::fromUtf8("knowledge/maxIdleRequests"),
                                kDefaultKnowledgeIdleRequests).toInt(),
                kMaxKnowledgeIdleRequests);
+    if (settings->contains(QString::fromUtf8("ui/thinkingLevel")))
+        bundle->thinkingLevel = thinkingLevelFromString(
+            settings->value(QString::fromUtf8("ui/thinkingLevel")).toString());
+    else if (settings->contains(QString::fromUtf8("ui/reasoningEnabled")))
+        bundle->thinkingLevel = settings->value(QString::fromUtf8("ui/reasoningEnabled"))
+                                    .toBool() ? ThinkingMedium : ThinkingOff;
+    else
+        bundle->thinkingLevel = ThinkingMedium;
 
     const char *keys[] = { "manager", "executor", "tester" };
     for (int i = 0; i < 3; ++i)
@@ -720,6 +729,9 @@ void AppSettings::saveWorkspaceIni(QSettings *settings, const WorkspaceSettings 
     settings->setValue(QString::fromUtf8("llm/requestTimeoutSec"), bundle.llmTimeoutSec);
     settings->setValue(QString::fromUtf8("knowledge/maxIdleRequests"),
                        bundle.knowledgeIdleRequests);
+    settings->setValue(QString::fromUtf8("ui/thinkingLevel"),
+                       thinkingLevelToString(bundle.thinkingLevel));
+    settings->remove(QString::fromUtf8("ui/reasoningEnabled"));
     settings->remove(QString::fromUtf8("workers/roleBudget"));
     const char *keys[] = { "manager", "executor", "tester" };
     for (int i = 0; i < 3; ++i)
@@ -774,7 +786,12 @@ void AppSettings::loadProjectWorkspace()
     project = WorkspaceSettings();
     migrateProjectLocalProfiles();
     QSettings settings(path, QSettings::IniFormat);
+    const bool hasThinking = settings.contains(QString::fromUtf8("ui/thinkingLevel"))
+        || settings.contains(QString::fromUtf8("ui/reasoningEnabled"));
     loadWorkspaceIni(&settings, &project);
+    // An old project has no level: the global default of new projects applies.
+    if (!hasThinking)
+        project.thinkingLevel = _defaults.thinkingLevel;
     project.profiles.clear();
     ensureWorkerPresetsSeeded(&project);
     ensureRootWorkerPresetId(&project);
@@ -802,6 +819,7 @@ void AppSettings::saveDefaultsWorkspace() const
 {
     QSettings settings(settingsFilePath(), QSettings::IniFormat);
     saveWorkspaceIni(&settings, _defaults);
+    settings.setValue(QString::fromUtf8("blitz/workerPresetId"), _blitzWorkerPresetId);
     settings.sync();
     saveProfiles();
 }
@@ -897,6 +915,14 @@ void AppSettings::load()
     _defaults = WorkspaceSettings();
     loadProfiles();
     loadWorkspaceIni(&settings, &_defaults);
+    if (!settings.contains(QString::fromUtf8("ui/thinkingLevel"))
+        && settings.contains(QString::fromUtf8("ui/reasoningEnabled")))
+    {
+        settings.setValue(QString::fromUtf8("ui/thinkingLevel"),
+                          thinkingLevelToString(_defaults.thinkingLevel));
+        settings.remove(QString::fromUtf8("ui/reasoningEnabled"));
+        settings.sync();
+    }
     migrateRoleBudgetsIntoProfiles();
     ensureWorkerPresetsSeeded(&_defaults);
     ensureRootWorkerPresetId(&_defaults);
@@ -960,8 +986,6 @@ void AppSettings::load()
                                            false).toBool();
     _autoApprovePermissions = settings.value(QString::fromUtf8("ui/autoApprovePermissions"),
                                              false).toBool();
-    _reasoningEnabled = settings.value(QString::fromUtf8("ui/reasoningEnabled"),
-                                       false).toBool();
     _dropLargeContextFiles = settings.value(QString::fromUtf8("ui/dropLargeContextFiles"),
                                             true).toBool();
     _largeContextFileKb = settings.value(QString::fromUtf8("ui/largeContextFileKb"), 4).toInt();
@@ -998,6 +1022,8 @@ void AppSettings::load()
     if (_localLaunchMode != QString::fromUtf8("cpu")
         && _localLaunchMode != QString::fromUtf8("gpu"))
         _localLaunchMode = QString::fromUtf8("auto");
+    _blitzWorkerPresetId = settings.value(QString::fromUtf8("blitz/workerPresetId"),
+                                          QString()).toString().trimmed();
     _modelLanguage = settings.value(QString::fromUtf8("ui/modelLanguage"),
                                     QString::fromUtf8("en")).toString().trimmed().toLower();
     if (modelLanguageEnglishName(_modelLanguage).isEmpty())
@@ -1035,11 +1061,14 @@ void AppSettings::save() const
     settings.setValue(QString::fromUtf8("inspectAutoRequests"), _inspectAutoRequests);
     settings.setValue(QString::fromUtf8("inspectAutoResponses"), _inspectAutoResponses);
     settings.setValue(QString::fromUtf8("ui/autoApprovePermissions"), _autoApprovePermissions);
-    settings.setValue(QString::fromUtf8("ui/reasoningEnabled"), _reasoningEnabled);
+    settings.setValue(QString::fromUtf8("ui/thinkingLevel"),
+                      thinkingLevelToString(_defaults.thinkingLevel));
+    settings.remove(QString::fromUtf8("ui/reasoningEnabled"));
     settings.setValue(QString::fromUtf8("ui/dropLargeContextFiles"), _dropLargeContextFiles);
     settings.setValue(QString::fromUtf8("ui/largeContextFileKb"), _largeContextFileKb);
     settings.setValue(QString::fromUtf8("ui/language"), _uiLanguage);
     settings.setValue(QString::fromUtf8("ui/modelLanguage"), _modelLanguage);
+    settings.setValue(QString::fromUtf8("blitz/workerPresetId"), _blitzWorkerPresetId);
     if (!_mainWindowGeometry.isEmpty())
         settings.setValue(QString::fromUtf8("ui/mainWindowGeometry"),
                           QString::fromLatin1(_mainWindowGeometry.toBase64()));
@@ -1667,22 +1696,68 @@ void AppSettings::setAutoApprovePermissions(bool enabled)
 
 //----------------------------------------------
 
-bool AppSettings::reasoningEnabled() const
+ThinkingLevel AppSettings::thinkingLevel() const
 {
-    return _reasoningEnabled;
+    return activeWs().thinkingLevel;
 }
 
 //----------------------------------------------
 
-void AppSettings::setReasoningEnabled(bool enabled)
+ThinkingLevel AppSettings::thinkingLevel(SettingsKind kind) const
 {
-    if (_reasoningEnabled == enabled)
+    return ws(kind).thinkingLevel;
+}
+
+//----------------------------------------------
+
+ThinkingLevel AppSettings::thinkingLevelFor(ProjectContext *context) const
+{
+    if (context && context->isOpen())
+        return context->settings().thinkingLevel;
+    return thinkingLevel();
+}
+
+//----------------------------------------------
+
+void AppSettings::setThinkingLevel(ThinkingLevel level)
+{
+    setThinkingLevel(activeKind(), level);
+}
+
+//----------------------------------------------
+
+void AppSettings::setThinkingLevel(SettingsKind kind, ThinkingLevel level)
+{
+    if (ws(kind).thinkingLevel == level)
         return;
-    _reasoningEnabled = enabled;
-    QSettings settings(settingsFilePath(), QSettings::IniFormat);
-    settings.setValue(QString::fromUtf8("ui/reasoningEnabled"), _reasoningEnabled);
-    settings.sync();
+    ws(kind).thinkingLevel = level;
+    if (kind == SettingsKindProject && hasProjectSettings())
+    {
+        saveProjectWorkspace();
+    }
+    else
+    {
+        QSettings settings(settingsFilePath(), QSettings::IniFormat);
+        settings.setValue(QString::fromUtf8("ui/thinkingLevel"),
+                          thinkingLevelToString(_defaults.thinkingLevel));
+        settings.remove(QString::fromUtf8("ui/reasoningEnabled"));
+        settings.sync();
+    }
     emit displayOptionsChanged();
+}
+
+//----------------------------------------------
+
+bool AppSettings::profileSupportsThinking(const LlmProfile &profile)
+{
+    if (profile.supportsReasoning)
+        return true;
+    if (thinkingEndpointSupports(profile.baseUrl, profile.model))
+        return true;
+    const QString extra = profile.extraBody.toLower();
+    return extra.contains(QString::fromUtf8("enable_thinking"))
+           || extra.contains(QString::fromUtf8("\"thinking\""))
+           || extra.contains(QString::fromUtf8("reasoning_effort"));
 }
 
 //----------------------------------------------
@@ -2780,6 +2855,7 @@ bool AppSettings::profilesEqual(const LlmProfile &a, const LlmProfile &b)
            && a.taskPath == b.taskPath
            && a.catalogUrl == b.catalogUrl
            && a.extraBody == b.extraBody
+           && a.supportsReasoning == b.supportsReasoning
            && a.maxToolIterations == b.maxToolIterations
            && a.contextCap == b.contextCap;
 }
@@ -3186,6 +3262,7 @@ void AppSettings::writeProfileFile(const LlmProfile &profile) const
     file.setValue(QString::fromUtf8("taskPath"), profile.taskPath);
     file.setValue(QString::fromUtf8("catalogUrl"), profile.catalogUrl);
     file.setValue(QString::fromUtf8("extraBody"), profile.extraBody);
+    file.setValue(QString::fromUtf8("supportsReasoning"), profile.supportsReasoning);
     file.setValue(QString::fromUtf8("localModelId"), profile.localModelId);
     file.setValue(QString::fromUtf8("maxToolIterations"), profile.maxToolIterations);
     file.setValue(QString::fromUtf8("contextCap"), profile.contextCap);
@@ -3344,6 +3421,8 @@ void AppSettings::loadProfiles()
             profile.taskPath = file.value(QString::fromUtf8("taskPath")).toString();
             profile.catalogUrl = file.value(QString::fromUtf8("catalogUrl")).toString();
             profile.extraBody = file.value(QString::fromUtf8("extraBody")).toString();
+            profile.supportsReasoning =
+                file.value(QString::fromUtf8("supportsReasoning"), false).toBool();
             profile.localModelId = file.value(QString::fromUtf8("localModelId")).toString();
             profile.maxToolIterations =
                 qBound(kMinRoleToolIterations,
@@ -4345,6 +4424,43 @@ WorkerPreset AppSettings::rootWorkerPreset(SettingsKind kind) const
     foreach (const WorkerPreset &preset, bundle.workerPresets)
     {
         if (preset.type == WorkerTypeExecutor)
+            return preset;
+    }
+    return WorkerPreset();
+}
+
+//----------------------------------------------
+
+QString AppSettings::blitzWorkerPresetId() const
+{
+    return _blitzWorkerPresetId;
+}
+
+//----------------------------------------------
+
+void AppSettings::setBlitzWorkerPresetId(QString presetId)
+{
+    const QString id = presetId.trimmed();
+    if (_blitzWorkerPresetId == id)
+        return;
+    _blitzWorkerPresetId = id;
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    settings.setValue(QString::fromUtf8("blitz/workerPresetId"), _blitzWorkerPresetId);
+    settings.sync();
+    schedulePersist(SettingsKindDefaults);
+}
+
+//----------------------------------------------
+
+WorkerPreset AppSettings::blitzWorkerPreset() const
+{
+    const QString id = _blitzWorkerPresetId.trimmed();
+    if (id.isEmpty())
+        return WorkerPreset();
+    const WorkspaceSettings &bundle = ws(activeKind());
+    foreach (const WorkerPreset &preset, bundle.workerPresets)
+    {
+        if (preset.id == id && preset.type == WorkerTypeExecutor)
             return preset;
     }
     return WorkerPreset();

@@ -41,6 +41,8 @@ public:
     /** JSON object merged into every request of this profile (profile extraBody). */
     void            setExtraBody(QString json);
     QString         extraBody() const;
+    /** The profile explicitly supports a thinking level. */
+    void            setSupportsReasoning(bool supported);
     /**
      * @brief Context-window estimate from the provider URL and the model name.
      *
@@ -103,6 +105,7 @@ private:
     QString                _model;
     QString                _localModelId;
     QString                _extraBody;
+    bool                   _supportsReasoning;
     bool                   _busy;
     QString                _catalogKey;
     QString                _catalogUrl;

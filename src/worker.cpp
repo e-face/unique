@@ -804,7 +804,7 @@ bool Worker::isGroupInterlocutor() const
 
 bool Worker::canSpawnChildren() const
 {
-    if (isGroupInterlocutor() || isTool())
+    if (isGroupInterlocutor() || isTool() || isBlitzRootWorker())
         return false;
     return type() == WorkerTypeExecutor;
 }
@@ -936,6 +936,16 @@ int Worker::depth() const
 bool Worker::isRoot() const
 {
     return _parentWorker == 0 && _type != WorkerTypeTool;
+}
+
+//----------------------------------------------
+
+bool Worker::isBlitzRootWorker() const
+{
+    if (!isRoot() || isTool())
+        return false;
+    WorkerManager *manager = qobject_cast<WorkerManager *>(parent());
+    return manager && manager->isBlitzRootWorker(const_cast<Worker *>(this));
 }
 
 //----------------------------------------------
@@ -1550,7 +1560,8 @@ QString Worker::composeStartPrefixInternal(bool includeDocs) const
 {
     // A tool is outside the worker tree: no workspace card, lesson index,
     // tree state or parent handoff. Its context is tool.txt plus the request.
-    if (isTool())
+    // A blitz root has its own short prompt and no startup prefix at all.
+    if (isTool() || isBlitzRootWorker())
         return QString();
     QStringList parts;
     WorkerManager *manager = qobject_cast<WorkerManager *>(parent());

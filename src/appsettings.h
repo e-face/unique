@@ -2,6 +2,7 @@
 #define APPSETTINGS_H
 
 #include "workertypes.h"
+#include "llmtypes.h"
 //----------------------------------------------
 #include <QByteArray>
 #include <QColor>
@@ -34,6 +35,7 @@ struct LlmProfile
 {
     LlmProfile()
         : modality(WorkerTaskKindLlm)
+        , supportsReasoning(false)
         , maxToolIterations(1000)
         , contextCap(0)
     {
@@ -87,6 +89,8 @@ struct LlmProfile
      *        before a request. Empty — an ordinary remote profile.
      */
     QString localModelId;
+    /** The profile's API accepts a reasoning depth (thinking level). */
+    bool supportsReasoning;
     /** Maximum function calls per worker turn with this profile. */
     int maxToolIterations;
     /**
@@ -188,6 +192,8 @@ struct WorkspaceSettings
      */
     QSet<QString>          hiddenWorkerPresetIds;
     QString                workerProfileId[3];
+    /** Reasoning depth of requests in this workspace (project or defaults). */
+    ThinkingLevel          thinkingLevel;
     int                    maxWorkerDepth;
     int                    maxConcurrentWorkers;
     int                    llmTimeoutSec;
@@ -363,11 +369,17 @@ public:
     void setAutoApprovePermissions(bool enabled);
 
     /**
-     * @brief The model reasons first, then answers.
-     *        Off by default. Read at request time.
+     * @brief Reasoning depth of the active project; with no open project,
+     *        the global default for new projects.
      */
-    bool reasoningEnabled() const;
-    void setReasoningEnabled(bool enabled);
+    ThinkingLevel thinkingLevel() const;
+    ThinkingLevel thinkingLevel(SettingsKind kind) const;
+    /** Level of the project that owns @p context (active or inactive open project). */
+    ThinkingLevel thinkingLevelFor(ProjectContext *context) const;
+    void setThinkingLevel(ThinkingLevel level);
+    void setThinkingLevel(SettingsKind kind, ThinkingLevel level);
+    /** True when the profile's endpoint/model accepts a thinking level. */
+    static bool profileSupportsThinking(const LlmProfile &profile);
 
     /**
      * @brief Drop only large file bodies from context,
@@ -613,6 +625,14 @@ public:
     void setRootWorkerPresetId(SettingsKind kind, QString presetId);
     WorkerPreset rootWorkerPreset() const;
     WorkerPreset rootWorkerPreset(SettingsKind kind) const;
+    /**
+     * @brief Preset chosen for the root worker of a blitz project.
+     *        Empty id keeps the ordinary root preset (old behaviour).
+     */
+    QString blitzWorkerPresetId() const;
+    void setBlitzWorkerPresetId(QString presetId);
+    /** Chosen blitz preset from the active settings; empty when unset or missing. */
+    WorkerPreset blitzWorkerPreset() const;
 
 signals:
     void appearanceChanged();
@@ -732,7 +752,6 @@ private:
     bool                   _inspectAutoRequests;
     bool                   _inspectAutoResponses;
     bool                   _autoApprovePermissions;
-    bool                   _reasoningEnabled;
     bool                   _dropLargeContextFiles;
     int                    _largeContextFileKb;
     QString                _uiLanguage;
@@ -748,6 +767,7 @@ private:
     int                    _leftDockWidth;
     int                    _projectDockHeight;
     int                    _graphThumbDockHeight;
+    QString                _blitzWorkerPresetId;
     /**
      * Sealed apiKey kept when this computer could not open it,
      * so a later save does not wipe the stored secret.

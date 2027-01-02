@@ -81,6 +81,7 @@ OpenAiCompatibleClient::OpenAiCompatibleClient(QString defaultBaseUrl, QString d
     , _defaultModel(defaultModel)
     , _baseUrl(defaultBaseUrl)
     , _model(defaultModel)
+    , _supportsReasoning(false)
     , _busy(false)
 {
     LlmNetworkWorker *worker = LlmNetworkWorker::instance();
@@ -197,6 +198,13 @@ void OpenAiCompatibleClient::setExtraBody(QString json)
 QString OpenAiCompatibleClient::extraBody() const
 {
     return _extraBody;
+}
+
+//----------------------------------------------
+
+void OpenAiCompatibleClient::setSupportsReasoning(bool supported)
+{
+    _supportsReasoning = supported;
 }
 
 //----------------------------------------------
@@ -409,44 +417,9 @@ void OpenAiCompatibleClient::decorateRequestBody(QJsonObject *root, const LlmReq
 {
     if (!root)
         return;
-    const QString url = _baseUrl.toLower();
-    const QString model = _model.toLower();
-    const bool deepseek = url.contains(QString::fromUtf8("deepseek"))
-                          || model.contains(QString::fromUtf8("deepseek"));
-    const bool qwen = url.contains(QString::fromUtf8("dashscope"))
-                      || url.contains(QString::fromUtf8("aliyuncs"))
-                      || model.contains(QString::fromUtf8("qwen"));
-    const bool grok = model.contains(QString::fromUtf8("grok"))
-                      || url.contains(QString::fromUtf8("x.ai"))
-                      || url.contains(QString::fromUtf8("xai"));
-    const bool openaiReasoning = (url.contains(QString::fromUtf8("openai.com"))
-                                  || url.contains(QString::fromUtf8("api.openai")))
-                                 && (model.startsWith(QString::fromUtf8("gpt-5"))
-                                     || model.startsWith(QString::fromUtf8("gpt-6"))
-                                     || model.startsWith(QString::fromUtf8("o1"))
-                                     || model.startsWith(QString::fromUtf8("o3"))
-                                     || model.startsWith(QString::fromUtf8("o4")));
-    if (deepseek)
-    {
-        QJsonObject thinking;
-        thinking.insert(QString::fromUtf8("type"),
-                        request.reasoning ? QString::fromUtf8("enabled")
-                                          : QString::fromUtf8("disabled"));
-        root->insert(QString::fromUtf8("thinking"), thinking);
-    }
-    if (qwen)
-        root->insert(QString::fromUtf8("enable_thinking"), request.reasoning);
-    // Grok 4.5 and newer cannot turn reasoning off. An unchecked box means the smallest depth.
-    if (grok)
-        root->insert(QString::fromUtf8("reasoning_effort"),
-                     request.reasoning ? QString::fromUtf8("high")
-                                       : QString::fromUtf8("low"));
-    if (openaiReasoning)
-        root->insert(QString::fromUtf8("reasoning_effort"),
-                     request.reasoning ? QString::fromUtf8("medium")
-                                       : QString::fromUtf8("none"));
     // The profile may carry its own fields (for example chat_template_kwargs
-    // of a local model). They are merged last and win over the defaults above.
+    // of a local model). They are merged first and the chosen thinking level
+    // wins over the default switch of the model.
     if (!_extraBody.isEmpty())
     {
         QJsonParseError extraError;
@@ -461,6 +434,13 @@ void OpenAiCompatibleClient::decorateRequestBody(QJsonObject *root, const LlmReq
             }
         }
     }
+    const QString model = request.model.isEmpty() ? _model : request.model;
+    applyThinkingLevelToBody(root, _baseUrl, model, request.thinking,
+                             _localModelId.isEmpty());
+    // An explicit profile capability on an unknown endpoint: the generic field.
+    if (_supportsReasoning && !thinkingEndpointSupports(_baseUrl, model))
+        root->insert(QString::fromUtf8("reasoning_effort"),
+                     thinkingReasoningEffort(request.thinking));
 }
 
 //----------------------------------------------
@@ -1170,8 +1150,9 @@ QByteArray OpenAiCompatibleClient::buildBody(const LlmRequest &request) const
     root.insert(QString::fromUtf8("model"), model);
     // Reasoning produces no bytes until the first token. Stream so a long
     // answer is not cut off by the silence timer.
-    root.insert(QString::fromUtf8("stream"), request.reasoning);
-    if (request.reasoning && isDeepSeekEndpoint(_baseUrl, model))
+    const bool thinkingOn = request.thinking != ThinkingOff;
+    root.insert(QString::fromUtf8("stream"), thinkingOn);
+    if (thinkingOn && isDeepSeekEndpoint(_baseUrl, model))
     {
         QJsonObject streamOptions;
         streamOptions.insert(QString::fromUtf8("include_usage"), true);
@@ -1182,7 +1163,7 @@ QByteArray OpenAiCompatibleClient::buildBody(const LlmRequest &request) const
     foreach (const LlmMessage &message, request.messages)
         messages.append(messageToJson(message));
     if (isDeepSeekEndpoint(_baseUrl, request.model.isEmpty() ? _model : request.model))
-        applyDeepSeekReasoning(&messages, request.reasoning, !request.tools.isEmpty());
+        applyDeepSeekReasoning(&messages, thinkingOn, !request.tools.isEmpty());
     const bool textTools = textToolMode() && !request.tools.isEmpty();
     if (textTools)
     {

@@ -330,6 +330,34 @@ Reason: %1</source>
   <context>
     <name>ComposerInput</name>
     <message>
+      <source>Off</source>
+      <translation>Выкл</translation>
+    </message>
+    <message>
+      <source>Low</source>
+      <translation>Низкий</translation>
+    </message>
+    <message>
+      <source>Medium</source>
+      <translation>Средний</translation>
+    </message>
+    <message>
+      <source>High</source>
+      <translation>Высокий</translation>
+    </message>
+    <message>
+      <source>Max</source>
+      <translation>Максимум</translation>
+    </message>
+    <message>
+      <source>Thinking level: %1</source>
+      <translation>Уровень мышления: %1</translation>
+    </message>
+    <message>
+      <source>This model does not support thinking level control</source>
+      <translation>Эта модель не поддерживает управление уровнем мышления</translation>
+    </message>
+    <message>
       <location filename="../src/composerinput.cpp" line="472" />
       <source>Attach file</source>
       <translation>Прикрепить файл</translation>
@@ -2292,6 +2320,26 @@ Its folder and all files will be removed.</source>
       <source>The agent is working: this message will reach it at the next step</source>
       <translation>Агент работает: это сообщение дойдёт до него на следующем шаге</translation>
     </message>
+    <message>
+      <source>Downloading model %1: %2%</source>
+      <translation>Загрузка модели %1: %2%</translation>
+    </message>
+    <message>
+      <source>Downloading models: %1</source>
+      <translation>Загрузка моделей: %1</translation>
+    </message>
+    <message>
+      <source>Model loaded: %1</source>
+      <translation>Модель загружена: %1</translation>
+    </message>
+    <message>
+      <source>Model download failed: %1</source>
+      <translation>Ошибка загрузки модели %1</translation>
+    </message>
+    <message>
+      <source>Model download failed: %1: %2</source>
+      <translation>Ошибка загрузки модели %1: %2</translation>
+    </message>
   </context>
   <context>
     <name>BlitzProjects</name>
@@ -2638,6 +2686,14 @@ Its folder and all files will be removed.</source>
   </context>
   <context>
     <name>QObject</name>
+    <message>
+      <source>supports thinking level</source>
+      <translation>поддерживает уровень мышления</translation>
+    </message>
+    <message>
+      <source>supports thinking level=%1</source>
+      <translation>поддерживает уровень мышления=%1</translation>
+    </message>
     <message>
       <location filename="../src/conversationwidget.cpp" line="2396" />
       <source>delegate</source>
@@ -3131,6 +3187,14 @@ Why: %1</source>
   </context>
   <context>
     <name>SettingsPage</name>
+    <message>
+      <source>Supports thinking level</source>
+      <translation>Поддерживает уровень мышления</translation>
+    </message>
+    <message>
+      <source>The profile's API accepts a thinking depth (reasoning_effort / enable_thinking / thinking). Known providers are detected automatically; tick this for a custom gateway.</source>
+      <translation>API профиля принимает глубину мышления (reasoning_effort / enable_thinking / thinking). Известные провайдеры определяются автоматически; отметьте это для своего шлюза.</translation>
+    </message>
     <message>
       <source>Request autocomplete</source>
       <translation>Автодополнение запроса</translation>
@@ -4530,6 +4594,22 @@ Accept the license and download the model?</source>
 %4
 
 Принять лицензию и скачать модель?</translation>
+    </message>
+    <message>
+      <source>Blitz project root preset:</source>
+      <translation>Пресет главного воркера блиц-проекта:</translation>
+    </message>
+    <message>
+      <source>Executor preset for the main worker of a blitz project. Only an executor preset can be selected; "Same as root preset" keeps the ordinary root executor preset.</source>
+      <translation>Пресет исполнителя для главного воркера блиц-проекта. Выбрать можно только пресет исполнителя; «Как у корневого пресета» сохраняет обычный пресет корневого исполнителя.</translation>
+    </message>
+    <message>
+      <source>Same as root preset</source>
+      <translation>Как у корневого пресета</translation>
+    </message>
+    <message>
+      <source>preset not found: %1</source>
+      <translation>пресет не найден: %1</translation>
     </message>
   </context>
   <context>

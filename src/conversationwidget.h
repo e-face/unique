@@ -15,6 +15,7 @@
 class Agent;
 class LogoActivity;
 class QCheckBox;
+class QHBoxLayout;
 class QLabel;
 class QLineEdit;
 class QTimer;
@@ -52,6 +53,11 @@ public:
     void setTitleLink(QString url);
     /** Change the caption without recreating the widget (language change). */
     void setCaption(QString title, QString authorKey);
+    /**
+     * @brief Width of the card: the row fills fullWidth and the bubble takes
+     *        sharePercent of it (the rest stays a gap on the opposite side).
+     */
+    void setBubbleWidths(int fullWidth, int sharePercent);
     /** Text after the header in a collapsed row. An empty string means the header only. */
     void setPreview(QString preview);
     /** Change the collapsed state and refresh the view. */
@@ -120,6 +126,8 @@ private:
     bool          _fitScheduled;
     int           _lastFitWidth;
     int           _lastFitHeight;
+    QHBoxLayout  *_row;
+    int           _bubbleSharePercent;
 };
 
 //----------------------------------------------

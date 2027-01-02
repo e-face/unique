@@ -2,6 +2,7 @@
 #define COMPOSERINPUT_H
 
 #include "requesthistory.h"
+#include "llmtypes.h"
 //----------------------------------------------
 #include <QFrame>
 #include <QList>
@@ -63,6 +64,8 @@ public:
     bool isSendEnabled() const;
     void setComposerEnabled(bool on);
     void setSchemaAvailable(bool on);
+    /** Enables or disables the thinking level button for the active model. */
+    void setThinkingAvailable(bool on);
     void setVersionControl(bool visible, QString branch, bool enabled);
     void setReadOnly(bool on);
     /** Narrow fill under the editor. No caption. Hidden when @p visible is false. */
@@ -111,7 +114,7 @@ private slots:
     void sltCommandsClicked();
     void sltUpdateCommandsButton();
     void sltAutoApproveToggled(bool checked);
-    void sltReasoningToggled(bool checked);
+    void sltThinkingClicked();
     void sltDisplayOptionsChanged();
     void sltVcsActivated(int index);
     void sltMicClicked();
@@ -152,6 +155,11 @@ private:
     void ensureHistoryPanel();
     void styleHistoryPanel();
     void positionHistoryPanel();
+    //--- thinking level slider popup
+    void closeThinkingPopup();
+    void refreshThinkingButton();
+    void applyThinkingLevel(ThinkingLevel level);
+    QString thinkingLevelName(ThinkingLevel level) const;
     void fillHistoryPanel();
     bool showHistoryList();
     void hideHistoryList();
@@ -178,7 +186,10 @@ private:
     QLabel         *_vcsBranch;
     QComboBox      *_vcsActions;
     QCheckBox      *_autoApproveBox;
-    QCheckBox      *_reasoningBox;
+    QPushButton    *_thinkingButton;
+    QWidget        *_thinkingPopup;
+    bool            _thinkingSupported;
+    bool            _composerEnabled;
     QPushButton    *_stopButton;
     QPushButton    *_micButton;
     QPushButton    *_sendButton;

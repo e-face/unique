@@ -80,6 +80,7 @@ void JournalWidget::resetUi()
     _lastPermanent = 0;
     _lastPermanentAuthor.clear();
     _lastPermanentFromUser = false;
+    _renderedSignature.clear();
     _restoreIndex = 0;
     _restoreLastUser = -1;
     _agentActions.clear();
@@ -253,14 +254,14 @@ void JournalWidget::rebuildFromEntries()
     for (int i = 0; i < _entries.size(); ++i)
         signature += _entries.at(i).author + QLatin1Char('\x1f')
                      + _entries.at(i).text + QLatin1Char('\x1e');
-    static QString s_lastSignature;
+    // The signature is per widget: two projects never compare their feeds, and
+    // resetUi() clears it when the bubbles are gone, so a reload always draws.
+    if (signature == _renderedSignature && !_entries.isEmpty())
+        return;
+
     static int s_rebuilds = 0;
     static qint64 s_windowStart = 0;
     static qint64 s_lastMs = 0;
-    if (signature == s_lastSignature && !_entries.isEmpty())
-        return;
-    s_lastSignature = signature;
-
     const qint64 started = QDateTime::currentMSecsSinceEpoch();
     const QList<JournalEntry> keep = _entries;
     int lastUser = -1;
@@ -270,6 +271,7 @@ void JournalWidget::rebuildFromEntries()
             lastUser = i;
     }
     resetUi();
+    _renderedSignature = signature;
     _loading = true;
     _restoreIndex = 0;
     _restoreLastUser = lastUser;

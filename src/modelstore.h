@@ -83,6 +83,7 @@ public:
     bool removeModel(const QString &id, QString *error = 0);
 
 signals:
+    void downloadStarted(QString id);
     void progressChanged(QString id, int percent);
     void downloadFinished(QString id, bool ok, QString error);
     void installedChanged(QString id);

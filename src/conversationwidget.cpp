@@ -55,9 +55,10 @@
 
 //----------------------------------------------
 
-// How many bubbles stay in the widget, and how many feed records are stored on disk.
-static const int kMaxVisibleBubbles  = 250;
-static const int kMaxDisplayLogItems = 1500;
+// Every feed record stored on disk is restored into the chat: the old tail-only
+// cut (last 250 bubbles) made older messages look lost after a project reload,
+// though the journal still had them. The log keeps a generous cap instead.
+static const int kMaxDisplayLogItems = 6000;
 static const int kLiveActionHeight   = 24;
 
 //----------------------------------------------
@@ -228,8 +229,13 @@ class ChatTextView : public QTextBrowser
 public:
     explicit ChatTextView(QWidget *parent)
         : QTextBrowser(parent)
+        , _imageMaxWidth(0)
     {
     }
+
+    /** Widest inline image the bubble can show; 0 keeps the default cap. */
+    void setImageMaxWidth(int width) { _imageMaxWidth = qMax(0, width); }
+    int imageMaxWidth() const { return _imageMaxWidth; }
 
 protected:
     /** Source of the image under the point, empty when there is none. */
@@ -397,7 +403,9 @@ protected:
             QImage image(path);
             if (!image.isNull())
             {
-                const int maxWidth = 720;
+                int maxWidth = 720;
+                if (_imageMaxWidth > 0 && _imageMaxWidth < maxWidth)
+                    maxWidth = _imageMaxWidth;
                 if (image.width() > maxWidth)
                     image = image.scaledToWidth(maxWidth, Qt::SmoothTransformation);
                 return image;
@@ -405,6 +413,9 @@ protected:
         }
         return QTextBrowser::loadResource(type, name);
     }
+
+private:
+    int _imageMaxWidth;
 };
 
 //----------------------------------------------
@@ -471,6 +482,8 @@ ChatMessageFrame::ChatMessageFrame(QString title, QString sourceText, QString pr
     , _fitScheduled(false)
     , _lastFitWidth(-1)
     , _lastFitHeight(-1)
+    , _row(0)
+    , _bubbleSharePercent(90)
 {
     setObjectName(objectName);
     setFrameShape(QFrame::NoFrame);
@@ -526,6 +539,7 @@ ChatMessageFrame::ChatMessageFrame(QString title, QString sourceText, QString pr
     row->addWidget(bubble, 3);
     if (!alignRight)
         row->addStretch(1);
+    _row = row;
 
     // The body keeps source fragments only; HTML is a theme-dependent cache.
     _bodyParts.append(qMakePair(int(BodyMarkdown), sourceText));
@@ -631,6 +645,52 @@ void ChatMessageFrame::setPreview(QString preview)
     // the same HTML, so skip the expensive setHtml + documentSize pass.
     if (_collapsed)
         applyCollapsed();
+}
+
+//----------------------------------------------
+
+void ChatMessageFrame::setBubbleWidths(int fullWidth, int sharePercent)
+{
+    if (fullWidth <= 0)
+        return;
+    const int share = qBound(50, sharePercent, 100);
+    const int target = qMax(64, fullWidth * share / 100);
+    bool changed = false;
+    if (minimumWidth() != fullWidth || maximumWidth() != fullWidth)
+    {
+        // The row fills the free feed width so the share is measured from it;
+        // the stretch in _row holds the gap on the opposite side.
+        setFixedWidth(fullWidth);
+        changed = true;
+    }
+    if (_bubble && _bubble->width() != target)
+    {
+        _bubble->setFixedWidth(target);
+        changed = true;
+    }
+    // Widest inline picture the text column can show: bubble padding 12+12,
+    // the collapse button 22, the spacing 6, the view padding and the document
+    // margin 2 px on each side.
+    const int imageWidth = qMax(80, target - 64);
+    ChatTextView *view = static_cast<ChatTextView *>(_view);
+    if (view && view->imageMaxWidth() != imageWidth)
+    {
+        view->setImageMaxWidth(imageWidth);
+        changed = true;
+        if (!_collapsed && _bodyBuilt && _bodyHtml.contains(QString::fromUtf8("<img")))
+        {
+            // Inline pictures were requested at the old cap: rebuild the view
+            // so the document asks for them again at the new width.
+            applyCollapsed();
+            changed = false;
+        }
+    }
+    _bubbleSharePercent = share;
+    if (changed && !_fitScheduled)
+    {
+        _fitScheduled = true;
+        QTimer::singleShot(0, this, SLOT(sltFitDocumentHeight()));
+    }
 }
 
 //----------------------------------------------
@@ -1006,6 +1066,10 @@ ConversationWidget::ConversationWidget(QWidget *parent)
     _scroll->setFrameShape(QFrame::NoFrame);
     _scroll->setWidget(_messagesHost);
     _scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    // The viewport narrows when the vertical scrollbar appears: the bubble
+    // share must follow that width too, not only the widget resize.
+    if (_scroll->viewport())
+        _scroll->viewport()->installEventFilter(this);
     connect(_scroll->verticalScrollBar(), SIGNAL(rangeChanged(int,int)),
             this, SLOT(sltScrollRangeChanged(int,int)));
     connect(_scroll->verticalScrollBar(), SIGNAL(valueChanged(int)),
@@ -1242,12 +1306,10 @@ void ConversationWidget::restoreDisplayLog(const QList<ChatDisplayItem> &items)
         if (isUserRequestKind(_displayLog.at(i).kind))
             lastUser = i;
     }
-    // Only the tail of the feed is put on screen: hundreds of QTextBrowser
-    // widgets in a hidden tab cost memory and endless layout recalculations.
-    int first = 0;
-    if (_displayLog.size() > kMaxVisibleBubbles)
-        first = _displayLog.size() - kMaxVisibleBubbles;
-    for (int i = first; i < _displayLog.size(); ++i)
+    // The whole feed goes back on screen: everything before the last request is
+    // collapsed (header and preview only), so the conversation stays readable
+    // from the first message and nothing stored on disk disappears from it.
+    for (int i = 0; i < _displayLog.size(); ++i)
         replayDisplayItem(_displayLog.at(i), i < lastUser);
     _restoring = false;
     _pinBottom = true;
@@ -1284,17 +1346,11 @@ void ConversationWidget::restoreFromHistory(const QList<LlmMessage> &history)
 
         if (message.role == LlmRoleSystem)
         {
+            // The first system message is the prompt, a later one is the folded
+            // summary of a compacted chat (ContextOptimizer::makeSummaryMessage).
+            // Neither is a chat message: the feed holds the dialogue only.
             if (skipFirstSystem)
-            {
                 skipFirstSystem = false;
-                continue;
-            }
-            ChatDisplayItem item;
-            item.kind = QString::fromUtf8("forwarded");
-            item.title = titleForKind(item.kind);
-            item.authorKey = item.kind;
-            item.text = message.content;
-            items.append(item);
             continue;
         }
 
@@ -1404,8 +1460,15 @@ bool ConversationWidget::userInputEnabled() const
 
 void ConversationWidget::setAuthorLabels(QString userAuthor, QString assistantAuthor)
 {
-    _userAuthor = userAuthor.trimmed();
-    _assistantAuthor = assistantAuthor.trimmed();
+    const QString user = userAuthor.trimmed();
+    const QString assistant = assistantAuthor.trimmed();
+    if (user == _userAuthor && assistant == _assistantAuthor)
+        return;
+    _userAuthor = user;
+    _assistantAuthor = assistant;
+    // Bubble captions of the feed already on screen follow the labels, as in
+    // the journal: a renamed or restored worker must not fall back to the role.
+    refreshDisplayTitles();
 }
 
 //----------------------------------------------
@@ -1557,17 +1620,14 @@ void ConversationWidget::refreshDisplayTitles()
                 frames.append(frame);
         }
     }
-    int first = 0;
-    if (_displayLog.size() > kMaxVisibleBubbles)
-        first = _displayLog.size() - kMaxVisibleBubbles;
-    if (frames.size() != _displayLog.size() - first)
+    if (frames.size() != _displayLog.size())
     {
         restoreDisplayLog(_displayLog);
         return;
     }
     for (int i = 0; i < frames.size(); ++i)
-        frames.at(i)->setCaption(_displayLog.at(first + i).title,
-                                 _displayLog.at(first + i).authorKey);
+        frames.at(i)->setCaption(_displayLog.at(i).title,
+                                 _displayLog.at(i).authorKey);
 }
 
 //----------------------------------------------
@@ -1891,6 +1951,11 @@ QList<ChatDisplayItem> ConversationWidget::coalesceFeed(
         const QString fresh = titleForKind(row.kind);
         if (!fresh.isEmpty())
             row.title = fresh;
+        // The colour key of a dialogue bubble is its author label (the worker
+        // name), not the bare role saved by older builds.
+        if (row.kind == QString::fromUtf8("assistant")
+            || row.kind == QString::fromUtf8("user"))
+            row.authorKey = row.title;
         out.append(row);
     }
     return out;
@@ -2226,14 +2291,18 @@ void ConversationWidget::applyBubbleWidthLimit()
     const int avail = _scroll->viewport()->width() - 24;
     if (avail < 120)
         return;
+    // A narrow chat gives the bubble the whole free width; a wider one 90% and
+    // keeps the remaining tenth as a gap on the opposite side.
+    const int share = width() < 400 ? 100 : 90;
     for (int i = 0; i < _messagesLayout->count(); ++i)
     {
         QLayoutItem *item = _messagesLayout->itemAt(i);
         QWidget *widget = item ? item->widget() : 0;
         if (!widget)
             continue;
-        if (qobject_cast<ChatMessageFrame *>(widget))
-            widget->setMaximumWidth(avail);
+        ChatMessageFrame *frame = qobject_cast<ChatMessageFrame *>(widget);
+        if (frame)
+            frame->setBubbleWidths(avail, share);
     }
     if (_liveActionRow)
         _liveActionRow->setMaximumWidth(avail);
@@ -2341,6 +2410,12 @@ void ConversationWidget::sltCompactingChanged(bool compacting)
 
 bool ConversationWidget::eventFilter(QObject *watched, QEvent *event)
 {
+    if (_scroll && _scroll->viewport() && watched == _scroll->viewport()
+        && event->type() == QEvent::Resize)
+    {
+        applyBubbleWidthLimit();
+        return false;
+    }
     if (watched == _input && event->type() == QEvent::KeyPress)
     {
         QKeyEvent *keyEvent = static_cast<QKeyEvent *>(event);
@@ -2555,12 +2630,9 @@ void ConversationWidget::sltAssistantRetracted(const QString &text)
     }
     if (found < 0)
         return;
-    int first = 0;
-    if (_displayLog.size() > kMaxVisibleBubbles)
-        first = _displayLog.size() - kMaxVisibleBubbles;
-    if (found >= first && _messagesLayout)
+    if (found >= 0 && _messagesLayout)
     {
-        const int frameIndex = found - first;
+        const int frameIndex = found;
         int seen = 0;
         for (int i = 0; i < _messagesLayout->count(); ++i)
         {
@@ -2838,9 +2910,22 @@ void ConversationWidget::trimOldBubbles()
     if (!_messagesLayout)
         return;
     // The layout has a stretch and service rows; remove only
-    // the oldest ChatMessageFrame bubble.
-    while (_messagesLayout->count() > kMaxVisibleBubbles + 2)
+    // the oldest ChatMessageFrame bubble, and never below the feed log:
+    // frames follow the log one to one, so a restored chat keeps every message.
+    // The journal keeps its records in its own list and does not fill the feed log,
+    // so an empty log means "no log" and only the hard cap of frames applies there.
+    const int allowed = _displayLog.isEmpty() ? kMaxDisplayLogItems : _displayLog.size();
+    for (;;)
     {
+        int frameCount = 0;
+        for (int i = 0; i < _messagesLayout->count(); ++i)
+        {
+            QLayoutItem *probe = _messagesLayout->itemAt(i);
+            if (probe && qobject_cast<ChatMessageFrame *>(probe->widget()))
+                ++frameCount;
+        }
+        if (frameCount <= allowed)
+            break;
         int index = -1;
         for (int i = 0; i < _messagesLayout->count(); ++i)
         {

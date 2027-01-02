@@ -1,5 +1,6 @@
 #include "workermanager.h"
 #include "projectcontext.h"
+#include "blitzprojects.h"
 #include "idgen.h"
 #include <QSettings>
 //----------------------------------------------
@@ -106,6 +107,23 @@ WorkerManager::WorkerManager(ProjectWorkspace *workspace, QObject *parent)
 ProjectContext *WorkerManager::context() const
 {
     return _context;
+}
+
+//----------------------------------------------
+
+bool WorkerManager::isBlitzProject() const
+{
+    if (!_context)
+        return false;
+    return BlitzProjects::isBlitzRoot(_context->root())
+           || BlitzProjects::isBlitzStore(_context->storeDir());
+}
+
+//----------------------------------------------
+
+bool WorkerManager::isBlitzRootWorker(Worker *worker) const
+{
+    return isBlitzProject() && worker && worker->isRoot() && !worker->isTool();
 }
 
 //----------------------------------------------
@@ -513,7 +531,15 @@ void WorkerManager::refreshAllPrompts()
 
 Worker *WorkerManager::createRoot(ChatSession *session)
 {
-    const WorkerPreset preset = AppSettings::instance()->rootWorkerPreset();
+    WorkerPreset preset;
+    if (isBlitzProject())
+    {
+        const WorkerPreset blitzPreset = AppSettings::instance()->blitzWorkerPreset();
+        if (!blitzPreset.id.isEmpty())
+            preset = blitzPreset;
+    }
+    if (preset.id.isEmpty())
+        preset = AppSettings::instance()->rootWorkerPreset();
     QString profileId;
     if (!preset.id.isEmpty() && preset.type == WorkerTypeExecutor)
         profileId = preset.profileId.trimmed();
@@ -3233,7 +3259,8 @@ static void addLlmRoleTools(WorkerManager *manager, Agent *agent, Worker *worker
         agent->addTool(new CompleteTaskTool(worker, agent));
         return;
     }
-    if (!worker->isTool())
+    const bool blitzRoot = worker->isBlitzRootWorker();
+    if (!worker->isTool() && !blitzRoot)
     {
         agent->addTool(new ListGroupMembersTool(manager, worker, agent));
         agent->addTool(new GroupAwaitTool(manager, worker, agent));
@@ -3241,6 +3268,15 @@ static void addLlmRoleTools(WorkerManager *manager, Agent *agent, Worker *worker
         agent->addTool(new GroupEndTurnTool(manager, worker, agent));
         agent->addTool(new GroupProposeTool(manager, worker, agent));
         agent->addTool(new GroupVoteTool(manager, worker, agent));
+    }
+    if (blitzRoot)
+    {
+        agent->addTool(new CreateToolTool(manager, worker, agent));
+        agent->addTool(new DeleteToolTool(manager, worker, agent));
+        agent->addTool(new PlanWorkTool(worker, agent));
+        agent->addTool(new RunToolTool(manager, worker, agent));
+        agent->addTool(new FinishTaskTool(worker, agent));
+        return;
     }
 
     if (worker->isGroupInterlocutor())
@@ -3572,6 +3608,40 @@ static bool toolWorkerForbidsFunction(const QString &id)
     return false;
 }
 
+/** Functions a blitz root never has: no children, no groups, no map/knowledge. */
+static bool blitzForbidsFunction(const QString &id)
+{
+    static const char *const names[] = {
+        "delegate_task", "list_child_workers", "get_child_result",
+        "dismiss_child_worker", "add_group_member", "list_group_members",
+        "group_await", "group_speak", "group_end_turn", "group_propose",
+        "group_vote", "talk_to", "complete_task", "remember_note", "forget_note",
+        "generate_image", "text_to_speech", "speech_to_text", "generate_audio",
+        "generate_video", "embed_texts", "propose_decision"
+    };
+    const QString clean = id.trimmed();
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
+    {
+        if (clean == QString::fromUtf8(names[i]))
+            return true;
+    }
+    return false;
+}
+
+static QStringList blitzFilteredFunctions(const QStringList &source)
+{
+    QStringList out;
+    foreach (const QString &raw, source)
+    {
+        const QString id = raw.trimmed();
+        if (id.isEmpty() || blitzForbidsFunction(id))
+            continue;
+        if (!out.contains(id))
+            out.append(id);
+    }
+    return out;
+}
+
 /** Exact function list of a tool worker: its preset list without forbidden ids. */
 static QStringList toolWorkerFunctionList(const WorkerPreset &preset)
 {
@@ -3602,15 +3672,19 @@ void WorkerManager::installTools(Worker *worker)
     connectAgentSignals(worker);
     Agent *agent = worker->session()->agent();
     agent->clearTools();
-    // A tool sees only the tool.txt system prompt; the project directory,
-    // answer language and MCP blocks are runtime context for other roles.
-    agent->setRuntimeContextEnabled(!worker->isTool());
+    const bool blitzRoot = worker->isBlitzRootWorker();
+    // A tool sees only tool.txt; a blitz root sees only the short blitz prompt.
+    // The project directory, answer language and MCP blocks are runtime context.
+    agent->setRuntimeContextEnabled(!worker->isTool() && !blitzRoot);
+    // A blitz root answers in chat: a non-empty text reply ends the turn as the
+    // answer to the user and is never repeated as an unplanned stop.
+    agent->setPlainTextAnswerIsFinal(blitzRoot);
     agent->setSystemPrompt(promptFor(worker));
-    if (worker->isTool())
+    if (worker->isTool() || blitzRoot)
         agent->rewriteSystemPrompt();
     // A tool call is a function call. Reasoning on that turn is tens of thousands
     // of tokens before the first function, and the chat just sits on "thinking".
-    agent->setUseReasoning(!worker->isTool());
+    agent->setThinkingEnabled(!worker->isTool());
 
     const WorkerTaskKind modality = modalityOf(worker);
 
@@ -3661,8 +3735,11 @@ void WorkerManager::installTools(Worker *worker)
     {
         agent->addTool(new ReadSettingsTool(worker, agent));
         agent->addTool(new AskUserTool(worker, agent));
-        agent->addTool(new RememberNoteTool(worker, agent));
-        agent->addTool(new ForgetNoteTool(worker, agent));
+        if (!blitzRoot)
+        {
+            agent->addTool(new RememberNoteTool(worker, agent));
+            agent->addTool(new ForgetNoteTool(worker, agent));
+        }
         agent->addTool(new EditSettingsTool(worker, agent));
     }
 
@@ -3708,15 +3785,32 @@ void WorkerManager::installTools(Worker *worker)
         const WorkerPreset preset = presetBoundTo(worker);
         if (preset.toolIdsSet)
         {
-            // mcp_status and mcp_control are how a worker opens its own MCP
-            // server, so a preset must not be able to drop them: without them
-            // the model sees no MCP tools at all and works around the hub.
-            QStringList keep = preset.toolIds;
-            keep << QString::fromUtf8("mcp_status")
-                 << QString::fromUtf8("mcp_control");
+            QStringList allowed = blitzRoot ? blitzFilteredFunctions(preset.toolIds)
+                                            : preset.toolIds;
+            QStringList keep = allowed;
+            if (blitzRoot)
+            {
+                // Core role functions stay even if the preset forgot them.
+                const char *core[] = { "plan_work", "finish_task", "create_tool",
+                                       "delete_tool", "run_tool", 0 };
+                for (int i = 0; core[i]; ++i)
+                {
+                    const QString id = QString::fromUtf8(core[i]);
+                    if (!keep.contains(id))
+                        keep.append(id);
+                }
+            }
+            else
+            {
+                // mcp_status and mcp_control are how a worker opens its own MCP
+                // server, so a preset must not be able to drop them: without them
+                // the model sees no MCP tools at all and works around the hub.
+                keep << QString::fromUtf8("mcp_status")
+                     << QString::fromUtf8("mcp_control");
+            }
             agent->retainTools(keep);
-            ToolCatalog::instance()->addPlugins(agent, preset.toolIds);
-            McpHub::instance()->addTools(agent, preset.toolIds);
+            ToolCatalog::instance()->addPlugins(agent, allowed);
+            McpHub::instance()->addTools(agent, allowed);
 
             // A function checked in the preset but provided by no source used to
             // vanish without a word: name it and its preset in the program journal.
@@ -3725,7 +3819,8 @@ void WorkerManager::installTools(Worker *worker)
             foreach (const QString &id, preset.toolIds)
             {
                 const QString clean = id.trimmed();
-                if (clean.isEmpty() || installed.contains(clean))
+                if (clean.isEmpty() || (blitzRoot && blitzForbidsFunction(clean))
+                    || installed.contains(clean))
                     continue;
                 missing.append(clean);
             }
@@ -3740,6 +3835,19 @@ void WorkerManager::installTools(Worker *worker)
     // After retainTools so a preset cannot drop it. Media workers do not chat.
     if (!toolWorker && !workerTaskKindIsMediaExecutor(modality) && workspace())
         agent->addTool(new AttachImageAgentTool(workspace(), agent));
+
+    // A blitz root never delegates, never manages groups and never writes the
+    // project map or knowledge base, whatever its preset lists.
+    if (blitzRoot)
+    {
+        QStringList keep;
+        foreach (const QString &id, agent->toolNames())
+        {
+            if (!blitzForbidsFunction(id))
+                keep.append(id);
+        }
+        agent->retainTools(keep);
+    }
 
     const LlmProfile profile = AppSettings::instance()->profileForWorker(
                                    worker->type(), worker->llmProfileId());
@@ -4208,6 +4316,34 @@ QString WorkerManager::promptFor(Worker *worker) const
     if (!worker)
         return QString();
     const AppLocale *locale = AppLocale::instance();
+    if (isBlitzRootWorker(worker))
+    {
+        const QString dir = workspace() ? QDir::cleanPath(workspace()->root()) : QString();
+        const QString fallback = QString::fromUtf8(
+            "BLITZ project worker: you are the only worker of this project and do the task "
+            "yourself with the functions installed for this call.\n"
+            "Project directory: %1\n"
+            "All file operations must stay inside it; use relative paths. All temporary "
+            "files, logs and downloads of this project go only to ___project___/tmp of this "
+            "project (create it if missing). Do not put throwaway files in a project-root "
+            "tmp/ or among source files, and do not read, list or modify the rest of "
+            "___project___.\n"
+            "PERMISSIONS: a run_command call whose working directory is outside the project "
+            "directory, or a command that can change files or OS configuration (create, "
+            "modify, delete, rename or move files; install or remove software; change "
+            "registry, services, environment, network or other OS settings), needs the "
+            "user's confirmation first. A command inside the project directory that changes "
+            "nothing and only reads runs without confirmation. When one run_command call "
+            "has several commands, each one is checked; if any requires confirmation, the "
+            "whole call asks once.\n"
+            "FINISH: when the task is done, you must end by calling finish_task with the "
+            "full report for the user. Do not end with plain text.");
+        QString text = locale->model(QString::fromUtf8("blitz"), fallback);
+        text.replace(QString::fromUtf8("%1"),
+                     dir.isEmpty() ? QString::fromUtf8("(not selected)") : dir);
+        text += replyFormatRule(locale);
+        return text;
+    }
     const WorkerPreset specPreset = presetBoundTo(worker);
     const QString specNote = specializationPrompt(
         specPreset, !workerTaskKindIsMediaExecutor(modalityOf(worker)));
@@ -4454,7 +4590,7 @@ QString WorkerManager::teamSchemaNoteFor(Worker *worker) const
 
 QString WorkerManager::startupContextFor(Worker *worker, bool includeCard) const
 {
-    if (!worker || worker->isTool())
+    if (!worker || worker->isTool() || worker->isBlitzRootWorker())
         return QString();
     QString text;
     if (includeCard)
@@ -4859,7 +4995,7 @@ Worker *WorkerManager::workerByAgent(QObject *agent) const
 
 bool WorkerManager::isDocsRecipient(Worker *worker) const
 {
-    if (!worker || worker->isTool())
+    if (!worker || worker->isTool() || worker->isBlitzRootWorker())
         return false;
     if (!worker->session() || !worker->session()->agent())
         return false;
